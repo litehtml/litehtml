@@ -320,7 +320,11 @@ void litehtml::table_grid::finish(table_layout layout)
                     if(!cell(col, row)->el->src_el()->css().get_width().is_predefined() &&
                        m_columns[col].css_width.is_predefined())
                     {
-                        m_columns[col].css_width = cell(col, row)->el->src_el()->css().get_width();
+                        // The specified cell width is a content width: the cell's padding and its
+                        // borders are part of the column (CSS 2.1 17.6.2).
+                        m_columns[col].css_width        = cell(col, row)->el->src_el()->css().get_width();
+                        m_columns[col].width_from_cell  = true;
+                        m_columns[col].css_width_offset = cell(col, row)->el->render_offset_width();
                     }
                 }
             }
@@ -767,7 +771,8 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
 
         if(!m_columns[col].css_width.is_predefined() && block_width.has_value())
         {
-            m_columns[col].width = m_columns[col].css_width.calc_percent(block_width.value());
+            m_columns[col].width =
+                m_columns[col].css_width.calc_percent(block_width.value()) + m_columns[col].css_width_offset;
             for(int row = 0; row < rows_count(); ++row)
             {
                 const auto* entry = cell(col, row);
@@ -1257,6 +1262,28 @@ void litehtml::table_grid::calc_collapsed_borders(const borders&              ta
             {
                 m_collapsed_right = std::max(m_collapsed_right, collapsed.right.width);
             }
+        }
+    }
+
+    // A column whose css width comes from a cell is sized by that content width plus the cell's box:
+    // its padding and, instead of its own borders, half of the collapsed borders on its edges
+    // (CSS 2.1 17.6.2). The offset is assigned, so repeated passes resolve the same value.
+    for(int row = 0; row < m_rows_count; row++)
+    {
+        for(int col = 0; col < m_cols_count; col++)
+        {
+            const table_cell* c = cell(col, row);
+            if(!c || !c->el || c->colspan != 1 || col >= static_cast<int>(m_columns.size()) ||
+               !m_columns[col].width_from_cell)
+            {
+                continue;
+            }
+            const borders& collapsed = m_collapsed_borders[row * m_cols_count + col];
+            const pixel_t  half      = (collapsed.left.width + collapsed.right.width) / 2;
+            m_columns[col].css_width_offset =
+                c->el->css().get_box_sizing() == box_sizing_content_box
+                    ? c->el->get_paddings().width() + half
+                    : half - c->borders.left - c->borders.right;
         }
     }
 }

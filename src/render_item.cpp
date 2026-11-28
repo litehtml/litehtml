@@ -188,11 +188,13 @@ void litehtml::render_item::update_intrinsic_size()
             auto w = doc->to_pixels(css().get_width(), fm, 0_px);
             if(css().get_display() == display_table_cell)
             {
-                // Table column width is applied to the whole cell box, including padding and borders.
+                // The specified width is the cell's content width; the padding and the borders are
+                // added to it (CSS 2.1 17.5.2 and the row-width equation of 17.6.2).
                 if(!css().get_max_width().is_intrinsic_sizing() ||
                    w <= resolve_intrinsic_width(css().get_max_width(), 0_px))
                 {
-                    m_intrinsic_max_size.width = m_intrinsic_min_size.width = std::max(w, m_intrinsic_min_size.width);
+                    m_intrinsic_max_size.width = m_intrinsic_min_size.width =
+                        std::max(w + render_offset_width(), m_intrinsic_min_size.width);
                 }
             } else
             {
