@@ -13,18 +13,25 @@ namespace litehtml
 {
 
     bool litehtml::background::get_layer(int idx, position pos, const element* el,
-                                         const std::shared_ptr<render_item>& ri, background_layer& layer) const
+                                         const std::shared_ptr<render_item>& ri, background_layer& layer,
+                                         const position* box_override) const
     {
         if(idx < 0 || idx >= get_layers_number())
         {
             return false;
         }
 
-        position content_box  = pos;
-        position padding_box  = pos;
-        padding_box          += ri->get_paddings();
-        position border_box   = padding_box;
-        border_box           += ri->get_borders();
+        position content_box = box_override ? *box_override : pos;
+        position padding_box = content_box;
+        if(!box_override)
+        {
+            padding_box += ri->get_paddings();
+        }
+        position border_box = padding_box;
+        if(!box_override)
+        {
+            border_box += ri->get_borders();
+        }
 
         layer.border_radius = el->css().get_borders().radius.calc_percents(border_box.width, border_box.height);
         layer.border_box    = border_box;

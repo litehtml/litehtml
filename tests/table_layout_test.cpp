@@ -1,7 +1,9 @@
 #include "litehtml/document.h"
+#include "litehtml/render_item.h"
 #include "grid_test_container.h"
 #include <iostream>
 #include <string>
+#include <tuple>
 
 namespace
 {
@@ -736,6 +738,70 @@ int main()
                         "collapsible white space between cells is dropped (three 8px cells)");
             ok &= check(pre->get_placement().width == 40_px,
                         "white-space: pre keeps the spaces around the anonymous cell (8px + 24px + 8px)");
+        }
+    }
+
+    // CSS 2.1 17.6.2: in the collapsing border model a table does not have padding, so the table box
+    // is the same with and without it (the separated model keeps the padding).
+    {
+        const auto table_box = [](const char* collapse, const char* padding) {
+            grid_test_container container;
+            std::string         html = "<style>body{margin:0;font-size:16px}table{border-collapse:";
+            html += collapse;
+            html += ";border:2px solid #000;";
+            html += padding;
+            html += "}td{width:60px;height:10px;padding:0;border:0}</style>"
+                    "<table id=t><tr><td id=c></td></tr></table>";
+            const auto doc = document::createFromString(html, &container);
+            doc->render(800);
+            const auto t = doc->root()->select_one("#t");
+            const auto c = doc->root()->select_one("#c");
+            return t && c ? std::make_tuple(t->get_placement(), c->get_placement())
+                          : std::make_tuple(position(), position());
+        };
+
+        const auto plain     = table_box("collapse", "");
+        const auto padded    = table_box("collapse", "padding:20px");
+        const auto separate  = table_box("separate", "padding:20px");
+        const auto sep_plain = table_box("separate", "");
+
+        ok &= check(std::get<0>(plain).x == 1_px && std::get<0>(plain).width == 60_px,
+                    "the collapsing table's content box starts after half of its outer collapsed border");
+        ok &= check(std::get<0>(padded) == std::get<0>(plain),
+                    "the collapsing border model ignores the table's padding");
+        ok &= check(std::get<1>(padded) == std::get<1>(plain),
+                    "padding on a collapsing table does not move or resize its cells");
+        ok &= check(std::get<0>(separate).x == std::get<0>(sep_plain).x + 20_px,
+                    "the separated border model keeps the table's padding");
+        ok &= check(std::get<0>(separate).width == std::get<0>(sep_plain).width,
+                    "padding on a separated table sits outside its content box");
+    }
+
+    // CSS 2.1 17.6.2: a cell box holds the inner half of the collapsed borders of its slot, so the
+    // cell's content box is inset from the table's content box by that half and the cells tile.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px}"
+            "table{border-collapse:collapse;border:0}"
+            "td{width:60px;height:10px;padding:0;border:4px solid #000}"
+            "</style>"
+            "<table id=t><tr><td id=c1></td><td id=c2></td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto t  = doc->root()->select_one("#t");
+        const auto c1 = doc->root()->select_one("#c1");
+        const auto c2 = doc->root()->select_one("#c2");
+        ok &= check(t && c1 && c2, "the collapsing table with bordered cells should exist");
+        if(t && c1 && c2)
+        {
+            const pixel_t half = 2_px; // half of the 4px collapsed border on each edge
+            ok &= check(c1->get_placement().x == t->get_placement().x + half,
+                        "a cell starts half a collapsed border inside the table's content box");
+            ok &= check(c2->get_placement().x - c1->get_placement().x ==
+                            c1->get_placement().width + half * 2,
+                        "collapsing cells tile: the cells' pitch is their content plus the border halves");
         }
     }
 

@@ -1199,6 +1199,16 @@ namespace litehtml
         // the border box it is drawn in.
         const margins border_widths = ri->paint_border_widths();
 
+        // A table part (column group, column, row group or row) positions its background in the
+        // part's own box and paints it only over the cells it belongs to (CSS 2.1 17.5.1).
+        position part_box;
+        const bool has_part_box = ri->background_origin_box(part_box);
+        if(has_part_box)
+        {
+            part_box.x += x;
+            part_box.y += y;
+        }
+
         auto inline_processed = ri->for_inline_boxes([&](const position& box_, bool first, bool last) {
             const background* bg = get_background();
 
@@ -1263,12 +1273,19 @@ namespace litehtml
                     {
                         background_layer layer;
 
-                        if(!bg->get_layer(i, content_box, this, ri, layer))
+                        if(!bg->get_layer(i, content_box, this, ri, layer, has_part_box ? &part_box : nullptr))
                         {
                             continue;
                         }
 
                         layer.border_radius = bdr.radius.calc_percents(box.width, box.height);
+                        if(has_part_box)
+                        {
+                            // The part's background covers this cell only; a cell that spans outside
+                            // the part still shows it (CSS 2.1 17.5.1).
+                            layer.clip_box   = box;
+                            layer.border_box = box;
+                        }
 
                         layer.border_box.round();
                         layer.clip_box.round();

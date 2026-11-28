@@ -362,7 +362,13 @@ coverage** in the suite.
 #### `border-collapse`
 ✅ Supported — `collapse`, `separate`.
 
-Tests: [css21/border-collapse-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/border-collapse-001.htm).
+In the collapsing model the table box holds half of the outer collapsed borders and the table has no
+padding (CSS 2.1 17.6.2), a cell box holds the inner half of the borders it shares with its
+neighbours, and the backgrounds of columns, column groups, rows and row groups are positioned in the
+part's own box while being painted over the cells that originate in it (CSS 2.1 17.5.1).
+
+Tests: [css21/border-collapse-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/border-collapse-001.htm),
+[css21/table-backgrounds-bc-cell-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-backgrounds-bc-cell-001.htm).
 
 #### `border-spacing`
 ✅ Supported — `<length>{1,2}`.

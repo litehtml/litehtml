@@ -448,6 +448,10 @@ namespace litehtml
         // The element's borders with the used widths (in pixels) and the computed style and color.
         borders get_styled_borders() const;
 
+        // The element's borders as its style specifies them, even when the box is laid out with other
+        // (collapsed) borders, as a table cell and a table in the collapsing border model are.
+        borders css_styled_borders() const;
+
         // The collapsed borders the table resolved for this item, painted instead of the element's own ones.
         const std::optional<borders>& paint_borders() const
         {
@@ -466,6 +470,21 @@ namespace litehtml
 
         // True when this item paints the collapsed borders of its grid itself.
         virtual bool paints_collapsed_borders() const
+        {
+            return false;
+        }
+
+        // CSS 2.1 17.6.2: in the collapsing border model a table does not have padding (but does have
+        // margins), so the box is laid out and painted without it.
+        virtual bool ignores_padding() const
+        {
+            return false;
+        }
+
+        // The box a table part (column group, column, row group or row) paints its background in;
+        // its paint boxes (for_inline_boxes) are the cells the background is drawn over (CSS 2.1
+        // 17.5.1: the area difference does not affect background image positioning).
+        virtual bool background_origin_box(position& /*box*/) const
         {
             return false;
         }
