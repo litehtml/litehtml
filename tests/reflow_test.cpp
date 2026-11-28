@@ -277,5 +277,87 @@ int main()
                     "a positioned box should lay out its content again after a style change");
     }
 
+    // A table flex item is the table wrapper box (CSS 2.1 17.4): the caption is inside the item, so
+    // a column flex container's grown main size covers the caption plus the table box.
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<style>body{margin:0}.flex{display:flex;flex-direction:column;justify-content:space-around;"
+            "width:100px;height:250px}.table{display:table;flex-grow:.5;height:10px;border-spacing:0}"
+            ".caption{display:table-caption;height:40px}td{width:20px;height:20px;padding:0}</style>"
+            "<div class=flex><table class=table id=table><caption class=caption></caption>"
+            "<tbody><tr><td></td></tr></tbody></table></div>",
+            &container);
+        doc->render(800);
+        const auto table   = doc->root()->select_one("#table");
+        const auto caption = doc->root()->select_one("caption");
+        ok &= check(table && table->get_placement().y == 50_px && table->get_placement().height == 150_px,
+                    "a grown table item should be centered and include the caption height");
+        ok &= check(caption && caption->get_placement().y == 50_px && caption->get_placement().height == 40_px,
+                    "the caption should sit at the top of the table wrapper");
+    }
+
+    // A bottom caption is part of the same wrapper box.
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<style>body{margin:0}.flex{display:flex;flex-direction:column;justify-content:space-around;"
+            "width:100px;height:250px}.table{display:table;flex-grow:.5;height:30px;border-spacing:0}"
+            ".caption{display:table-caption;caption-side:bottom;height:40px}"
+            "td{width:20px;height:20px;padding:0}</style>"
+            "<div class=flex><table class=table id=table><caption class=caption></caption>"
+            "<tbody><tr><td></td></tr></tbody></table></div>",
+            &container);
+        doc->render(800);
+        const auto table   = doc->root()->select_one("#table");
+        const auto caption = doc->root()->select_one("caption");
+        ok &= check(table && table->get_placement().y == 45_px && table->get_placement().height == 160_px,
+                    "a bottom caption should be added below the grown table box");
+        ok &= check(caption && caption->get_placement().y == 165_px && caption->get_placement().height == 40_px,
+                    "the bottom caption should follow the table box");
+    }
+
+    // box-sizing decides whether the specified table height includes padding and borders.
+    const std::pair<const char*, pixel_t> box_sizing_cases[] = {{"content-box", 130_px}, {"border-box", 125_px}};
+    for(const auto& [box_sizing, expected_height] : box_sizing_cases)
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<style>body{margin:0}.flex{display:flex;flex-direction:column;width:100px;height:250px}"
+            ".table{display:table;flex-grow:.5;height:10px;border-spacing:0;padding:5px;"
+            "border:5px solid transparent;box-sizing:" +
+                std::string(box_sizing) +
+                "}.caption{display:table-caption;height:20px}td{width:20px;height:20px;padding:0}</style>"
+                "<div class=flex><table class=table id=table><caption class=caption></caption>"
+                "<tbody><tr><td></td></tr></tbody></table></div>",
+            &container);
+        doc->render(800);
+        const auto table   = doc->root()->select_one("#table");
+        const auto caption = doc->root()->select_one("caption");
+        ok &= check(table && table->get_placement().y == 10_px && table->get_placement().height == expected_height,
+                    "a bordered table flex item should keep its box-sizing height");
+        ok &= check(caption && caption->get_placement().y == 0_px && caption->get_placement().height == 20_px,
+                    "a bordered table should place the caption above the table box");
+    }
+
+    // A stretched grid item that is a table uses the wrapper box for the row size as well.
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;grid-template-columns:100px;grid-template-rows:100px;"
+            "width:100px;height:100px}.table{display:table;border-spacing:0}"
+            ".caption{display:table-caption;height:20px}td{width:20px;height:20px;padding:0}</style>"
+            "<div class=grid><table class=table id=table><caption class=caption></caption>"
+            "<tbody><tr><td></td></tr></tbody></table></div>",
+            &container);
+        doc->render(800);
+        const auto table   = doc->root()->select_one("#table");
+        const auto caption = doc->root()->select_one("caption");
+        ok &= check(table && table->get_placement().y == 0_px && table->get_placement().height == 100_px,
+                    "a stretched grid table item should fill the grid area");
+        ok &= check(caption && caption->get_placement().y == 0_px && caption->get_placement().height == 20_px,
+                    "the caption of a grid table item should stay inside the area");
+    }
+
     return ok ? 0 : 1;
 }
