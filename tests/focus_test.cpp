@@ -306,6 +306,30 @@ int main()
         ok &= check(!doc->focus_prev(container.redraw), "focus_prev returns nothing when no element can be focused");
     }
 
+    // opacity: 0 only affects painting; the element stays tabbable and focusable by click.
+    {
+        focus_container container;
+        const auto      doc =
+            document::createFromString("<style>body{margin:0;font-size:16px;line-height:20px}"
+                                       "#hidden{display:block;width:80px;height:20px;opacity:0}</style>"
+                                       "<a id=hidden href='/hidden'>hidden</a><a id=after href='/after'>after</a>",
+                                       &container);
+        doc->render(800);
+
+        const auto hidden  = doc->root()->select_one("#hidden");
+        const auto after   = doc->root()->select_one("#after");
+        ok                &= check(hidden && after, "opacity focus test elements exist");
+        if(hidden && after)
+        {
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, hidden),
+                        "opacity:0 link is still the first tab stop");
+            click_at(doc, container, 10, 10);
+            ok &= check(focused(doc, hidden) && container.clicked_anchors.size() == 1 &&
+                            container.clicked_anchors.front() == "/hidden",
+                        "clicking an opacity:0 link still focuses and activates it");
+        }
+    }
+
     if(ok)
     {
         std::cout << "All focus tests passed\n";

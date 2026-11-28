@@ -122,6 +122,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `padding` (+ `-top/-right/-bottom/-left`) | ✅ | length/% | ~300 |
 | `box-sizing` | ✅ | 2 | 1 |
 | `z-index` | ✅ | `auto` + integer | ~37 |
+| `opacity` | ✅ | number / percentage, computed value clamped to `[0,1]` | opacity tests |
 | `top` / `right` / `bottom` / `left` | ✅ | `auto` + length/% | — |
 | `overflow` | ⚠️ | 6 | ~30 |
 | `visibility` | ⚠️ | 3 | ~16 |
@@ -157,7 +158,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `appearance` | ❌ | 16 | 0 |
 
 Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`, `direction`,
-`unicode-bidi`, `text-shadow`, `opacity`, `transform`,
+`unicode-bidi`, `text-shadow`, `transform`,
 `transition`, `animation`, `columns`, `column-*`, `filter`, `clip-path`,
 `object-fit` … (everything else not listed above).
 
@@ -769,6 +770,27 @@ Tests: [counter.htm](https://github.com/litehtml/litehtml-tests/blob/main/render
 ---
 
 ### UI & misc
+
+#### `opacity`
+✅ Supported — accepts a `<number>` or `<percentage>`; the computed value is clamped to `[0,1]`
+(initial `1`, not inherited). A value other than `1` makes the element create a stacking context
+that is painted as one atomic layer (CSS Color 4), so a non-positioned element paints in the same
+layer as positioned elements with `z-index: 0`. Everything the element paints, including its
+descendants, is drawn into one isolated container layer and composited with that opacity, which
+means nested layers multiply and overlapping children do not show through each other.
+`opacity: 0` only affects painting: the element still participates in layout, hit testing and
+focus. `calc()`/`min()`/`max()` are not supported for this property.
+
+The compositing itself is container work: `document_container::push_opacity`/`pop_opacity` are
+called around the element's drawing. `container_cairo` implements them with Cairo groups; other
+containers that keep the default implementation draw the element fully opaque.
+
+Opacity on the table's internal boxes (`display: table-cell`, `table-row`, `table-row-group`,
+`table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`)
+is not applied, because the table paints those boxes itself; the table element itself and elements
+inside cells are supported.
+
+Tests: `render/opacity/` in the test suite.
 
 #### `cursor`
 ⚠️ Partial — the value is parsed and forwarded to the container. It has no visual effect in a

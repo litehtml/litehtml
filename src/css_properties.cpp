@@ -319,6 +319,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     doc->cvt_units(m_css_offsets.bottom, m_font_metrics, 0_px);
 
     m_z_index = el->get_property<css_length>(_z_index_, false, _auto, offset(m_z_index));
+    // The computed value of opacity is clamped to [0, 1]. https://drafts.csswg.org/css-color-4/#propdef-opacity
+    m_opacity = std::clamp(el->get_property<float>(_opacity_, false, 1.0f, offset(m_opacity)), 0.0f, 1.0f);
     m_content = el->get_property<std::string>(_content_, false, "", offset(m_content));
     m_cursor  = el->get_property<std::string>(_cursor_, true, "auto", offset(m_cursor));
 
@@ -880,6 +882,7 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("box_sizing", css_values(box_sizing_strings).value_by_index(m_box_sizing));
     ret.emplace_back("container_type", css_values(container_type_strings).value_by_index(m_container_type));
     ret.emplace_back("z_index", m_z_index.to_string());
+    ret.emplace_back("opacity", std::to_string(m_opacity));
     ret.emplace_back("vertical_align", css_values(vertical_align_strings).value_by_index(m_vertical_align));
     ret.emplace_back("float", css_values(element_float_strings).value_by_index(m_float));
     ret.emplace_back("clear", css_values(element_clear_strings).value_by_index(m_clear));

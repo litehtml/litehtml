@@ -23,6 +23,8 @@ public:
     virtual void                draw_conic_gradient(litehtml::uint_ptr hdc, const background_layer& layer, const background_layer::conic_gradient& gradient, const litehtml::clipping* clip) = 0;
     virtual void                draw_borders(litehtml::uint_ptr hdc, const litehtml::borders& borders, const litehtml::position& draw_pos, bool root, const litehtml::clipping* clip) = 0;
     virtual void                draw_box_shadow(litehtml::uint_ptr hdc, const litehtml::position& box, const litehtml::border_radiuses& radius, const litehtml::shadow_paint& shadow, const litehtml::clipping* clip) {}
+    virtual void                push_opacity(litehtml::uint_ptr hdc, float opacity) {}
+    virtual void                pop_opacity(litehtml::uint_ptr hdc) {}
 
     virtual void                set_caption(const char* caption) = 0;
     virtual void                set_base_url(const char* base_url) = 0;
@@ -78,6 +80,8 @@ Below is the list of member functions you have to implement:
   - [draw_conic_gradient](#draw_conic_gradient)
   - [draw_borders](#draw_borders)
   - [draw_box_shadow](#draw_box_shadow)
+  - [push_opacity](#push_opacity)
+  - [pop_opacity](#pop_opacity)
 
 3. **Image Handling**
   - [load_image](#load_image)
@@ -415,6 +419,24 @@ struct shadow_paint
 ```
 
 An outset shadow is painted outside `box` only: it must be clipped out of the rounded `box` (the area behind the element stays unpainted), while still honouring `clip`. An inset shadow is painted inside `box` and must be clipped to the rounded `box`.
+
+### push_opacity
+```cpp
+virtual void push_opacity(uint_ptr hdc, float opacity);
+```
+
+Called before drawing everything an element paints (its own background, borders, shadows, markers and its whole subtree) when the element's computed `opacity` is less than `1`. The container must start painting into an isolated surface and composite that surface onto the page with `opacity` when [pop_opacity](#pop_opacity) is called. Calls nest, so an inner layer is composited inside the outer one and the opacities multiply.
+
+The default implementation does nothing, so a container that cannot composite draws such elements fully opaque.
+
+### pop_opacity
+```cpp
+virtual void pop_opacity(uint_ptr hdc);
+```
+
+Ends the layer started by the matching [push_opacity](#push_opacity) call. With Cairo, `push_opacity` maps to `cairo_push_group()` and `pop_opacity` to `cairo_pop_group_to_source()` followed by `cairo_paint_with_alpha()`; see `containers/cairo/container_cairo.cpp`.
+
+`opacity` affects painting only: layout, hit testing and focus are unchanged, and an element with `opacity: 0` can still be focused.
 
 ### set_caption
 ```cpp

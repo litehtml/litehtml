@@ -620,8 +620,20 @@ namespace litehtml
     {
         if(m_root && m_root_render)
         {
+            // The root always establishes a stacking context; wrap its whole painting (including
+            // its own background) into the opacity layer when the root element has opacity < 1.
+            const float root_opacity = m_root->css().get_opacity();
+            const bool  layer        = root_opacity < 1.0f;
+            if(layer)
+            {
+                m_container->push_opacity(hdc, root_opacity);
+            }
             m_root->draw(hdc, x, y, clip, nullptr, m_root_render);
             m_root_render->draw_stacking_context(hdc, x, y, clip, true, nullptr, nullptr);
+            if(layer)
+            {
+                m_container->pop_opacity(hdc);
+            }
         }
     }
 

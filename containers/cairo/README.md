@@ -2,9 +2,10 @@
 
 `litehtml_container_cairo` is a reference implementation of part of the
 `litehtml::document_container` interface using Cairo. It draws backgrounds,
-gradients, borders, images and list markers, but it does not draw or measure
-text. The `container_cairo` class is abstract: an application must provide
-font and text callbacks as well as the remaining host-specific callbacks.
+gradients, borders, images and list markers, and composites the layers created
+by the CSS `opacity` property, but it does not draw or measure text. The
+`container_cairo` class is abstract: an application must provide font and text
+callbacks as well as the remaining host-specific callbacks.
 
 For Pango-based font measurement and text drawing, use the
 [`container_cairo_pango`](../cairo_pango/container_cairo_pango.h) extension
@@ -101,6 +102,16 @@ void draw_html(container_cairo& container, cairo_t* cr)
 The container must outlive the document, and the Cairo context must remain
 valid during drawing. Supply clipping on the Cairo context when needed; the
 document's optional clip argument is used to select elements to draw.
+
+## Opacity
+
+The container implements `push_opacity`/`pop_opacity` with
+`cairo_push_group()` and `cairo_pop_group_to_source()` +
+`cairo_paint_with_alpha()`. An element whose computed `opacity` is less than 1
+is drawn into its own group, so its background, borders, images, text and
+descendants are composited as one layer. Nested layers multiply. The group is
+created with the extent of the Cairo clip that is active when the layer starts,
+so no extra bounding rectangle is required from the caller.
 
 For a fuller host implementation, see the
 [Cairo/Pango render-to-PNG container](../render2png/render2png.cpp) and the

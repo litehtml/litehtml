@@ -18,6 +18,43 @@ namespace
                                     litehtml::display_table_footer_group, litehtml::display_table_column,
                                     litehtml::display_table_column_group);
     }
+
+    // The table paints its internal boxes (cells, rows, columns and captions) itself instead of
+    // going through the generic draw traversal, so an opacity layer cannot wrap them. They must not
+    // become stacking contexts either, or their positioned descendants would be unreachable in the
+    // positioned pass.
+    bool supports_opacity_layer(const litehtml::css_properties& style)
+    {
+        return !litehtml::is_one_of(style.get_display(), litehtml::display_table_cell, litehtml::display_table_row,
+                                    litehtml::display_table_row_group, litehtml::display_table_header_group,
+                                    litehtml::display_table_footer_group, litehtml::display_table_column,
+                                    litehtml::display_table_column_group, litehtml::display_table_caption);
+    }
+
+    // Draws the element's own boxes and, when it establishes a stacking context, everything it
+    // paints as one atomic unit. An element with opacity less than 1 is drawn into an isolated
+    // container layer that is composited with that opacity afterwards
+    // (https://drafts.csswg.org/css-color-4/#propdef-opacity).
+    void draw_element_layer(const std::shared_ptr<litehtml::render_item>& el, litehtml::uint_ptr hdc,
+                            litehtml::pixel_t x, litehtml::pixel_t y, const litehtml::position* clip,
+                            const litehtml::clipping* draw_clipping, const litehtml::clipping* cur_clipping,
+                            const litehtml::clipping* abs_clipping)
+    {
+        const float                   opacity   = el->src_el()->css().get_opacity();
+        litehtml::document_container* container = el->src_el()->get_document()->container();
+        const bool                    layer     = opacity < 1.0f && el->creates_stacking_context();
+
+        if(layer)
+        {
+            container->push_opacity(hdc, opacity);
+        }
+        el->src_el()->draw(hdc, x, y, clip, draw_clipping, el);
+        el->draw_stacking_context(hdc, x, y, clip, el->creates_stacking_context(), cur_clipping, abs_clipping);
+        if(layer)
+        {
+            container->pop_opacity(hdc);
+        }
+    }
 } // namespace
 
 litehtml::render_item::render_item(std::shared_ptr<element> _src_el) :
@@ -747,8 +784,10 @@ void litehtml::render_item::render_positioned_children(render_item&             
         {
             containing_block.render_positioned_element(el, view_port);
         }
-        const bool stacked = el->src_el()->is_positioned() ||
-                             ((el->is_flex_item() || el->is_grid_item()) && !el->css().z_index_is_auto());
+        // https://drafts.csswg.org/css-color-4/#propdef-opacity: an element with opacity less than 1
+        // is painted in the layer of positioned elements with stack level 0, even when it is not
+        // positioned. creates_stacking_context() covers that case (and the flex/grid z-index one).
+        const bool stacked = el->src_el()->is_positioned() || el->creates_stacking_context();
         if(stacked)
         {
             stacking_parent->m_stacking_contexts.push_back(el);
@@ -1374,6 +1413,13 @@ bool litehtml::render_item::creates_stacking_context() const
     {
         return true;
     }
+    // https://drafts.csswg.org/css-color-4/#propdef-opacity — opacity less than 1 creates a
+    // stacking context painted atomically with that opacity. Table internal boxes are excluded
+    // because their painting does not go through the generic traversal (see supports_opacity_layer).
+    if(css.get_opacity() < 1.0f && supports_opacity_layer(css))
+    {
+        return true;
+    }
     return false;
 }
 
@@ -1634,14 +1680,10 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                             if(el->src_el()->css().get_position() == element_position_fixed)
                             {
                                 // Fixed elements position is always relative to the (0,0)
-                                el->src_el()->draw(hdc, 0_px, 0_px, clip, nullptr, el);
-                                el->draw_stacking_context(hdc, 0_px, 0_px, clip, el->creates_stacking_context(),
-                                                          nullptr, nullptr);
+                                draw_element_layer(el, hdc, 0_px, 0_px, clip, nullptr, nullptr, nullptr);
                             } else
                             {
-                                el->src_el()->draw(hdc, pos.x, pos.y, clip, draw_clipping, el);
-                                el->draw_stacking_context(hdc, pos.x, pos.y, clip, el->creates_stacking_context(),
-                                                          child_cur, child_abs);
+                                draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs);
                             }
                             process = !el->creates_stacking_context();
                             recurse = !el->creates_stacking_context();
@@ -1664,11 +1706,13 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                 if(!el->src_el()->is_inline() && el->src_el()->css().get_float() == float_none &&
                    !el->src_el()->is_positioned() && !el->is_stacked_member())
                 {
-                    el->src_el()->draw(hdc, pos.x, pos.y, clip, draw_clipping, el);
                     if(el->creates_stacking_context())
                     {
-                        el->draw_stacking_context(hdc, pos.x, pos.y, clip, true, child_cur, child_abs);
+                        draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs);
                         process = false;
+                    } else
+                    {
+                        el->src_el()->draw(hdc, pos.x, pos.y, clip, draw_clipping, el);
                     }
                 }
                 break;
@@ -1676,9 +1720,7 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                 if(el->src_el()->css().get_float() != float_none && !el->src_el()->is_positioned() &&
                    !el->is_stacked_member())
                 {
-                    el->src_el()->draw(hdc, pos.x, pos.y, clip, draw_clipping, el);
-                    el->draw_stacking_context(hdc, pos.x, pos.y, clip, el->creates_stacking_context(), child_cur,
-                                              child_abs);
+                    draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs);
                     process = false;
                 }
                 break;
@@ -1686,14 +1728,15 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                 if(el->src_el()->is_inline() && el->src_el()->css().get_float() == float_none &&
                    !el->src_el()->is_positioned() && !el->is_stacked_member())
                 {
-                    el->src_el()->draw(hdc, pos.x, pos.y, clip, draw_clipping, el);
                     if(el->src_el()->is_inline_box())
                     {
                         // CSS 2.1 E.2 step 7.2.1: an atomic inline-level box paints its content as if
                         // it created a new stacking context, so all of it is painted in the inline pass.
-                        el->draw_stacking_context(hdc, pos.x, pos.y, clip, el->creates_stacking_context(), child_cur,
-                                                  child_abs);
+                        draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs);
                         process = false;
+                    } else
+                    {
+                        el->src_el()->draw(hdc, pos.x, pos.y, clip, draw_clipping, el);
                     }
                 }
                 break;

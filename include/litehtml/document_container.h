@@ -76,6 +76,16 @@ namespace litehtml
         {
         }
 
+        // Opacity compositing (https://drafts.csswg.org/css-color-4/#propdef-opacity). litehtml
+        // calls push_opacity() before drawing everything an element paints (its own box and its
+        // whole subtree) when the computed opacity is less than 1, and pop_opacity() after it.
+        // The container must paint everything drawn between the two calls into an isolated surface
+        // and composite that surface onto the page with the given opacity. Calls nest, so nested
+        // layers multiply. A container that cannot composite may ignore both calls; such elements
+        // are then drawn fully opaque. Opacity never affects layout, hit testing or focus.
+        virtual void push_opacity(litehtml::uint_ptr /*hdc*/, float /*opacity*/) {}
+        virtual void pop_opacity(litehtml::uint_ptr /*hdc*/) {}
+
         // Draw the dropdown marker of a one-line select (a down-pointing chevron) inside pos.
         virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
                                           const litehtml::web_color& color, const litehtml::clipping* clip) = 0;
