@@ -226,6 +226,11 @@ namespace litehtml
             return m_children;
         }
 
+        const std::list<std::shared_ptr<render_item>>& children() const
+        {
+            return m_children;
+        }
+
         // Access to the m_pos
         position& pos()
         {

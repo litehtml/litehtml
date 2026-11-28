@@ -297,6 +297,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
         el->get_property<int>(_border_collapse_, true, border_collapse_separate, offset(m_border_collapse)));
     m_table_layout = static_cast<table_layout>(
         el->get_property<int>(_table_layout_, false, table_layout_auto, offset(m_table_layout)));
+    m_empty_cells =
+        static_cast<empty_cells>(el->get_property<int>(_empty_cells_, true, empty_cells_show, offset(m_empty_cells)));
 
     m_css_border_spacing_x =
         el->get_property<css_length>(__litehtml_border_spacing_x_, true, 0, offset(m_css_border_spacing_x));
@@ -900,6 +902,7 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
                      css_values(list_style_position_strings).value_by_index(m_list_style_position));
     ret.emplace_back("border_spacing_x", m_css_border_spacing_x.to_string());
     ret.emplace_back("border_spacing_y", m_css_border_spacing_y.to_string());
+    ret.emplace_back("empty_cells", css_values(empty_cells_strings).value_by_index(m_empty_cells));
 
     return ret;
 }
@@ -991,6 +994,7 @@ std::string litehtml::css_properties::layout_signature() const
     add("content", m_content);
     add_int("border_collapse", static_cast<int>(m_border_collapse));
     add_int("table_layout", static_cast<int>(m_table_layout));
+    add_int("empty_cells", static_cast<int>(m_empty_cells));
     add_length("border_spacing_x", m_css_border_spacing_x);
     add_length("border_spacing_y", m_css_border_spacing_y);
 

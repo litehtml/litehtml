@@ -93,6 +93,7 @@ namespace litehtml
         std::string           m_content;
         border_collapse       m_border_collapse = border_collapse_separate;
         table_layout          m_table_layout    = table_layout_auto;
+        empty_cells           m_empty_cells     = empty_cells_show;
         css_length            m_css_border_spacing_x;
         css_length            m_css_border_spacing_y;
 
@@ -273,6 +274,8 @@ namespace litehtml
         border_collapse get_border_collapse() const;
         void            set_border_collapse(border_collapse mBorderCollapse);
         table_layout    get_table_layout() const;
+        empty_cells     get_empty_cells() const;
+        void            set_empty_cells(empty_cells value);
 
         const css_length& get_border_spacing_x() const;
         void              set_border_spacing_x(const css_length& mBorderSpacingX);
@@ -776,6 +779,16 @@ namespace litehtml
     inline table_layout css_properties::get_table_layout() const
     {
         return m_table_layout;
+    }
+
+    inline empty_cells css_properties::get_empty_cells() const
+    {
+        return m_empty_cells;
+    }
+
+    inline void css_properties::set_empty_cells(empty_cells value)
+    {
+        m_empty_cells = value;
     }
 
     inline const css_length& css_properties::get_border_spacing_x() const

@@ -132,6 +132,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `border-collapse` | ✅ | 2 | ~14 |
 | `border-spacing` | ✅ | length{1,2} | ~53 |
 | `table-layout` | ✅ | 2 | fixed-table-layout tests |
+| `empty-cells` | ✅ | 2 | empty-cells tests |
 | `outline` (+ `outline-width/style/color/offset`) | ✅ | see below | ~15 |
 | `box-shadow` (+ `box-shadow-color/offset/blur/spread/position`) | ✅ | see below | box-shadow tests |
 | `color` | ✅ | any color | ~950 |
@@ -155,7 +156,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `cursor` | ⚠️ | any | ~10 |
 | `appearance` | ❌ | 16 | 0 |
 
-Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`, `empty-cells`, `direction`,
+Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`, `direction`,
 `unicode-bidi`, `text-shadow`, `opacity`, `transform`,
 `transition`, `animation`, `columns`, `column-*`, `filter`, `clip-path`,
 `object-fit` … (everything else not listed above).
@@ -218,8 +219,8 @@ indefinite. In quirks mode, eligible auto-height blocks can be skipped, but flex
 boundaries. Definite percentage heights, including zero, are applied.
 
 On a table cell, `height` is a minimum row height: the row grows to the declared height but never
-shrinks below the cell's content. This also applies to empty cells, whose backgrounds and borders
-are painted at the declared height.
+shrinks below the cell's content. This also applies to empty cells (their backgrounds and borders
+are only drawn when `empty-cells` computes to `show`).
 
 Tests: [table-1-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-1-width.htm),
 [table-2-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-2-width.htm),
@@ -388,6 +389,22 @@ Tests: [css21/border-collapse-001.htm](https://github.com/litehtml/litehtml-test
 ✅ Supported — `<length>{1,2}`.
 
 Tests: [css21/border-spacing-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/border-spacing-002.htm).
+
+#### `empty-cells`
+✅ Supported — `show`, `hide` (inherited).
+
+In the separated borders model a cell is empty unless it contains floating content or in-flow
+content other than white space collapsed away by `white-space`; a cell with `visibility: hidden`
+is also treated as empty. With `hide`, the empty cell draws no border or background, and its area
+is transparent through the cell, row, row-group, column and column-group backgrounds, so the table
+background shows through (CSS 2.1 §17.5.1 point 6 and §17.6.1.1). In-flow empty elements,
+zero-size images, non-breaking spaces and non-collapsed white space make a cell non-empty.
+The property has no effect when `border-collapse` is `collapse`.
+
+Tests: [css21/table-layer-transparency-010.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-layer-transparency-010.htm),
+[css21/table-layer-transparency-example-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-layer-transparency-example-001.htm),
+[css21/empty-cells-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/empty-cells-001.htm),
+[css21/empty-cells-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/empty-cells-004.htm).
 
 Other border tests: [table-border-0.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-border-0.htm),
 [css21/border-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/border-001.htm).

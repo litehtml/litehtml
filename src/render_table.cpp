@@ -52,6 +52,22 @@ namespace
             return litehtml::va_baseline;
         }
     }
+
+    // CSS 2.1 17.6.1.1: a cell is empty unless it has floating content or in-flow content other
+    // than white space that the white-space processing collapses away.
+    bool is_empty_cell(const litehtml::render_item& cell)
+    {
+        for(const auto& child : cell.children())
+        {
+            const litehtml::element& src = *child->src_el();
+            if(src.is_comment() || src.is_white_space() || src.css().get_display() == litehtml::display_none)
+            {
+                continue;
+            }
+            return false;
+        }
+        return true;
+    }
 } // namespace
 
 litehtml::render_item_table::render_item_table(std::shared_ptr<element> _src_el) :
@@ -951,7 +967,7 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
             table_cell* cell = m_grid->cell(col, row);
             if(cell->el && row_visible && cell->el->is_visible())
             {
-                if(flag == draw_block)
+                if(flag == draw_block && !cell_is_transparent(*cell))
                 {
                     cell->el->src_el()->draw(hdc, pos.x, pos.y, clip, cur_clipping, cell->el);
                 }
@@ -970,6 +986,21 @@ void litehtml::render_item_table::draw_part_background(uint_ptr hdc, const part_
         return;
     }
     area.el->src_el()->draw_background(hdc, pos.x, pos.y, clip, cur_clipping, area.el);
+}
+
+bool litehtml::render_item_table::cell_is_transparent(const table_cell& cell) const
+{
+    // empty-cells applies only to the separated borders model (CSS 2.1 17.6.1.1).
+    if(!cell.el || src_el()->css().get_border_collapse() != border_collapse_separate)
+    {
+        return false;
+    }
+    if(cell.el->src_el()->css().get_empty_cells() != empty_cells_hide)
+    {
+        return false;
+    }
+    // A cell with visibility:hidden is considered to have no visible content.
+    return !cell.el->is_visible() || is_empty_cell(*cell.el);
 }
 
 void litehtml::render_item_table::fill_part_paint_boxes(const part_paint_area& area, pixel_t top_offset)
@@ -1004,7 +1035,7 @@ void litehtml::render_item_table::fill_part_paint_boxes(const part_paint_area& a
         for(int col = first_column; col < last_column; col++)
         {
             const table_cell* cell = m_grid->cell(col, row);
-            if(!cell->el)
+            if(!cell->el || cell_is_transparent(*cell))
             {
                 continue;
             }

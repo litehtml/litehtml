@@ -77,6 +77,10 @@ namespace litehtml
         // Sets the box a part's background is positioned in and the cell areas it is painted over
         // (CSS 2.1 17.5.1).
         void fill_part_paint_boxes(const part_paint_area& area, pixel_t top_offset);
+        // True when the cell is an empty (or invisible) cell with empty-cells:hide: no borders or
+        // background are drawn and its area is transparent down to the table background
+        // (CSS 2.1 17.5.1 point 6, 17.6.1.1).
+        bool cell_is_transparent(const table_cell& cell) const;
         void draw_part_background(uint_ptr hdc, const part_paint_area& area, const position& pos, const position* clip,
                                   const clipping* cur_clipping);
         // The borders of the columns and their groups, one entry per column.
