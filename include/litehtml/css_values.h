@@ -488,6 +488,17 @@ namespace litehtml
     };
 
     // ==========================================================
+    // CSS Property: empty-cells
+    // ==========================================================
+    inline constexpr auto empty_cells_strings = split_css_values<2>("show;hide");
+
+    enum empty_cells
+    {
+        empty_cells_show,
+        empty_cells_hide,
+    };
+
+    // ==========================================================
     // CSS Property: content
     // ==========================================================
     inline constexpr auto content_property_strings =
