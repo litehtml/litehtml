@@ -685,7 +685,11 @@ litehtml::split_inlines_result litehtml::render_item::split_inlines()
             }
             break;
         }
-        if(!child->children().empty())
+        // Only an inline box can be broken by a block-level descendant. An inline-block, an inline-table,
+        // a replaced box and the internal table boxes are atomic: a table cell establishes its own block
+        // formatting context, so a block-level box inside a cell must not split the inline boxes around
+        // the table (CSS 2.1 9.2.1.1, 17.2.1).
+        if(!child->children().empty() && child->src_el()->css().get_display() == display_inline)
         {
             auto child_split = child->split_inlines();
             if(std::get<0>(child_split))
@@ -1542,6 +1546,43 @@ void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel
     }
 }
 
+const litehtml::clipping* litehtml::render_item::make_children_clipping(pixel_t x, pixel_t y,
+                                                                        const clipping* cur_clipping,
+                                                                        clipping&       own_clipping) const
+{
+    // TODO: Process overflow for inline elements
+    const bool own_clip =
+        src_el()->css().get_overflow() > overflow_visible && src_el()->css().get_display() != display_inline;
+    if(!own_clip)
+    {
+        return cur_clipping;
+    }
+
+    position clip_box    = m_pos;
+    clip_box.x          += x;
+    clip_box.y          += y;
+    position border_box  = clip_box;
+    border_box          += m_padding;
+    border_box          += m_borders;
+
+    border_radiuses bdr_radius =
+        src_el()->css().get_borders().radius.calc_percents(border_box.width, border_box.height);
+
+    bdr_radius -= m_borders;
+    bdr_radius -= m_padding;
+
+    own_clipping = clipping(clip_box, bdr_radius, cur_clipping);
+    return &own_clipping;
+}
+
+const litehtml::clipping* litehtml::render_item::children_abs_clipping(const clipping* children_clipping,
+                                                                       const clipping* abs_clipping) const
+{
+    // Positioned elements are containing blocks for absolutely positioned descendants, so the
+    // clipping chain restarts at them. In-flow (static/relative) elements inherit the chain.
+    return src_el()->css().get_position() != element_position_static ? children_clipping : abs_clipping;
+}
+
 void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, draw_flag flag,
                                           int zindex, const render_item* stacking_context, const clipping* cur_clipping,
                                           const clipping* abs_clipping)
@@ -1561,34 +1602,11 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
     pos.x        += x - get_scroll_left();
     pos.y        += y - get_scroll_top();
 
-    // TODO: Process overflow for inline elements
-    const bool own_clip =
-        src_el()->css().get_overflow() > overflow_visible && src_el()->css().get_display() != display_inline;
-
     clipping        own_clipping;
-    const clipping* child_cur_clipping = cur_clipping;
-    if(own_clip)
-    {
-        position clip_box    = m_pos;
-        clip_box.x          += x;
-        clip_box.y          += y;
-        position border_box  = clip_box;
-        border_box          += m_padding;
-        border_box          += m_borders;
-
-        border_radiuses bdr_radius =
-            src_el()->css().get_borders().radius.calc_percents(border_box.width, border_box.height);
-
-        bdr_radius -= m_borders;
-        bdr_radius -= m_padding;
-
-        own_clipping       = clipping(clip_box, bdr_radius, cur_clipping);
-        child_cur_clipping = &own_clipping;
-    }
+    const clipping* child_cur_clipping = make_children_clipping(x, y, cur_clipping, own_clipping);
     // Positioned elements are containing blocks for absolutely positioned descendants, so the
     // clipping chain restarts at them. In-flow (static/relative) elements inherit the chain.
-    const bool      positioned         = src_el()->css().get_position() != element_position_static;
-    const clipping* child_abs_clipping = positioned ? child_cur_clipping : abs_clipping;
+    const clipping* child_abs_clipping = children_abs_clipping(child_cur_clipping, abs_clipping);
 
     for(const auto& el : m_children)
     {

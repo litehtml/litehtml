@@ -282,11 +282,14 @@ Tests: [css21/z-index-001.htm](https://github.com/litehtml/litehtml-tests/blob/m
 ⚠️ Partial — `visible`, `hidden`, `scroll`, `auto`, `no-display`, `no-content`.
 
 - `hidden`, `scroll`, `auto` clip the content (verified: `visible` overflows, the others clip).
+  This includes tables: cells, rows and the column/row group and row backgrounds a table paints are
+  clipped by the table box, while captions (which sit outside the table box) are not.
 - `scroll`/`auto` do **not** draw scrollbars — scrolling is delegated to the container.
 - `no-display`/`no-content` are parsed but treated as a plain clip (their special semantics are
   not implemented).
 
 Tests: [css21/overflow-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/overflow-001.htm),
+[css21/table-layout-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-layout-002.htm),
 [flex/flexbox-overflow-horiz-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-overflow-horiz-001.htm).
 
 #### `visibility`
@@ -708,6 +711,23 @@ Tests: [css21/caption-side-001.htm](https://github.com/litehtml/litehtml-tests/b
 [css21/before-after-display-types-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/before-after-display-types-001.htm).
 
 `border-collapse` and `border-spacing` are documented under [Border](#border).
+
+#### HTML table attributes
+✅ Mapped as low-specificity presentational hints, so author styles override them:
+`width`, `height`, `cellspacing`, `border` and `bgcolor`. `rules` is implemented through the
+collapsing border model (HTML 4.01 11.2.6, still supported by browsers):
+
+- `rules=none|groups|rows|cols|all` sets `border-collapse: collapse` and `border-style: hidden` on
+  the table, so the rules are the only visible borders — cell borders on the outer edges lose the
+  collapsed-border conflict;
+- `cols` gives the table's cells left/right `1px solid` borders, `rows` top/bottom, and `all` all
+  four (`none` leaves the cells untouched);
+- `groups` draws top/bottom rules on the row groups (`thead`/`tbody`/`tfoot`) and left/right rules on
+  the column groups (`colgroup`/`col`).
+
+Tests: [css21/table-columns-example-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-columns-example-001.htm),
+[css21/table-layout-003.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-layout-003.htm),
+[css21/table-layout-applies-to-005.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-layout-applies-to-005.htm).
 
 ---
 

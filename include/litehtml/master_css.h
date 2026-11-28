@@ -268,6 +268,47 @@ table[align=center] {
    margin-right: auto;
 }
 
+/* The legacy `rules` attribute (HTML 4.01 11.2.6) draws the inner borders of a table through the
+   collapsing border model. The table's own border is hidden so that it loses the collapsed-border
+   conflict against the cell borders, including on the outer edges. */
+table[rules=none], table[rules=groups], table[rules=rows], table[rules=cols], table[rules=all] {
+	border-style: hidden;
+	border-collapse: collapse;
+}
+
+table[rules=cols] > tr > td, table[rules=cols] > tr > th,
+table[rules=cols] > tbody > tr > td, table[rules=cols] > tbody > tr > th,
+table[rules=cols] > thead > tr > td, table[rules=cols] > thead > tr > th,
+table[rules=cols] > tfoot > tr > td, table[rules=cols] > tfoot > tr > th {
+	border-left-style: solid;
+	border-right-style: solid;
+}
+
+table[rules=rows] > tr > td, table[rules=rows] > tr > th,
+table[rules=rows] > tbody > tr > td, table[rules=rows] > tbody > tr > th,
+table[rules=rows] > thead > tr > td, table[rules=rows] > thead > tr > th,
+table[rules=rows] > tfoot > tr > td, table[rules=rows] > tfoot > tr > th {
+	border-top-style: solid;
+	border-bottom-style: solid;
+}
+
+table[rules=all] > tr > td, table[rules=all] > tr > th,
+table[rules=all] > tbody > tr > td, table[rules=all] > tbody > tr > th,
+table[rules=all] > thead > tr > td, table[rules=all] > thead > tr > th,
+table[rules=all] > tfoot > tr > td, table[rules=all] > tfoot > tr > th {
+	border-style: solid;
+}
+
+table[rules=groups] > thead, table[rules=groups] > tbody, table[rules=groups] > tfoot {
+	border-top-style: solid;
+	border-bottom-style: solid;
+}
+
+table[rules=groups] > colgroup, table[rules=groups] > col {
+	border-left-style: solid;
+	border-right-style: solid;
+}
+
 caption {
 	display: table-caption;
 	text-align: center;
