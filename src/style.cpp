@@ -365,6 +365,18 @@ namespace litehtml
                 return add_length_property(name, val, auto_val, f_integer, important);
             }
 
+        // <opacity-value> = <number> | <percentage>
+        // https://drafts.csswg.org/css-color-4/#propdef-opacity
+        case _opacity_:
+            if(val.type == NUMBER)
+            {
+                add_parsed_property(name, property_value(static_cast<float>(val.n.number), important));
+            } else if(val.type == PERCENTAGE)
+            {
+                add_parsed_property(name, property_value(static_cast<float>(val.n.number / 100.0), important));
+            }
+            break;
+
         // <length-percentage>  https://developer.mozilla.org/en-US/docs/Web/CSS/text-indent#formal_syntax
         case _text_indent_:
             return add_length_property(name, val, css_values(), f_length_percentage, important);

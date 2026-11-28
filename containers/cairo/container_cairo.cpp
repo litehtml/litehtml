@@ -771,6 +771,32 @@ void container_cairo::draw_box_shadow(litehtml::uint_ptr hdc, const litehtml::po
     cairo_surface_destroy(mask);
 }
 
+void container_cairo::push_opacity(litehtml::uint_ptr hdc, float opacity)
+{
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr)
+    {
+        return;
+    }
+    m_opacity_stack.push_back(opacity);
+    // The group surface inherits the current clip; every draw callback sets its own clip inside
+    // this group, and pop_opacity() restores this state before compositing.
+    cairo_push_group(cr);
+}
+
+void container_cairo::pop_opacity(litehtml::uint_ptr hdc)
+{
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr || m_opacity_stack.empty())
+    {
+        return;
+    }
+    const float opacity = m_opacity_stack.back();
+    m_opacity_stack.pop_back();
+    cairo_pop_group_to_source(cr);
+    cairo_paint_with_alpha(cr, opacity);
+}
+
 void container_cairo::transform_text(std::string& /*text*/, litehtml::text_transform /*tt*/) {}
 
 void container_cairo::apply_clip(cairo_t* cr, const litehtml::clipping* clip)

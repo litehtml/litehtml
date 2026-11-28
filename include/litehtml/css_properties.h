@@ -44,6 +44,7 @@ namespace litehtml
         appearance            m_appearance     = appearance_none;
         box_sizing            m_box_sizing     = box_sizing_content_box;
         css_length            m_z_index        = 0;
+        float                 m_opacity        = 1.0f;
         vertical_align        m_vertical_align = va_baseline;
         element_float         m_float          = float_none;
         element_clear         m_clear          = clear_none;
@@ -144,7 +145,7 @@ namespace litehtml
 
         // Serialised computed values of every property that can affect the box model or the
         // line layout. Two styles with equal signatures lay out the same way in the same
-        // containing block. Paint-only properties (color, background, visibility, cursor,
+        // containing block. Paint-only properties (color, background, visibility, opacity, cursor,
         // text decoration, border radius and colors, outline, appearance) are not included.
         std::string layout_signature() const;
 
@@ -179,6 +180,9 @@ namespace litehtml
         {
             return m_z_index.is_predefined();
         }
+
+        float get_opacity() const;
+        void  set_opacity(float mOpacity);
 
         vertical_align get_vertical_align() const;
         void           set_vertical_align(vertical_align mVerticalAlign);
@@ -467,6 +471,16 @@ namespace litehtml
     inline void css_properties::set_z_index(int mZIndex)
     {
         m_z_index.set_value(static_cast<float>(mZIndex), css_units_none);
+    }
+
+    inline float css_properties::get_opacity() const
+    {
+        return m_opacity;
+    }
+
+    inline void css_properties::set_opacity(float mOpacity)
+    {
+        m_opacity = mOpacity;
     }
 
     inline vertical_align css_properties::get_vertical_align() const

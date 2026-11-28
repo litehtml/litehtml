@@ -1,6 +1,7 @@
 #include "litehtml/document.h"
 #include "grid_test_container.h"
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <iterator>
 #include <string>
@@ -22,6 +23,9 @@ namespace
         std::string                                  clicked;
         std::vector<litehtml::web_color>             fills;
         std::vector<std::vector<litehtml::position>> fill_clips;
+        std::vector<int>                             fill_depths;
+        std::vector<float>                           opacity_pushes;
+        int                                          opacity_depth = 0;
 
         void on_anchor_click(const char* url, const litehtml::element::ptr&) override
         {
@@ -31,10 +35,20 @@ namespace
                              const litehtml::clipping* clip) override
         {
             fills.push_back(color);
+            fill_depths.push_back(opacity_depth);
             fill_clips.emplace_back();
             litehtml::clipping::apply(clip, [this](const litehtml::position& pos, const litehtml::border_radiuses&) {
                 fill_clips.back().push_back(pos);
             });
+        }
+        void push_opacity(litehtml::uint_ptr, float opacity) override
+        {
+            opacity_pushes.push_back(opacity);
+            ++opacity_depth;
+        }
+        void pop_opacity(litehtml::uint_ptr) override
+        {
+            --opacity_depth;
         }
     };
 
@@ -519,6 +533,141 @@ int main()
         doc->draw(0, 0, 0, nullptr);
         ok &= check(container.fills == std::vector<web_color>{web_color(255, 0, 0), web_color(0, 255, 0)},
                     std::string(atomic) + " content paints in the inline pass, above the block background");
+    }
+
+    {
+        // CSS Color 4: opacity less than 1 creates a stacking context painted at stack level 0,
+        // so a non-positioned opacity element paints above a later in-flow sibling. Everything it
+        // paints must be wrapped into one container layer composited with that opacity.
+        click_container container;
+        auto doc = document::createFromString("<!doctype html><style>body{margin:0}"
+                                              "#first{width:100px;height:100px;background:#0000ff;opacity:.5}"
+                                              "#second{width:100px;height:100px;margin-top:-50px;"
+                                              "background:#ff0000}</style>"
+                                              "<div id=first></div><div id=second></div>",
+                                              &container);
+        doc->render(800);
+        container.fills.clear();
+        container.fill_depths.clear();
+        container.opacity_pushes.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        ok &= check(container.fills == std::vector<web_color>{web_color(255, 0, 0), web_color(0, 0, 255)},
+                    "opacity element paints in the stack-level-0 layer, above a later in-flow sibling");
+        ok &= check(container.fill_depths == std::vector<int>{0, 1},
+                    "opacity element is painted inside one container layer");
+        ok &= check(container.opacity_pushes == std::vector<float>{0.5f} && container.opacity_depth == 0,
+                    "one opacity layer with the computed value wraps the element and is closed");
+    }
+
+    {
+        // Nested opacity layers push in order, wrap the innermost painting and close in reverse.
+        click_container container;
+        auto            doc = document::createFromString("<style>body{margin:0}"
+                                                         ".outer{opacity:.5;width:50px;height:50px}"
+                                                         ".inner{opacity:.25;width:50px;height:50px;background:#00ff00}"
+                                                         "</style><div class=outer><div class=inner></div></div>",
+                                                         &container);
+        doc->render(800);
+        container.fills.clear();
+        container.fill_depths.clear();
+        container.opacity_pushes.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        ok &= check(container.opacity_pushes == std::vector<float>{0.5f, 0.25f},
+                    "nested opacity layers push the outer and inner values in order");
+        ok &= check(container.fill_depths == std::vector<int>{2}, "nested opacity fills inside both layers");
+        ok &= check(container.opacity_depth == 0, "nested opacity layers are all closed");
+    }
+
+    {
+        // Computed opacity: numbers, percentages, clamping and inheritance.
+        grid_test_container container;
+        auto                doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=pct style='opacity:50%'></div>"
+            "<div id=high style='opacity:2'></div>"
+            "<div id=low style='opacity:-1'></div>"
+            "<div id=plain></div>"
+            "<div id=parent style='opacity:.4'><div id=child style='opacity:inherit'></div></div>"
+            "<div id=resets style='opacity:.4'><div id=reset></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto pct    = doc->root()->select_one("#pct");
+        const auto high   = doc->root()->select_one("#high");
+        const auto low    = doc->root()->select_one("#low");
+        const auto plain  = doc->root()->select_one("#plain");
+        const auto parent = doc->root()->select_one("#parent");
+        const auto child  = doc->root()->select_one("#child");
+        const auto reset  = doc->root()->select_one("#reset");
+        ok &= check(pct && high && low && plain && parent && child && reset, "opacity property test elements exist");
+        if(pct && high && low && plain && parent && child && reset)
+        {
+            const auto near  = [](float a, float b) { return std::abs(a - b) < 0.0001f; };
+            ok              &= check(near(pct->css().get_opacity(), 0.5f), "opacity percentage computes to a fraction");
+            ok              &= check(near(high->css().get_opacity(), 1.0f), "opacity above 1 is clamped to 1");
+            ok              &= check(near(low->css().get_opacity(), 0.0f), "opacity below 0 is clamped to 0");
+            ok              &= check(near(plain->css().get_opacity(), 1.0f), "opacity defaults to 1");
+            ok              &= check(near(child->css().get_opacity(), parent->css().get_opacity()),
+                                     "opacity: inherit takes the parent's computed value");
+            ok              &= check(near(reset->css().get_opacity(), 1.0f), "opacity is not inherited by default");
+        }
+    }
+
+    {
+        // Opacity 0 only affects painting: the element remains hoverable and clickable.
+        click_container container;
+        auto doc = document::createFromString("<style>body{margin:0}.wrap{width:80px;height:40px}"
+                                              "#hidden{display:block;width:80px;height:40px;opacity:0}"
+                                              "</style><div class=wrap><a id=hidden href=/hidden>hidden</a></div>",
+                                              &container);
+        doc->render(800);
+
+        ok &= check(hover_id(doc, 10, 10) == "hidden", "opacity:0 element is still the hover target");
+        click(doc, 10, 10);
+        ok &= check(container.clicked == "/hidden", "opacity:0 element still activates on click");
+    }
+
+    {
+        // The root element's opacity wraps the whole document painting into one layer.
+        click_container container;
+        auto            doc =
+            document::createFromString("<!doctype html><html style='opacity:.5'><body style='margin:0'>"
+                                       "<div style='width:20px;height:20px;background:#00ff00'></div></body></html>",
+                                       &container);
+        doc->render(800);
+        container.fills.clear();
+        container.fill_depths.clear();
+        container.opacity_pushes.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        ok &= check(container.opacity_pushes == std::vector<float>{0.5f} && container.opacity_depth == 0,
+                    "root element opacity wraps the whole document in one closed layer");
+        ok &=
+            check(container.fill_depths == std::vector<int>{1}, "root element opacity encloses the document painting");
+    }
+
+    {
+        // Table internal boxes are painted by the table algorithm, so opacity on them is not
+        // composited. They must not become stacking contexts either: that would make the positioned
+        // descendants unreachable and drop them from the painting.
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}table{border-collapse:collapse}td{padding:0}</style>"
+            "<table><tr><td style='width:100px;height:50px;position:relative;opacity:.5'>"
+            "<div style='position:absolute;left:10px;top:10px;width:40px;height:20px;background:#ff0000'></div>"
+            "</td></tr></table>",
+            &container);
+        doc->render(800);
+        container.fills.clear();
+        container.opacity_pushes.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        ok &= check(std::find(container.fills.begin(), container.fills.end(), web_color(255, 0, 0)) !=
+                        container.fills.end(),
+                    "positioned descendant of an opacity table cell is still painted");
+        ok &= check(container.opacity_pushes.empty(), "opacity on a table cell does not create a layer");
     }
 
     return ok ? 0 : 1;
