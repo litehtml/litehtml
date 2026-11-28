@@ -246,9 +246,15 @@ Tests: [css21/max-width-001.htm](https://github.com/litehtml/litehtml-tests/blob
 #### `margin` (shorthand), `margin-top/right/bottom/left`
 ✅ Supported — `auto` | `<length-percentage>` (1–4 values).
 
+Margins of internal table elements do not apply (CSS 2.1 §17.5), and the margins of a table cell's
+content do not collapse through the cell; likewise the margins of an `inline-block`'s content stay
+inside it (CSS 2.1 §8.3.1).
+
 Tests: [css21/margin-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/margin-001.htm),
 [flex/flex-container-margin.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-container-margin.htm),
-[flex/flex-margin-no-collapse.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-margin-no-collapse.htm).
+[flex/flex-margin-no-collapse.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-margin-no-collapse.htm),
+[table-cell-child-margin.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-cell-child-margin.htm),
+[inline-block-child-margin.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/inline-block-child-margin.htm).
 
 #### `padding` (shorthand), `padding-top/right/bottom/left`
 ✅ Supported — `<length-percentage>` (non-negative, 1–4 values).
@@ -298,7 +304,8 @@ Tests: [flex/flexbox_visibility-collapse.htm](https://github.com/litehtml/liteht
 (All verified to change baseline/alignment.)
 
 Tests: [table-cell-valign-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-cell-valign-block.htm),
-[css21/vertical-align-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/vertical-align-004.htm).
+[css21/vertical-align-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/vertical-align-004.htm),
+[css21/table-valign-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-valign-002.htm).
 
 ---
 

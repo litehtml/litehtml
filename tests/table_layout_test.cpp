@@ -590,6 +590,43 @@ int main()
         }
     }
 
+    // CSS 2.1 17.5 and 8.3.1: internal table elements have no margins and a table cell's content
+    // cannot collapse its margins through the cell, so the cell box still covers the row. An
+    // inline-block does not collapse its child's margins either.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0;font:20px/20px sans-serif}table{border-spacing:0}"
+            "td{padding:0;vertical-align:baseline}.ib{display:inline-block}</style>"
+            "<table id=mt><tr><td id=mcell style='height:100px'>"
+            "<div id=mchild style='height:30px;margin-top:35px'></div></td>"
+            "<td id=mcell2><div style='height:30px'></div></td></tr></table>"
+            "<div><span class=ib id=mib><div id=mibchild style='height:20px;margin-top:30px'></div></span></div>",
+            &container);
+        doc->render(800);
+
+        const auto table   = doc->root()->select_one("#mt");
+        const auto cell    = doc->root()->select_one("#mcell");
+        const auto cell2   = doc->root()->select_one("#mcell2");
+        const auto child   = doc->root()->select_one("#mchild");
+        const auto ib      = doc->root()->select_one("#mib");
+        const auto ibchild = doc->root()->select_one("#mibchild");
+        ok &= check(table && cell && cell2 && child && ib && ibchild, "the child margin boxes should exist");
+        if(table && cell && cell2 && child && ib && ibchild)
+        {
+            ok &= check(table->get_placement().height == 100_px,
+                        "a child's top margin must not grow the table through the cell");
+            ok &= check(cell->get_placement().y == table->get_placement().y,
+                        "a cell box starts at the top of the row, above its content");
+            ok &= check(cell->get_placement().height == 100_px, "a child's top margin must not shrink the cell box");
+            ok &= check(child->get_placement().y == cell->get_placement().y + 35_px,
+                        "the cell content keeps its own top margin");
+            ok &= check(ib->get_placement().height == 50_px, "an inline-block includes its child's margin");
+            ok &= check(ibchild->get_placement().y == ib->get_placement().y + 30_px,
+                        "an inline-block's child keeps its own top margin");
+        }
+    }
+
     // Spanning cells use the rows' post-alignment heights and include inter-row border spacing.
     {
         grid_test_container container;

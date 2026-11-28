@@ -662,19 +662,23 @@ namespace litehtml
             return m_parent.expired();
         }
 
+        // CSS 2.1 8.3.1: the margins of a box that establishes a block formatting context do not
+        // collapse with its in-flow children. For a table cell that also means the margins of its
+        // content stay inside the cell, since internal table elements do not have margins (CSS 2.1 17.5).
         bool collapse_top_margin() const
         {
-            return m_borders.top == 0_px && m_padding.top == 0_px && m_element->in_normal_flow() &&
-                   m_element->css().get_float() == float_none && m_margins.top >= 0_px && !is_flex_item() &&
-                   !is_grid_item() && !is_root() &&
+            return !src_el()->is_block_formatting_context() && m_borders.top == 0_px && m_padding.top == 0_px &&
+                   m_element->in_normal_flow() && m_element->css().get_float() == float_none && m_margins.top >= 0_px &&
+                   !is_flex_item() && !is_grid_item() && !is_root() &&
                    !is_one_of(css().get_overflow(), overflow_hidden, overflow_scroll, overflow_auto);
         }
 
         bool collapse_bottom_margin() const
         {
-            return m_borders.bottom == 0_px && m_padding.bottom == 0_px && m_element->in_normal_flow() &&
-                   m_element->css().get_float() == float_none && m_margins.bottom >= 0_px && !is_grid_item() &&
-                   !is_root() && !is_one_of(css().get_overflow(), overflow_hidden, overflow_scroll, overflow_auto);
+            return !src_el()->is_block_formatting_context() && m_borders.bottom == 0_px && m_padding.bottom == 0_px &&
+                   m_element->in_normal_flow() && m_element->css().get_float() == float_none &&
+                   m_margins.bottom >= 0_px && !is_grid_item() && !is_root() &&
+                   !is_one_of(css().get_overflow(), overflow_hidden, overflow_scroll, overflow_auto);
         }
 
         bool is_visible() const
