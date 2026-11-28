@@ -214,7 +214,16 @@ void litehtml::render_item_block_context::calc_intrinsic_size()
         if(has_float && (el->src_el()->is_replaced() || el->src_el()->is_block_formatting_context() ||
                          el->src_el()->css().get_display() == display_table))
         {
-            float_width_min += el->get_intrinsic_min_size().width;
+            // CSS 2.1 9.5: a table or a block-level replaced element that doesn't fit next to the floats is
+            // cleared below them, so it only adds its own width to the minimum width. The max-content width
+            // keeps it next to the floats.
+            if(el->src_el()->is_replaced() || el->src_el()->css().get_display() == display_table)
+            {
+                float_width_min = std::max(float_width_min, el->get_intrinsic_min_size().width);
+            } else
+            {
+                float_width_min += el->get_intrinsic_min_size().width;
+            }
             float_width_max += el->get_intrinsic_max_size().width;
             if(has_float)
             {
