@@ -45,6 +45,28 @@ litehtml::render_item::render_item(std::shared_ptr<element> _src_el) :
     m_borders.bottom = doc->to_pixels(src_el()->css().get_borders().bottom.width, fm, 0_px);
 }
 
+litehtml::borders litehtml::render_item::css_styled_borders() const
+{
+    const auto& css_borders = src_el()->css().get_borders();
+    const auto  fm          = css().get_font_metrics();
+    document::ptr doc       = src_el()->get_document();
+
+    borders ret;
+    ret.left.width   = doc->to_pixels(css_borders.left.width, fm, 0_px);
+    ret.left.style   = css_borders.left.style;
+    ret.left.color   = css_borders.left.color;
+    ret.right.width  = doc->to_pixels(css_borders.right.width, fm, 0_px);
+    ret.right.style  = css_borders.right.style;
+    ret.right.color  = css_borders.right.color;
+    ret.top.width    = doc->to_pixels(css_borders.top.width, fm, 0_px);
+    ret.top.style    = css_borders.top.style;
+    ret.top.color    = css_borders.top.color;
+    ret.bottom.width = doc->to_pixels(css_borders.bottom.width, fm, 0_px);
+    ret.bottom.style = css_borders.bottom.style;
+    ret.bottom.color = css_borders.bottom.color;
+    return ret;
+}
+
 litehtml::borders litehtml::render_item::get_styled_borders() const
 {
     const auto& css_borders = src_el()->css().get_borders();
@@ -526,8 +548,11 @@ bool litehtml::render_item::has_definite_size() const
 
 void litehtml::render_item::calc_outlines(pixel_t parent_width)
 {
-    m_padding.left  = m_element->css().get_padding().left.calc_percent(parent_width);
-    m_padding.right = m_element->css().get_padding().right.calc_percent(parent_width);
+    if(!ignores_padding())
+    {
+        m_padding.left  = m_element->css().get_padding().left.calc_percent(parent_width);
+        m_padding.right = m_element->css().get_padding().right.calc_percent(parent_width);
+    }
 
     if(!m_borders_overridden)
     {
@@ -546,8 +571,15 @@ void litehtml::render_item::calc_outlines(pixel_t parent_width)
         m_margins.bottom = m_element->css().get_margins().bottom.calc_percent(parent_width);
     }
 
-    m_padding.top    = m_element->css().get_padding().top.calc_percent(parent_width);
-    m_padding.bottom = m_element->css().get_padding().bottom.calc_percent(parent_width);
+    if(!ignores_padding())
+    {
+        m_padding.top    = m_element->css().get_padding().top.calc_percent(parent_width);
+        m_padding.bottom = m_element->css().get_padding().bottom.calc_percent(parent_width);
+    }
+    else
+    {
+        m_padding = margins();
+    }
 }
 
 litehtml::pixel_t litehtml::render_item::calc_auto_margins(pixel_t parent_width)
