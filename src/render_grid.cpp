@@ -894,8 +894,10 @@ namespace litehtml
                 context.render_width.value  = context.width.value;
                 context.size_mode          |= containing_block_context::size_mode_exact_width;
             }
-            if(!stretch_width && children[index]->css().get_width().is_auto_or_none() &&
-               !children[index]->src_el()->is_replaced())
+            const bool auto_width = children[index]->css().get_width().is_auto_or_none();
+            const bool is_table =
+                is_one_of(children[index]->css().get_display(), display_table, display_inline_table);
+            if(!stretch_width && auto_width && !children[index]->src_el()->is_replaced())
             {
                 auto natural                = std::min(area_width, children[index]->get_intrinsic_max_size().width);
                 natural                     = std::max(natural, children[index]->get_intrinsic_min_size().width);
@@ -903,6 +905,14 @@ namespace litehtml
                                                                  children[index]->box_sizing_width());
                 context.render_width.value  = context.width.value;
                 context.size_mode          |= containing_block_context::size_mode_exact_width;
+            } else if(stretch_width && is_table && auto_width && !children[index]->src_el()->is_replaced())
+            {
+                // A table with an auto width would shrink to fit its content. The grid item is the
+                // table wrapper box, so it has to be stretched to the area explicitly.
+                context.width.value        = std::max(0_px, area_width - children[index]->content_offset_width() +
+                                                                 children[index]->box_sizing_width());
+                context.render_width.value = context.width.value;
+                context.size_mode         |= containing_block_context::size_mode_exact_width;
             }
             if((child_subgrid_rows || (stretch_height && children[index]->css().get_height().is_auto_or_none())) &&
                !children[index]->src_el()->is_replaced())

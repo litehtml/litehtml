@@ -519,11 +519,10 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
                     containing_block_context::size_mode_exact_width | containing_block_context::size_mode_exact_height),
                 fmt_ctx);
             main_size += item->el->height();
-            if(item->el->css().get_display() != display_table)
-            {
-                item->main_size = item->el->height();
-            }
-            cross_size = std::max(cross_size, item->el->width());
+            // The item's used main size, including a table wrapper's content minimum, is what
+            // justify-content works with (CSS Flexbox 9.7 "flex base size is its final main size").
+            item->main_size = item->el->height();
+            cross_size      = std::max(cross_size, item->el->width());
         }
 
         if(!fit_container)

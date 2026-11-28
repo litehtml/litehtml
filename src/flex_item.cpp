@@ -497,6 +497,19 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
     const bool intrinsic_max_height = el->css().get_max_height().is_intrinsic_sizing();
     const auto intrinsic_height     = el->get_intrinsic_content_height() + el->content_offset_height();
 
+    const bool    is_table        = is_one_of(el->css().get_display(), display_table, display_inline_table);
+    const pixel_t captions_height = is_table ? el->captions_height() : 0_px;
+    // A table's height and flex-basis size the table box; the flex item is the table wrapper box,
+    // which also contains the captions (CSS 2.1 17.4). box-sizing applies to the table box.
+    const pixel_t table_offsets = el->content_offset_height() - el->get_margins().height();
+    const auto    table_box_size = [&](pixel_t value) {
+        if(el->css().get_box_sizing() == box_sizing_border_box)
+        {
+            return std::max(value, table_offsets) + el->get_margins().height();
+        }
+        return value + el->render_offset_height();
+    };
+
     if(intrinsic_max_height)
     {
         max_size = intrinsic_height;
@@ -543,10 +556,18 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
         switch(predef)
         {
         case flex_basis_auto:
-            base_size = height.calc_percent(percentage_base.value) + el->render_offset_height();
-            if(base_size < content_height)
+            if(is_table)
             {
-                base_size = content_height;
+                // The rendered height of a table also contains the captions and the table's minimum
+                // content height, so it must not turn the height property into an extra min-size.
+                base_size = table_box_size(height.calc_percent(percentage_base.value)) + captions_height;
+            } else
+            {
+                base_size = height.calc_percent(percentage_base.value) + el->render_offset_height();
+                if(base_size < content_height)
+                {
+                    base_size = content_height;
+                }
             }
             break;
         case flex_basis_max_content:
@@ -554,10 +575,10 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
             base_size = content_height + el->content_offset_height();
             break;
         case flex_basis_min_content:
-            base_size = min_size;
+            base_size = is_table ? min_size + captions_height : min_size;
             break;
         default:
-            base_size = min_size;
+            base_size = is_table ? min_size + captions_height : min_size;
         }
     } else
     {
@@ -565,14 +586,16 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
         {
             if(self_size.height.type == containing_block_context::cbc_value_type_absolute)
             {
-                base_size = el->css().get_flex_basis().calc_percent(self_size.height) + el->render_offset_height();
+                const pixel_t basis = el->css().get_flex_basis().calc_percent(self_size.height);
+                base_size = is_table ? table_box_size(basis) + captions_height : basis + el->render_offset_height();
             } else
             {
                 base_size = content_height;
             }
         } else
         {
-            base_size = el->css().get_flex_basis().val() + el->render_offset_height();
+            const pixel_t basis = el->css().get_flex_basis().val();
+            base_size           = is_table ? table_box_size(basis) + captions_height : basis + el->render_offset_height();
         }
     }
 

@@ -378,11 +378,41 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
         natural_table_height += m_grid->row(row).height;
     }
 
-    // calculate block height
-    pixel_t block_height = 0_px;
-    if(self_size.height.type != containing_block_context::cbc_value_type_auto && self_size.height.value > 0_px)
+    // CSS 2.1 17.4: the caption boxes are block boxes inside the table wrapper, placed above or
+    // below the table box. Their margins do not collapse with the table's margins.
+    const pixel_t caption_x     = -(m_borders.left + m_padding.left);
+    const pixel_t caption_width = table_width + m_padding.width() + m_borders.width();
+    pixel_t       top_caption_y = -(m_borders.top + m_padding.top);
+    pixel_t       top_captions  = 0_px;
+
+    for(auto& caption : m_grid->captions())
     {
-        block_height = self_size.height.value - (m_padding.height() + m_borders.height());
+        if(caption->css().get_caption_side() == caption_side_top)
+        {
+            caption->render(caption_x, top_caption_y, self_size.new_width(caption_width), fmt_ctx);
+            top_caption_y += caption->height();
+            top_captions  += caption->height();
+        }
+    }
+
+    m_grid->top_captions_height(top_captions);
+
+    // Flex and grid layout hand a table item the definite size of its wrapper box, which contains
+    // the caption boxes. Measure them first so the table box gets the remaining height.
+    const bool exact_wrapper_height =
+        (containing_block_size.size_mode & containing_block_context::size_mode_exact_height) != 0;
+    pixel_t measured_bottom_captions = 0_px;
+    if(exact_wrapper_height)
+    {
+        for(auto& caption : m_grid->captions())
+        {
+            if(caption->css().get_caption_side() == caption_side_bottom)
+            {
+                // The final position depends on the table box height, so measure the height only.
+                caption->render(caption_x, 0_px, self_size.new_width(caption_width), fmt_ctx);
+                measured_bottom_captions += caption->height();
+            }
+        }
     }
 
     // calculate minimum height from m_css.get_min_height()
@@ -395,7 +425,35 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
         min_height = static_cast<pixel_t>(src_el()->css().get_min_height().val());
     }
 
-    pixel_t minimum_table_height = std::max(block_height, min_height);
+    // calculate block height
+    pixel_t block_height = 0_px;
+    if(self_size.height.type != containing_block_context::cbc_value_type_auto && self_size.height.value > 0_px)
+    {
+        if(exact_wrapper_height)
+        {
+            // The exact size is the wrapper's; the table box keeps the height left over after the
+            // captions (and, with border-box sizing, after the table's own padding and borders).
+            // A specified min-height applies to the flex/grid item, i.e. to the wrapper.
+            block_height =
+                std::max(self_size.height.value, min_height) - (top_captions + measured_bottom_captions);
+            if(src_el()->css().get_box_sizing() == box_sizing_border_box)
+            {
+                block_height -= (m_padding.height() + m_borders.height());
+            }
+        } else
+        {
+            // The height property sizes the table box; only border-box sizing has to remove the
+            // table's own padding and borders from it (CSS 2.1 17.5.3).
+            block_height = self_size.height.value;
+            if(src_el()->css().get_box_sizing() == box_sizing_border_box)
+            {
+                block_height -= (m_padding.height() + m_borders.height());
+            }
+        }
+        block_height = std::max(block_height, 0_px);
+    }
+
+    pixel_t minimum_table_height = exact_wrapper_height ? block_height : std::max(block_height, min_height);
 
     m_grid->calc_rows_height(minimum_table_height - table_height_spacing, m_border_spacing_y);
     m_grid->calc_vertical_positions(m_borders, src_el()->css().get_border_collapse(), m_border_spacing_y);
@@ -472,25 +530,6 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
             }
         }
     }
-
-    // CSS 2.1 17.4: the caption boxes are block boxes inside the table wrapper, placed above or
-    // below the table box. Their margins do not collapse with the table's margins.
-    const pixel_t caption_x     = -(m_borders.left + m_padding.left);
-    const pixel_t caption_width = table_width + m_padding.width() + m_borders.width();
-    pixel_t       top_caption_y = -(m_borders.top + m_padding.top);
-    pixel_t       top_captions  = 0_px;
-
-    for(auto& caption : m_grid->captions())
-    {
-        if(caption->css().get_caption_side() == caption_side_top)
-        {
-            caption->render(caption_x, top_caption_y, self_size.new_width(caption_width), fmt_ctx);
-            top_caption_y += caption->height();
-            top_captions  += caption->height();
-        }
-    }
-
-    m_grid->top_captions_height(top_captions);
 
     if(top_captions != 0_px)
     {
@@ -1047,6 +1086,15 @@ litehtml::pixel_t litehtml::render_item_table::get_last_baseline()
 bool litehtml::render_item_table::paints_collapsed_borders() const
 {
     return m_grid && m_grid->rows_count() > 0 && src_el()->css().get_border_collapse() == border_collapse_collapse;
+}
+
+litehtml::pixel_t litehtml::render_item_table::captions_height() const
+{
+    if(!m_grid)
+    {
+        return 0_px;
+    }
+    return m_grid->top_captions_height() + m_grid->bottom_captions_height();
 }
 
 bool litehtml::render_item_table_part::for_inline_boxes(
