@@ -1,4 +1,5 @@
 #include "render_table.h"
+#include "clipping.h"
 #include "document.h"
 #include "iterators.h"
 #include "pixel_type.h"
@@ -920,6 +921,16 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
     position pos  = m_pos;
     pos.x        += x;
     pos.y        += y;
+
+    // A table clips the cells, rows and parts it draws when `overflow` is not `visible` (CSS 2.1
+    // 11.1.1). This override replaces render_item::draw_children, which normally builds that clipping
+    // chain for the box's children, so it is built here. Captions sit outside the table box (CSS 2.1
+    // 17.4) and stay clipped by the ancestors only.
+    const clipping* parent_clipping = cur_clipping;
+    clipping        own_clipping;
+    const clipping* child_clipping     = make_children_clipping(x, y, parent_clipping, own_clipping);
+    const clipping* child_abs_clipping = children_abs_clipping(child_clipping, abs_clipping);
+
     for(auto& caption : m_grid->captions())
     {
         if(!caption->is_visible())
@@ -928,9 +939,9 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
         }
         if(flag == draw_block)
         {
-            caption->src_el()->draw(hdc, pos.x, pos.y, clip, cur_clipping, caption);
+            caption->src_el()->draw(hdc, pos.x, pos.y, clip, parent_clipping, caption);
         }
-        caption->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, cur_clipping, abs_clipping);
+        caption->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, parent_clipping, abs_clipping);
     }
 
     if(flag == draw_block)
@@ -939,22 +950,22 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
         // that order, all of them behind the cells. The table background is drawn by the table itself.
         for(const auto& area : m_column_group_areas)
         {
-            draw_part_background(hdc, area, pos, clip, cur_clipping);
+            draw_part_background(hdc, area, pos, clip, child_clipping);
         }
         for(const auto& area : m_column_areas)
         {
-            draw_part_background(hdc, area, pos, clip, cur_clipping);
+            draw_part_background(hdc, area, pos, clip, child_clipping);
         }
         for(const auto& area : m_row_group_areas)
         {
-            draw_part_background(hdc, area, pos, clip, cur_clipping);
+            draw_part_background(hdc, area, pos, clip, child_clipping);
         }
         for(int row = 0; row < m_grid->rows_count(); row++)
         {
             const auto& row_el = m_grid->row(row).el_row;
             if(row_el && row_el->is_visible() && row_el->src_el()->get_background())
             {
-                row_el->src_el()->draw_background(hdc, pos.x, pos.y, clip, cur_clipping, row_el);
+                row_el->src_el()->draw_background(hdc, pos.x, pos.y, clip, child_clipping, row_el);
             }
         }
     }
@@ -969,10 +980,10 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
             {
                 if(flag == draw_block && !cell_is_transparent(*cell))
                 {
-                    cell->el->src_el()->draw(hdc, pos.x, pos.y, clip, cur_clipping, cell->el);
+                    cell->el->src_el()->draw(hdc, pos.x, pos.y, clip, child_clipping, cell->el);
                 }
-                cell->el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, cur_clipping,
-                                        abs_clipping);
+                cell->el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_clipping,
+                                        child_abs_clipping);
             }
         }
     }

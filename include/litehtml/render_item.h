@@ -780,6 +780,20 @@ namespace litehtml
         virtual void draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, draw_flag flag, int zindex,
                                    const render_item* stacking_context = nullptr,
                                    const clipping* cur_clipping = nullptr, const clipping* abs_clipping = nullptr);
+        /**
+         * @brief Builds the clipping region this box applies to its children (CSS 2.1 11.1.1).
+         * @param x,y  drawing origin of the box
+         * @param cur_clipping the clipping chain of the ancestors
+         * @param own_clipping storage for the created region; it must outlive the returned pointer
+         * @return the clipping chain to pass to the children
+         */
+        const clipping* make_children_clipping(pixel_t x, pixel_t y, const clipping* cur_clipping,
+                                               clipping& own_clipping) const;
+        /**
+         * @brief The clipping chain to pass to this box's children for their absolutely positioned
+         *        descendants: positioned boxes restart the chain, in-flow boxes inherit it.
+         */
+        const clipping* children_abs_clipping(const clipping* children_clipping, const clipping* abs_clipping) const;
         virtual pixel_t get_draw_vertical_offset()
         {
             return 0_px;
