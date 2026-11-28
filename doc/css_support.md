@@ -374,8 +374,15 @@ padding (CSS 2.1 17.6.2), a cell box holds the inner half of the borders it shar
 neighbours, and the backgrounds of columns, column groups, rows and row groups are positioned in the
 part's own box while being painted over the cells that originate in it (CSS 2.1 17.5.1).
 
+A column group's borders surround the group: they are resolved only on the group's outer edges (the
+first column's left and the last column's right), never between the group's own columns. The `width`
+and `height` of a cell are content sizes; the grid adds the cell's padding and its share of the
+collapsed borders to them, so the cell's box in the column matches the row height.
+
 Tests: [css21/border-collapse-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/border-collapse-001.htm),
-[css21/table-backgrounds-bc-cell-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-backgrounds-bc-cell-001.htm).
+[css21/table-backgrounds-bc-cell-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-backgrounds-bc-cell-001.htm),
+[css21/table-borders-003.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-borders-003.htm),
+[css21/table-borders-005.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-borders-005.htm).
 
 #### `border-spacing`
 ✅ Supported — `<length>{1,2}`.

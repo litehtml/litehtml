@@ -802,8 +802,10 @@ int main()
         const auto separate  = table_box("separate", "padding:20px");
         const auto sep_plain = table_box("separate", "");
 
-        ok &= check(std::get<0>(plain).x == 1_px && std::get<0>(plain).width == 60_px,
+        ok &= check(std::get<0>(plain).x == 1_px && std::get<0>(plain).width == 62_px,
                     "the collapsing table's content box starts after half of its outer collapsed border");
+        ok &= check(std::get<1>(plain).width == 60_px,
+                    "a specified cell width is the content width in the collapsing border model");
         ok &= check(std::get<0>(padded) == std::get<0>(plain),
                     "the collapsing border model ignores the table's padding");
         ok &= check(std::get<1>(padded) == std::get<1>(plain),
@@ -839,6 +841,70 @@ int main()
             ok &= check(c2->get_placement().x - c1->get_placement().x ==
                             c1->get_placement().width + half * 2,
                         "collapsing cells tile: the cells' pitch is their content plus the border halves");
+        }
+    }
+
+    // CSS 2.1 17.6.2: a column group's border surrounds the group, so it only separates the group
+    // from its neighbours; the edges between the group's own columns stay borderless.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px}"
+            "table{border-collapse:collapse}"
+            "colgroup{border:10px solid #000}"
+            "td{width:20px;height:10px;padding:0;border:0}"
+            "</style>"
+            "<table id=t><colgroup><col><col></colgroup><colgroup><col><col></colgroup>"
+            "<tr><td id=c1></td><td id=c2></td><td id=c3></td><td id=c4></td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto t  = doc->root()->select_one("#t");
+        const auto c1 = doc->root()->select_one("#c1");
+        const auto c2 = doc->root()->select_one("#c2");
+        const auto c3 = doc->root()->select_one("#c3");
+        const auto c4 = doc->root()->select_one("#c4");
+        ok &= check(t && c1 && c2 && c3 && c4, "the column-group table should exist");
+        if(t && c1 && c2 && c3 && c4)
+        {
+            ok &= check(c2->get_placement().x - c1->get_placement().x == c1->get_placement().width,
+                        "a column group's border is not painted between its own columns");
+            ok &= check(c4->get_placement().x - c3->get_placement().x == c3->get_placement().width,
+                        "a column group's border is not painted between its own columns");
+            ok &= check(c3->get_placement().x - c2->get_placement().x ==
+                            c2->get_placement().width + 10_px,
+                        "a column group's border separates it from the neighbouring group");
+        }
+    }
+
+    // CSS 2.1 17.6.2: a cell's width and height are content sizes and the grid adds the cell's
+    // padding and half of the collapsed borders, so equal values give a square.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px}"
+            "table{border-collapse:collapse}"
+            "td{width:30px;height:30px;padding:2px;border:3px solid #000}"
+            "</style>"
+            "<table id=t><tr><td id=c1></td><td id=c2></td></tr>"
+            "<tr><td id=c3></td><td id=c4></td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto c1 = doc->root()->select_one("#c1");
+        const auto c2 = doc->root()->select_one("#c2");
+        const auto c3 = doc->root()->select_one("#c3");
+        ok &= check(c1 && c2 && c3, "the collapsing square-cell table should exist");
+        if(c1 && c2 && c3)
+        {
+            // content 30 + padding 2 + 2 + collapsed border halves 1.5 + 1.5
+            const pixel_t pitch = 37_px;
+            ok &= check(c1->get_placement().width == 30_px && c1->get_placement().height == 30_px,
+                        "a collapsing cell's width and height are both content sizes");
+            ok &= check(c2->get_placement().x - c1->get_placement().x == pitch,
+                        "a collapsing cell's horizontal pitch adds its padding and the border halves");
+            ok &= check(c3->get_placement().y - c1->get_placement().y == pitch,
+                        "a collapsing cell's vertical pitch adds its padding and the border halves");
         }
     }
 

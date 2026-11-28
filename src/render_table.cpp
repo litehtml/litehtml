@@ -142,6 +142,30 @@ void litehtml::render_item_table::collect_column_borders(std::vector<borders>& c
         }
     };
 
+    // A column group's border surrounds the group: it competes only for the group's first and last
+    // column edges, not for the edges between the group's columns (CSS 2.1 17.6.2).
+    const auto fill_group = [cols_count](std::vector<borders>& target, const part_paint_area& area) {
+        const borders borders_of_part = area.el->get_styled_borders();
+        for(int i = 0; i < area.column_count; i++)
+        {
+            const int col = area.first_column + i;
+            if(col < 0 || col >= cols_count)
+            {
+                continue;
+            }
+            target[col].top    = borders_of_part.top;
+            target[col].bottom = borders_of_part.bottom;
+            if(i == 0)
+            {
+                target[col].left = borders_of_part.left;
+            }
+            if(i == area.column_count - 1)
+            {
+                target[col].right = borders_of_part.right;
+            }
+        }
+    };
+
     for(const auto& area : m_column_areas)
     {
         // A column group without columns is painted as a column area too, but its border competes
@@ -151,12 +175,12 @@ void litehtml::render_item_table::collect_column_borders(std::vector<borders>& c
             fill(column_borders, area);
         } else
         {
-            fill(column_group_borders, area);
+            fill_group(column_group_borders, area);
         }
     }
     for(const auto& area : m_column_group_areas)
     {
-        fill(column_group_borders, area);
+        fill_group(column_group_borders, area);
     }
 }
 

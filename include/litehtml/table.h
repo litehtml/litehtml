@@ -87,6 +87,9 @@ namespace litehtml
         pixel_t css_width_offset;
         // The css_width came from a <col> element (fixed layout gives it priority)
         bool width_from_col_element;
+        // The css_width came from a cell: it is a content width, the cell's padding and its share
+        // of the borders are added to it
+        bool width_from_cell;
 
         table_column()
         {
@@ -99,6 +102,7 @@ namespace litehtml
             width                  = 0;
             css_width_offset       = 0;
             width_from_col_element = false;
+            width_from_cell        = false;
             css_width.predef(0);
         }
 
@@ -113,6 +117,7 @@ namespace litehtml
             width                  = 0;
             css_width_offset       = 0;
             width_from_col_element = false;
+            width_from_cell        = false;
             css_width.predef(0);
         }
 
@@ -128,6 +133,7 @@ namespace litehtml
             css_width              = val.css_width;
             css_width_offset       = val.css_width_offset;
             width_from_col_element = val.width_from_col_element;
+            width_from_cell        = val.width_from_cell;
         }
     };
 
