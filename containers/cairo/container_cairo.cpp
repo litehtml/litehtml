@@ -4,6 +4,7 @@
 #include "litehtml/html.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -795,6 +796,226 @@ void container_cairo::pop_opacity(litehtml::uint_ptr hdc)
     m_opacity_stack.pop_back();
     cairo_pop_group_to_source(cr);
     cairo_paint_with_alpha(cr, opacity);
+}
+
+static double srgb_to_linear(double channel)
+{
+    return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+}
+
+// Replaces the alpha of an ARGB32 surface with the relative luminance of its (unpremultiplied)
+// color multiplied by its original alpha: https://drafts.csswg.org/css-masking-1/#mask-processing
+static void apply_luminance_mask(cairo_surface_t* surface)
+{
+    cairo_surface_flush(surface);
+
+    auto* data   = cairo_image_surface_get_data(surface);
+    int   width  = cairo_image_surface_get_width(surface);
+    int   height = cairo_image_surface_get_height(surface);
+    int   stride = cairo_image_surface_get_stride(surface);
+    if(!data)
+    {
+        return;
+    }
+
+    for(int y = 0; y < height; y++)
+    {
+        auto* row = reinterpret_cast<std::uint32_t*>(data + static_cast<size_t>(y) * static_cast<size_t>(stride));
+        for(int x = 0; x < width; x++)
+        {
+            const std::uint32_t pixel = row[x];
+            const std::uint32_t alpha = pixel >> 24;
+            if(alpha == 0)
+            {
+                row[x] = 0;
+                continue;
+            }
+
+            // ARGB32 stores premultiplied color channels; the luminance is computed from the
+            // unpremultiplied sRGB values.
+            const double alpha_f = static_cast<double>(alpha) / 255.0;
+            const double red     = static_cast<double>((pixel >> 16) & 0xff) / 255.0 / alpha_f;
+            const double green   = static_cast<double>((pixel >> 8) & 0xff) / 255.0 / alpha_f;
+            const double blue    = static_cast<double>(pixel & 0xff) / 255.0 / alpha_f;
+
+            const double luminance = 0.2126 * srgb_to_linear(std::clamp(red, 0.0, 1.0)) +
+                                     0.7152 * srgb_to_linear(std::clamp(green, 0.0, 1.0)) +
+                                     0.0722 * srgb_to_linear(std::clamp(blue, 0.0, 1.0));
+
+            const auto mask_alpha =
+                static_cast<std::uint32_t>(std::lround(std::clamp(luminance, 0.0, 1.0) * static_cast<double>(alpha)));
+            row[x] = mask_alpha << 24;
+        }
+    }
+
+    cairo_surface_mark_dirty(surface);
+}
+
+static void apply_mask_mode(cairo_surface_t* surface, litehtml::mask_mode mode)
+{
+    // match-source resolves to alpha for <image> mask references, which is all litehtml supports.
+    if(mode == litehtml::mask_mode_luminance)
+    {
+        apply_luminance_mask(surface);
+    }
+}
+
+static cairo_operator_t mask_composite_operator(litehtml::mask_composite composite)
+{
+    switch(composite)
+    {
+    case litehtml::mask_composite_subtract:
+        return CAIRO_OPERATOR_OUT;
+    case litehtml::mask_composite_intersect:
+        return CAIRO_OPERATOR_IN;
+    case litehtml::mask_composite_exclude:
+        return CAIRO_OPERATOR_XOR;
+    case litehtml::mask_composite_add:
+    default:
+        return CAIRO_OPERATOR_OVER;
+    }
+}
+
+cairo_surface_t* container_cairo::build_mask_surface(const mask_group_state& state)
+{
+    cairo_surface_t* combined = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, state.width, state.height);
+    if(cairo_surface_status(combined) != CAIRO_STATUS_SUCCESS)
+    {
+        cairo_surface_destroy(combined);
+        return nullptr;
+    }
+
+    cairo_t* combined_cr = cairo_create(combined);
+    cairo_set_operator(combined_cr, CAIRO_OPERATOR_CLEAR);
+    cairo_paint(combined_cr);
+    cairo_set_operator(combined_cr, CAIRO_OPERATOR_OVER);
+
+    const litehtml::position surface_box(litehtml::pixel_t(0), litehtml::pixel_t(0),
+                                         litehtml::pixel_t(static_cast<float>(state.width)),
+                                         litehtml::pixel_t(static_cast<float>(state.height)));
+
+    // Layers are listed topmost first; compositing starts with the bottom one.
+    for(int i = static_cast<int>(state.layers.size()) - 1; i >= 0; i--)
+    {
+        const auto& layer = state.layers[static_cast<size_t>(i)];
+
+        cairo_surface_t* layer_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, state.width, state.height);
+        if(cairo_surface_status(layer_surface) != CAIRO_STATUS_SUCCESS)
+        {
+            cairo_surface_destroy(layer_surface);
+            continue;
+        }
+
+        cairo_t* layer_cr = cairo_create(layer_surface);
+        cairo_set_operator(layer_cr, CAIRO_OPERATOR_CLEAR);
+        cairo_paint(layer_cr);
+        cairo_set_operator(layer_cr, CAIRO_OPERATOR_OVER);
+        cairo_translate(layer_cr, -state.origin_x, -state.origin_y);
+
+        if(!layer.no_clip)
+        {
+            cairo_rectangle(layer_cr, static_cast<double>(layer.clip_box.x) - state.origin_x,
+                            static_cast<double>(layer.clip_box.y) - state.origin_y,
+                            static_cast<double>(layer.clip_box.width), static_cast<double>(layer.clip_box.height));
+            cairo_clip(layer_cr);
+        }
+
+        litehtml::position origin_box;
+        origin_box.x      = layer.origin_box.x - litehtml::pixel_t(static_cast<float>(state.origin_x));
+        origin_box.y      = layer.origin_box.y - litehtml::pixel_t(static_cast<float>(state.origin_y));
+        origin_box.width  = layer.origin_box.width;
+        origin_box.height = layer.origin_box.height;
+
+        litehtml::position clip_box;
+        clip_box.x      = layer.clip_box.x - litehtml::pixel_t(static_cast<float>(state.origin_x));
+        clip_box.y      = layer.clip_box.y - litehtml::pixel_t(static_cast<float>(state.origin_y));
+        clip_box.width  = layer.clip_box.width;
+        clip_box.height = layer.clip_box.height;
+
+        litehtml::background_layer bg_layer;
+        bg_layer.border_box = surface_box;
+        bg_layer.clip_box   = layer.no_clip ? surface_box : clip_box;
+        bg_layer.origin_box = origin_box;
+        bg_layer.repeat     = layer.repeat;
+
+        litehtml::background source;
+        source.m_image.push_back(layer.source);
+        source.m_baseurl = layer.base_url;
+        source.draw_layer(reinterpret_cast<litehtml::uint_ptr>(layer_cr), 0, bg_layer, this, nullptr);
+
+        cairo_destroy(layer_cr);
+        apply_mask_mode(layer_surface, layer.mode);
+
+        // The compositing operator of the bottom layer is ignored.
+        cairo_set_operator(combined_cr, i == static_cast<int>(state.layers.size()) - 1
+                                            ? CAIRO_OPERATOR_OVER
+                                            : mask_composite_operator(layer.composite));
+        cairo_set_source_surface(combined_cr, layer_surface, 0, 0);
+        cairo_paint(combined_cr);
+        cairo_surface_destroy(layer_surface);
+    }
+
+    cairo_destroy(combined_cr);
+    return combined;
+}
+
+void container_cairo::push_mask(litehtml::uint_ptr hdc, const std::vector<litehtml::mask_layer>& layers)
+{
+    mask_group_state state;
+    state.layers = layers;
+
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(cr && !layers.empty())
+    {
+        double x1 = 0;
+        double y1 = 0;
+        double x2 = 0;
+        double y2 = 0;
+        cairo_clip_extents(cr, &x1, &y1, &x2, &y2);
+
+        state.origin_x = std::floor(x1);
+        state.origin_y = std::floor(y1);
+        state.width    = static_cast<int>(std::ceil(x2) - state.origin_x);
+        state.height   = static_cast<int>(std::ceil(y2) - state.origin_y);
+
+        // Very large documents would allocate oversized offscreen surfaces; such elements are
+        // drawn unmasked rather than exhausting memory.
+        if(state.width > 0 && state.height > 0 && state.width <= 8192 && state.height <= 8192)
+        {
+            cairo_push_group(cr);
+            state.active = true;
+        }
+    }
+
+    m_mask_stack.push_back(std::move(state));
+}
+
+void container_cairo::pop_mask(litehtml::uint_ptr hdc)
+{
+    if(m_mask_stack.empty())
+    {
+        return;
+    }
+
+    mask_group_state state = std::move(m_mask_stack.back());
+    m_mask_stack.pop_back();
+
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr || !state.active)
+    {
+        return;
+    }
+
+    cairo_pattern_t* content      = cairo_pop_group(cr);
+    cairo_surface_t* mask_surface = build_mask_surface(state);
+    if(mask_surface)
+    {
+        cairo_set_source(cr, content);
+        cairo_mask_surface(cr, mask_surface, state.origin_x, state.origin_y);
+        cairo_surface_destroy(mask_surface);
+    }
+    // A mask that could not be built is fully transparent, so the element paints nothing.
+    cairo_pattern_destroy(content);
 }
 
 void container_cairo::transform_text(std::string& /*text*/, litehtml::text_transform /*tt*/) {}

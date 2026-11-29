@@ -7,6 +7,7 @@
   - [Summary](#summary)
   - [Box model & layout](#box-model--layout)
   - [Background](#background)
+  - [Masking](#masking)
   - [Border](#border)
   - [Text & font](#text--font)
   - [List](#list)
@@ -128,6 +129,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `visibility` | ⚠️ | 3 | ~16 |
 | `vertical-align` | ✅ | 8 | ~52 |
 | `background` (+ longhands) | ⚠️ | see below | ~500 |
+| `mask` (+ longhands) | ⚠️ | see below | 11 |
 | `border` (+ longhands) | ✅ | see below | ~1200 |
 | `border-radius` | ✅ | length/% (1–4 / 1–4) | 0 |
 | `border-collapse` | ✅ | 2 | ~14 |
@@ -349,6 +351,53 @@ Tests: [background.htm](https://github.com/litehtml/litehtml-tests/blob/main/ren
 [background-1.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/background-1.htm),
 [body-background.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/body-background.htm),
 [css21/background-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/background-001.htm).
+
+---
+
+### Masking
+
+`mask` shorthand expands to: `mask-image`, `mask-position(-x/-y)`, `mask-size`, `mask-repeat`,
+`mask-origin`, `mask-clip`, `mask-mode`, `mask-composite`. The shorthand resets all omitted
+longhands to their initial values.
+
+A non-`none` `mask-image` makes the element create a stacking context, and the mask is applied to
+everything the element paints (its background, borders, text and descendants). The compositing is
+container work: `document_container::push_mask`/`pop_mask` are called around the element's drawing.
+`container_cairo` implements them by rendering each layer to an offscreen surface and painting the
+element group through the combined mask. Other containers that keep the default implementation
+draw the element unmasked.
+
+#### `mask-image`
+✅ Supported — `none` | `<url>` | `linear-gradient()` | `radial-gradient()` | `conic-gradient()` and
+their `repeating-*` variants. A `<url>` is always treated as an image; references to an SVG
+`<mask>` element are not supported and behave like an image that fails to load (transparent black).
+
+#### `mask-mode`
+✅ Supported — `alpha`, `luminance`, `match-source`. `match-source` resolves to `alpha` for image
+references, which is what litehtml supports.
+
+#### `mask-repeat`
+⚠️ Partial — `repeat`, `repeat-x`, `repeat-y`, `no-repeat`, matching `background-repeat`. Two-value
+syntax (`repeat no-repeat`) and `space`/`round` are not supported.
+
+#### `mask-position` (and `-x`/`-y`)
+⚠️ Partial — keywords `left`, `right`, `top`, `bottom`, `center` and lengths/percentages.
+3/4-value side-relative syntax (e.g. `bottom 10px`) is not supported.
+
+#### `mask-size`
+✅ Supported — `auto`, `cover`, `contain`, and `<length-percentage>{1,2}`.
+
+#### `mask-origin`, `mask-clip`
+⚠️ Partial — `border-box`, `padding-box`, `content-box`, `fill-box`, `stroke-box`, `view-box`.
+For elements with a CSS layout box `fill-box` computes to `content-box` and `stroke-box`/`view-box`
+compute to `border-box`. `mask-clip` additionally accepts `no-clip`.
+
+#### `mask-composite`
+✅ Supported — `add`, `subtract`, `intersect`, `exclude`, including multiple mask layers.
+
+`mask-border` and its longhands are not supported.
+
+Tests: `render/css-masking/` in the test suite.
 
 ---
 

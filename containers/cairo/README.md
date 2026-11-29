@@ -2,10 +2,11 @@
 
 `litehtml_container_cairo` is a reference implementation of part of the
 `litehtml::document_container` interface using Cairo. It draws backgrounds,
-gradients, borders, images and list markers, and composites the layers created
-by the CSS `opacity` property, but it does not draw or measure text. The
-`container_cairo` class is abstract: an application must provide font and text
-callbacks as well as the remaining host-specific callbacks.
+gradients, borders, images and list markers, composites the layers created by
+the CSS `opacity` property, and applies CSS `mask`/`mask-*` masks, but it does
+not draw or measure text. The `container_cairo` class is abstract: an
+application must provide font and text callbacks as well as the remaining
+host-specific callbacks.
 
 For Pango-based font measurement and text drawing, use the
 [`container_cairo_pango`](../cairo_pango/container_cairo_pango.h) extension
@@ -116,3 +117,14 @@ so no extra bounding rectangle is required from the caller.
 For a fuller host implementation, see the
 [Cairo/Pango render-to-PNG container](../render2png/render2png.cpp) and the
 [litehtml integration guide](../../doc/using.md).
+
+## CSS masking
+
+The container implements `push_mask`/`pop_mask`. An element with a non-`none`
+`mask-image` is drawn into a group, each mask layer is rendered into an
+offscreen surface using the same image/gradient and repeat code as backgrounds,
+and the layers are converted to alpha masks (`mask-mode: alpha`, `luminance`,
+or `match-source`) and combined with `mask-composite` (`add`, `subtract`,
+`intersect`, `exclude`). The element group is then painted through the combined
+mask with `cairo_mask_surface()`. `mask-clip: no-clip` is honoured, and the
+group uses the extent of the active Cairo clip, like opacity layers.

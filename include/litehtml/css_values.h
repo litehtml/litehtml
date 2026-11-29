@@ -454,6 +454,55 @@ namespace litehtml
     };
 
     // ==========================================================
+    // CSS Property: mask-mode
+    // https://drafts.csswg.org/css-masking-1/#propdef-mask-mode
+    // ==========================================================
+    inline constexpr auto mask_mode_strings = split_css_values<3>("alpha;luminance;match-source");
+
+    enum mask_mode
+    {
+        mask_mode_alpha,
+        mask_mode_luminance,
+        mask_mode_match_source,
+    };
+
+    // ==========================================================
+    // CSS Property: mask-composite
+    // https://drafts.csswg.org/css-masking-1/#propdef-mask-composite
+    // ==========================================================
+    inline constexpr auto mask_composite_strings = split_css_values<4>("add;subtract;intersect;exclude");
+
+    enum mask_composite
+    {
+        mask_composite_add,
+        mask_composite_subtract,
+        mask_composite_intersect,
+        mask_composite_exclude,
+    };
+
+    // ==========================================================
+    // CSS Properties: mask-clip, mask-origin
+    // https://drafts.csswg.org/css-masking-1/#propdef-mask-clip
+    // https://drafts.csswg.org/css-masking-1/#propdef-mask-origin
+    // ==========================================================
+    inline constexpr auto mask_box_strings =
+        split_css_values<6>("border-box;padding-box;content-box;fill-box;stroke-box;view-box");
+    // mask-clip additionally accepts no-clip
+    inline constexpr auto mask_clip_strings =
+        split_css_values<7>("border-box;padding-box;content-box;fill-box;stroke-box;view-box;no-clip");
+
+    enum mask_box
+    {
+        mask_box_border,
+        mask_box_padding,
+        mask_box_content,
+        mask_box_fill,
+        mask_box_stroke,
+        mask_box_view,
+        mask_box_no_clip,
+    };
+
+    // ==========================================================
     // CSS Property: visibility
     // ==========================================================
     inline constexpr auto visibility_strings = split_css_values<3>("visible;hidden;collapse");

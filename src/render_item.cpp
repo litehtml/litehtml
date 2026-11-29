@@ -34,7 +34,9 @@ namespace
     // Draws the element's own boxes and, when it establishes a stacking context, everything it
     // paints as one atomic unit. An element with opacity less than 1 is drawn into an isolated
     // container layer that is composited with that opacity afterwards
-    // (https://drafts.csswg.org/css-color-4/#propdef-opacity).
+    // (https://drafts.csswg.org/css-color-4/#propdef-opacity). An element with a mask is drawn into
+    // an isolated layer that is composited through the mask (https://drafts.csswg.org/css-masking-1/).
+    // Masking is applied before opacity, as required by the compositing order.
     void draw_element_layer(const std::shared_ptr<litehtml::render_item>& el, litehtml::uint_ptr hdc,
                             litehtml::pixel_t x, litehtml::pixel_t y, const litehtml::position* clip,
                             const litehtml::clipping* draw_clipping, const litehtml::clipping* cur_clipping,
@@ -43,13 +45,28 @@ namespace
         const float                   opacity   = el->src_el()->css().get_opacity();
         litehtml::document_container* container = el->src_el()->get_document()->container();
         const bool                    layer     = opacity < 1.0f && el->creates_stacking_context();
+        const litehtml::mask&         mask      = el->src_el()->css().get_mask();
+        const bool                    masked    = !mask.is_empty() && el->creates_stacking_context();
 
         if(layer)
         {
             container->push_opacity(hdc, opacity);
         }
+        if(masked)
+        {
+            std::vector<litehtml::mask_layer> layers;
+            litehtml::position                pos  = el->pos();
+            pos.x                                 += x;
+            pos.y                                 += y;
+            mask.get_layers(pos, el->src_el().get(), el, layers);
+            container->push_mask(hdc, layers);
+        }
         el->src_el()->draw(hdc, x, y, clip, draw_clipping, el);
         el->draw_stacking_context(hdc, x, y, clip, el->creates_stacking_context(), cur_clipping, abs_clipping);
+        if(masked)
+        {
+            container->pop_mask(hdc);
+        }
         if(layer)
         {
             container->pop_opacity(hdc);
@@ -1417,6 +1434,12 @@ bool litehtml::render_item::creates_stacking_context() const
     // stacking context painted atomically with that opacity. Table internal boxes are excluded
     // because their painting does not go through the generic traversal (see supports_opacity_layer).
     if(css.get_opacity() < 1.0f && supports_opacity_layer(css))
+    {
+        return true;
+    }
+    // https://drafts.csswg.org/css-masking-1/#propdef-mask-image — a non-none mask creates a
+    // stacking context. Table internal boxes are excluded for the same reason as opacity.
+    if(!css.get_mask().is_empty() && supports_opacity_layer(css))
     {
         return true;
     }

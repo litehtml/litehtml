@@ -35,6 +35,8 @@ class container_cairo : public litehtml::document_container
                          const litehtml::shadow_paint& shadow, const litehtml::clipping* clip) override;
     void push_opacity(litehtml::uint_ptr hdc, float opacity) override;
     void pop_opacity(litehtml::uint_ptr hdc) override;
+    void push_mask(litehtml::uint_ptr hdc, const std::vector<litehtml::mask_layer>& layers) override;
+    void pop_mask(litehtml::uint_ptr hdc) override;
     void draw_list_marker(litehtml::uint_ptr hdc, const litehtml::list_marker& marker,
                           const litehtml::clipping* clip) override;
     void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos, const litehtml::web_color& color,
@@ -76,6 +78,19 @@ class container_cairo : public litehtml::document_container
   private:
     // Opacity of the currently open groups, innermost last. Cairo keeps the surface itself.
     std::vector<float> m_opacity_stack;
+
+    struct mask_group_state
+    {
+        std::vector<litehtml::mask_layer> layers;
+        bool                              active   = false;
+        double                            origin_x = 0;
+        double                            origin_y = 0;
+        int                               width    = 0;
+        int                               height   = 0;
+    };
+    std::vector<mask_group_state> m_mask_stack;
+
+    cairo_surface_t* build_mask_surface(const mask_group_state& state);
 
     static void add_path_arc(cairo_t* cr, double x, double y, double rx, double ry, double a1, double a2, bool neg);
     static void draw_pixbuf(cairo_t* cr, cairo_surface_t* bmp, litehtml::pixel_t x, litehtml::pixel_t y, int cx,
