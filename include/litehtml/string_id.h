@@ -114,7 +114,11 @@ namespace litehtml
         _grid_, _grid_template_, _grid_template_areas_, _grid_template_columns_, _grid_template_rows_,
         _grid_auto_columns_, _grid_auto_rows_, _grid_area_, _grid_column_, _grid_row_, _grid_column_start_,
         _grid_column_end_, _grid_row_start_, _grid_row_end_, _grid_auto_flow_, _gap_, _row_gap_, _column_gap_,
-        _grid_gap_, _grid_row_gap_, _grid_column_gap_, _justify_items_, _justify_self_, )
+        _grid_gap_, _grid_row_gap_, _grid_column_gap_, _justify_items_, _justify_self_,
+
+        // CSS masking properties are appended here to keep the existing string_id values stable.
+        _mask_, _mask_image_, _mask_image_baseurl_, _mask_repeat_, _mask_origin_, _mask_clip_, _mask_size_,
+        _mask_position_, _mask_position_x_, _mask_position_y_, _mask_mode_, _mask_composite_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

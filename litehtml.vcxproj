@@ -207,6 +207,7 @@
     <ClCompile Include="src\flex_line.cpp" />
     <ClCompile Include="src\formatting_context.cpp" />
     <ClCompile Include="src\gradient.cpp" />
+    <ClCompile Include="src\mask.cpp" />
     <ClCompile Include="src\gumbo\attribute.c">
       <DisableSpecificWarnings Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">4244;4267</DisableSpecificWarnings>
       <DisableSpecificWarnings Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">4244;4267</DisableSpecificWarnings>
@@ -299,6 +300,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\litehtml\background.h" />
+    <ClInclude Include="include\litehtml\mask.h" />
     <ClInclude Include="include\litehtml\borders.h" />
     <ClInclude Include="include\litehtml\box_shadow.h" />
     <ClInclude Include="include\litehtml\clipping.h" />

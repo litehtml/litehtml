@@ -9,6 +9,7 @@
 #include "css_grid.h"
 #include "css_offsets.h"
 #include "font_description.h"
+#include "mask.h"
 #include "types.h"
 
 namespace litehtml
@@ -68,6 +69,7 @@ namespace litehtml
         std::string           m_list_style_image;
         std::string           m_list_style_image_baseurl;
         background            m_bg;
+        mask                  m_mask;
         box_shadow_vector     m_box_shadows;
         size_vector           m_box_shadow_offsets;
         length_vector         m_box_shadow_blurs;
@@ -131,6 +133,7 @@ namespace litehtml
 
         void      compute_font(const html_tag* el, const std::shared_ptr<document>& doc);
         void      compute_background(const html_tag* el, const std::shared_ptr<document>& doc);
+        void      compute_mask(const html_tag* el, const std::shared_ptr<document>& doc);
         void      compute_box_shadow(const html_tag* el, const std::shared_ptr<document>& doc);
         void      compute_flex(const html_tag* el, const std::shared_ptr<document>& doc);
         void      compute_grid(const html_tag* el, const std::shared_ptr<document>& doc);
@@ -250,6 +253,9 @@ namespace litehtml
 
         const background& get_bg() const;
         void              set_bg(const background& mBg);
+
+        const mask& get_mask() const;
+        void        set_mask(const mask& mMask);
 
         pixel_t get_font_size() const;
         void    set_font_size(pixel_t mFontSize);
@@ -706,6 +712,16 @@ namespace litehtml
     inline void css_properties::set_bg(const background& mBg)
     {
         m_bg = mBg;
+    }
+
+    inline const mask& css_properties::get_mask() const
+    {
+        return m_mask;
+    }
+
+    inline void css_properties::set_mask(const mask& mMask)
+    {
+        m_mask = mMask;
     }
 
     inline pixel_t css_properties::get_font_size() const

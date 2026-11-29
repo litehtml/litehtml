@@ -8,6 +8,7 @@
 #include "css_quotes.h"
 #include "css_tokenizer.h"
 #include "gradient.h"
+#include "mask.h"
 #include "web_color.h"
 #include <cstdint>
 #include <optional>
@@ -46,6 +47,20 @@ namespace litehtml
 
     class html_tag;
     using props_map = std::unordered_map<string_id, property_value>;
+
+    // Parsed value of one <mask-layer> in the mask shorthand.
+    struct mask_layer_value
+    {
+        image      source;
+        css_length position_x{0, css_units_percentage};
+        css_length position_y{0, css_units_percentage};
+        css_size   size{css_length::predef_value(background_size_auto), css_length::predef_value(background_size_auto)};
+        background_repeat repeat    = background_repeat_repeat;
+        int               origin    = mask_box_border;
+        int               clip      = mask_box_border;
+        mask_mode         mode      = mask_mode_match_source;
+        mask_composite    composite = mask_composite_add;
+    };
 
     // represents a style block, eg. "color: black; display: inline"
     class style
@@ -101,6 +116,14 @@ namespace litehtml
         void parse_keyword_comma_list(string_id name, const css_token_vector& tokens, bool important);
         void parse_background_position(const css_token_vector& tokens, bool important);
         void parse_background_size(const css_token_vector& tokens, bool important);
+
+        void parse_mask(const css_token_vector& tokens, const std::string& baseurl, bool important,
+                        document_container* container);
+        bool parse_mask_layer(const css_token_vector& tokens, document_container* container, mask_layer_value& layer);
+        void parse_mask_image(const css_token_vector& tokens, const std::string& baseurl, bool important,
+                              document_container* container);
+        void parse_mask_position(const css_token_vector& tokens, bool important);
+        void parse_mask_size(const css_token_vector& tokens, bool important);
 
         void parse_border(const css_token_vector& tokens, bool important, document_container* container);
         void parse_border_side(string_id name, const css_token_vector& tokens, bool important,

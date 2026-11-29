@@ -621,15 +621,30 @@ namespace litehtml
         if(m_root && m_root_render)
         {
             // The root always establishes a stacking context; wrap its whole painting (including
-            // its own background) into the opacity layer when the root element has opacity < 1.
+            // its own background) into the opacity and mask layers when it has them.
             const float root_opacity = m_root->css().get_opacity();
             const bool  layer        = root_opacity < 1.0f;
+            const mask& root_mask    = m_root->css().get_mask();
+            const bool  masked       = !root_mask.is_empty();
             if(layer)
             {
                 m_container->push_opacity(hdc, root_opacity);
             }
+            if(masked)
+            {
+                std::vector<mask_layer> layers;
+                position                pos  = m_root_render->pos();
+                pos.x                       += x;
+                pos.y                       += y;
+                root_mask.get_layers(pos, m_root.get(), m_root_render, layers);
+                m_container->push_mask(hdc, layers);
+            }
             m_root->draw(hdc, x, y, clip, nullptr, m_root_render);
             m_root_render->draw_stacking_context(hdc, x, y, clip, true, nullptr, nullptr);
+            if(masked)
+            {
+                m_container->pop_mask(hdc);
+            }
             if(layer)
             {
                 m_container->pop_opacity(hdc);

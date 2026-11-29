@@ -365,6 +365,7 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_order = el->get_property<int>(_order_, false, 0, offset(m_order));
 
     compute_background(el, doc);
+    compute_mask(el, doc);
     compute_box_shadow(el, doc);
     compute_flex(el, doc);
     compute_grid(el, doc);
@@ -721,6 +722,65 @@ void litehtml::css_properties::compute_background(const html_tag* el, const docu
             if(!image.url.empty())
             {
                 doc->container()->load_image(image.url.c_str(), m_bg.m_baseurl.c_str(), true);
+            }
+            break;
+        case image::type_gradient:
+            for(auto& item : image.m_gradient.m_colors)
+            {
+                if(item.length)
+                {
+                    doc->cvt_units(*item.length, m_font_metrics, 0_px);
+                }
+            }
+            break;
+        }
+    }
+}
+
+void litehtml::css_properties::compute_mask(const html_tag* el, const document::ptr& doc)
+{
+    const css_size auto_auto(css_length::predef_value(background_size_auto),
+                             css_length::predef_value(background_size_auto));
+
+    m_mask.m_image      = el->get_property<std::vector<image>>(_mask_image_, false, {}, offset(m_mask.m_image));
+    m_mask.m_baseurl    = el->get_property<std::string>(_mask_image_baseurl_, false, "", offset(m_mask.m_baseurl));
+    m_mask.m_position_x = el->get_property<length_vector>(
+        _mask_position_x_, false, {css_length(0, css_units_percentage)}, offset(m_mask.m_position_x));
+    m_mask.m_position_y = el->get_property<length_vector>(
+        _mask_position_y_, false, {css_length(0, css_units_percentage)}, offset(m_mask.m_position_y));
+    m_mask.m_size = el->get_property<size_vector>(_mask_size_, false, {auto_auto}, offset(m_mask.m_size));
+    m_mask.m_repeat =
+        el->get_property<int_vector>(_mask_repeat_, false, {background_repeat_repeat}, offset(m_mask.m_repeat));
+    m_mask.m_origin = el->get_property<int_vector>(_mask_origin_, false, {mask_box_border}, offset(m_mask.m_origin));
+    m_mask.m_clip   = el->get_property<int_vector>(_mask_clip_, false, {mask_box_border}, offset(m_mask.m_clip));
+    m_mask.m_mode   = el->get_property<int_vector>(_mask_mode_, false, {mask_mode_match_source}, offset(m_mask.m_mode));
+    m_mask.m_composite =
+        el->get_property<int_vector>(_mask_composite_, false, {mask_composite_add}, offset(m_mask.m_composite));
+
+    for(auto& x : m_mask.m_position_x)
+    {
+        doc->cvt_units(x, m_font_metrics, 0_px);
+    }
+    for(auto& y : m_mask.m_position_y)
+    {
+        doc->cvt_units(y, m_font_metrics, 0_px);
+    }
+    for(auto& size : m_mask.m_size)
+    {
+        doc->cvt_units(size.width, m_font_metrics, 0_px);
+        doc->cvt_units(size.height, m_font_metrics, 0_px);
+    }
+
+    for(auto& image : m_mask.m_image)
+    {
+        switch(image.type)
+        {
+        case image::type_none:
+            break;
+        case image::type_url:
+            if(!image.url.empty())
+            {
+                doc->container()->load_image(image.url.c_str(), m_mask.m_baseurl.c_str(), true);
             }
             break;
         case image::type_gradient:

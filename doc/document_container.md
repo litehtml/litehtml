@@ -25,6 +25,8 @@ public:
     virtual void                draw_box_shadow(litehtml::uint_ptr hdc, const litehtml::position& box, const litehtml::border_radiuses& radius, const litehtml::shadow_paint& shadow, const litehtml::clipping* clip) {}
     virtual void                push_opacity(litehtml::uint_ptr hdc, float opacity) {}
     virtual void                pop_opacity(litehtml::uint_ptr hdc) {}
+    virtual void                push_mask(litehtml::uint_ptr hdc, const std::vector<litehtml::mask_layer>& layers) {}
+    virtual void                pop_mask(litehtml::uint_ptr hdc) {}
 
     virtual void                set_caption(const char* caption) = 0;
     virtual void                set_base_url(const char* base_url) = 0;
@@ -82,6 +84,8 @@ Below is the list of member functions you have to implement:
   - [draw_box_shadow](#draw_box_shadow)
   - [push_opacity](#push_opacity)
   - [pop_opacity](#pop_opacity)
+  - [push_mask](#push_mask)
+  - [pop_mask](#pop_mask)
 
 3. **Image Handling**
   - [load_image](#load_image)
@@ -437,6 +441,34 @@ virtual void pop_opacity(uint_ptr hdc);
 Ends the layer started by the matching [push_opacity](#push_opacity) call. With Cairo, `push_opacity` maps to `cairo_push_group()` and `pop_opacity` to `cairo_pop_group_to_source()` followed by `cairo_paint_with_alpha()`; see `containers/cairo/container_cairo.cpp`.
 
 `opacity` affects painting only: layout, hit testing and focus are unchanged, and an element with `opacity: 0` can still be focused.
+
+### push_mask
+```cpp
+virtual void push_mask(uint_ptr hdc, const std::vector<mask_layer>& layers);
+```
+
+Called before drawing everything an element paints when its computed `mask-image` has at least one non-`none` layer (https://drafts.csswg.org/css-masking-1/). The container must paint everything drawn between this call and [pop_mask](#pop_mask) into an isolated surface and composite that surface through the given mask layers.
+
+`mask_layer` is defined in `include/litehtml/mask.h` and describes one resolved layer:
+* `origin_box` — mask positioning area after `mask-size` and `mask-position` are applied (the mask image box).
+* `clip_box` — mask painting area from `mask-clip`; ignored when `no_clip` is true.
+* `border_box` — border box of the masked element.
+* `repeat` — `mask-repeat` (`background_repeat_*` values).
+* `source` — `url` or gradient image, or `none` for a transparent layer.
+* `base_url` — base URL for a URL source.
+* `mode` — `mask_mode_alpha`, `mask_mode_luminance` or `mask_mode_match_source` (which is alpha for image sources).
+* `composite` — `mask_composite_add`, `mask_composite_subtract`, `mask_composite_intersect` or `mask_composite_exclude`.
+
+Layers are listed topmost first. Each layer's `composite` operator combines it with the layers below it; the bottom layer's operator is ignored. The default implementation does nothing, so a container that cannot composite ignores masks and draws the element unmasked.
+
+### pop_mask
+```cpp
+virtual void pop_mask(uint_ptr hdc);
+```
+
+Ends the layer started by the matching [push_mask](#push_mask) call. With Cairo, `push_mask` maps to `cairo_push_group()`, the layers are rendered to alpha masks and composited, and the element group is painted with `cairo_mask_surface()`; see `containers/cairo/container_cairo.cpp`.
+
+Masking affects painting only: layout, hit testing and focus are unchanged.
 
 ### set_caption
 ```cpp

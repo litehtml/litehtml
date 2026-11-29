@@ -64,6 +64,12 @@ namespace litehtml
         {_background_clip_,        background_box_strings              },
         {_background_origin_,      background_box_strings              },
 
+        {_mask_repeat_,            background_repeat_strings           },
+        {_mask_origin_,            mask_box_strings                    },
+        {_mask_clip_,              mask_clip_strings                   },
+        {_mask_mode_,              mask_mode_strings                   },
+        {_mask_composite_,         mask_composite_strings              },
+
         {_flex_direction_,         flex_direction_strings              },
         {_flex_wrap_,              flex_wrap_strings                   },
         {_grid_auto_flow_,         grid_auto_flow_strings              },
@@ -86,6 +92,10 @@ namespace litehtml
          {_background_color_, _background_position_x_, _background_position_y_, _background_repeat_,
           _background_attachment_, _background_image_, _background_image_baseurl_, _background_size_,
           _background_origin_, _background_clip_}                                                                     },
+
+        {_mask_,
+         {_mask_image_, _mask_image_baseurl_, _mask_position_x_, _mask_position_y_, _mask_size_, _mask_repeat_,
+          _mask_origin_, _mask_clip_, _mask_mode_, _mask_composite_}                                                  },
 
         {_list_style_,      {_list_style_image_, _list_style_image_baseurl_, _list_style_position_, _list_style_type_}},
 
@@ -500,6 +510,36 @@ namespace litehtml
         case _background_attachment_:
         case _background_origin_:
         case _background_clip_:
+            parse_keyword_comma_list(name, value, important);
+            break;
+
+            //  =============================  MASK  =============================
+
+        // mask = <mask-layer>#  https://drafts.csswg.org/css-masking-1/#propdef-mask
+        case _mask_:
+            parse_mask(value, baseurl, important, container);
+            break;
+
+        // mask-image = <mask-reference>#  https://drafts.csswg.org/css-masking-1/#propdef-mask-image
+        case _mask_image_:
+            parse_mask_image(value, baseurl, important, container);
+            break;
+
+        // mask-position = <position>#  https://drafts.csswg.org/css-masking-1/#propdef-mask-position
+        case _mask_position_:
+            parse_mask_position(value, important);
+            break;
+
+        // mask-size = <bg-size>#  https://drafts.csswg.org/css-masking-1/#propdef-mask-size
+        case _mask_size_:
+            parse_mask_size(value, important);
+            break;
+
+        case _mask_repeat_:
+        case _mask_origin_:
+        case _mask_clip_:
+        case _mask_mode_:
+        case _mask_composite_:
             parse_keyword_comma_list(name, value, important);
             break;
 
@@ -1898,6 +1938,186 @@ namespace litehtml
         }
 
         add_parsed_property(_background_size_, property_value(sizes, important));
+    }
+
+    // mask = <mask-layer>#  https://drafts.csswg.org/css-masking-1/#propdef-mask
+    void style::parse_mask(const css_token_vector& tokens, const std::string& baseurl, bool important,
+                           document_container* container)
+    {
+        auto layers = parse_comma_separated_list(tokens);
+        if(layers.empty())
+        {
+            return;
+        }
+
+        std::vector<image> images;
+        length_vector      x_positions, y_positions;
+        size_vector        sizes;
+        int_vector         repeats, origins, clips, modes, composites;
+
+        for(const auto& layer_tokens : layers)
+        {
+            mask_layer_value layer;
+            if(!parse_mask_layer(layer_tokens, container, layer))
+            {
+                return;
+            }
+
+            images.push_back(layer.source);
+            x_positions.push_back(layer.position_x);
+            y_positions.push_back(layer.position_y);
+            sizes.push_back(layer.size);
+            repeats.push_back(layer.repeat);
+            origins.push_back(layer.origin);
+            clips.push_back(layer.clip);
+            modes.push_back(layer.mode);
+            composites.push_back(layer.composite);
+        }
+
+        add_parsed_property(_mask_image_, property_value(images, important));
+        add_parsed_property(_mask_image_baseurl_, property_value(baseurl, important));
+        add_parsed_property(_mask_position_x_, property_value(x_positions, important));
+        add_parsed_property(_mask_position_y_, property_value(y_positions, important));
+        add_parsed_property(_mask_size_, property_value(sizes, important));
+        add_parsed_property(_mask_repeat_, property_value(repeats, important));
+        add_parsed_property(_mask_origin_, property_value(origins, important));
+        add_parsed_property(_mask_clip_, property_value(clips, important));
+        add_parsed_property(_mask_mode_, property_value(modes, important));
+        add_parsed_property(_mask_composite_, property_value(composites, important));
+    }
+
+    // <mask-layer> = <mask-reference> || <position> [ / <bg-size> ]? || <repeat-style> ||
+    //   <geometry-box> || [ <geometry-box> | no-clip ] || <compositing-operator> || <masking-mode>
+    bool style::parse_mask_layer(const css_token_vector& tokens, document_container* container, mask_layer_value& layer)
+    {
+        bool image_found     = false;
+        bool position_found  = false;
+        bool repeat_found    = false;
+        bool origin_found    = false;
+        bool clip_found      = false;
+        bool composite_found = false;
+        bool mode_found      = false;
+
+        for(int i = 0; i < static_cast<int>(tokens.size()); i++)
+        {
+            if(!image_found && parse_bg_image(tokens[i], layer.source, container))
+            {
+                image_found = true;
+            } else if(!position_found &&
+                      parse_bg_position_size(tokens, i, layer.position_x, layer.position_y, layer.size))
+            {
+                position_found = true, i--;
+            } else if(!repeat_found && parse_keyword(tokens[i], layer.repeat, background_repeat_strings))
+            {
+                repeat_found = true;
+            }
+            // The first <geometry-box> sets both mask-origin and mask-clip. If mask-clip was already
+            // set to no-clip, the box only sets mask-origin.
+            else if(!origin_found && parse_keyword(tokens[i], layer.origin, mask_box_strings))
+            {
+                origin_found = true;
+                if(layer.clip != mask_box_no_clip)
+                {
+                    layer.clip = layer.origin;
+                }
+            } else if(!clip_found && tokens[i].ident() == "no-clip")
+            {
+                clip_found = true;
+                layer.clip = mask_box_no_clip;
+            }
+            // A second <geometry-box> sets mask-clip.
+            else if(!clip_found && parse_keyword(tokens[i], layer.clip, mask_box_strings))
+            {
+                clip_found = true;
+            } else if(!composite_found && parse_keyword(tokens[i], layer.composite, mask_composite_strings))
+            {
+                composite_found = true;
+            } else if(!mode_found && parse_keyword(tokens[i], layer.mode, mask_mode_strings))
+            {
+                mode_found = true;
+            } else
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void style::parse_mask_image(const css_token_vector& tokens, const std::string& baseurl, bool important,
+                                 document_container* container)
+    {
+        auto layers = parse_comma_separated_list(tokens);
+        if(layers.empty())
+        {
+            return;
+        }
+
+        std::vector<image> images;
+
+        for(const auto& layer : layers)
+        {
+            image image;
+            if(layer.size() != 1 || !parse_bg_image(layer[0], image, container))
+            {
+                return;
+            }
+            images.push_back(image);
+        }
+
+        add_parsed_property(_mask_image_, property_value(images, important));
+        add_parsed_property(_mask_image_baseurl_, property_value(baseurl, important));
+    }
+
+    void style::parse_mask_position(const css_token_vector& tokens, bool important)
+    {
+        auto layers = parse_comma_separated_list(tokens);
+        if(layers.empty())
+        {
+            return;
+        }
+
+        length_vector x_positions, y_positions;
+
+        for(const auto& layer : layers)
+        {
+            css_length x, y;
+            int        index = 0;
+            if(!parse_bg_position(layer, index, x, y, true) || index != static_cast<int>(layer.size()))
+            {
+                return;
+            }
+
+            x_positions.push_back(x);
+            y_positions.push_back(y);
+        }
+
+        add_parsed_property(_mask_position_x_, property_value(x_positions, important));
+        add_parsed_property(_mask_position_y_, property_value(y_positions, important));
+    }
+
+    void style::parse_mask_size(const css_token_vector& tokens, bool important)
+    {
+        auto layers = parse_comma_separated_list(tokens);
+        if(layers.empty())
+        {
+            return;
+        }
+
+        size_vector sizes;
+
+        for(const auto& layer : layers)
+        {
+            css_size size;
+            int      index = 0;
+            if(!parse_bg_size(layer, index, size) || index != static_cast<int>(layer.size()))
+            {
+                return;
+            }
+
+            sizes.push_back(size);
+        }
+
+        add_parsed_property(_mask_size_, property_value(sizes, important));
     }
 
     bool parse_font_weight(const css_token& tok, css_length& weight)

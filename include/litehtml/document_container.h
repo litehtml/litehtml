@@ -10,6 +10,7 @@
 #include "controls.h"
 #include "element.h"
 #include "font_description.h"
+#include "mask.h"
 #include <memory>
 #include <functional>
 
@@ -85,6 +86,18 @@ namespace litehtml
         // are then drawn fully opaque. Opacity never affects layout, hit testing or focus.
         virtual void push_opacity(litehtml::uint_ptr /*hdc*/, float /*opacity*/) {}
         virtual void pop_opacity(litehtml::uint_ptr /*hdc*/) {}
+
+        // CSS masking (https://drafts.csswg.org/css-masking-1/). litehtml calls push_mask() before
+        // drawing everything an element paints (its own box and its whole subtree) when the
+        // computed mask has at least one non-none layer, and pop_mask() after it. The container
+        // must paint everything drawn between the two calls into an isolated surface and composite
+        // that surface through the given mask layers. Layers are ordered from the topmost layer to
+        // the bottom one; each layer's composite operator combines it with the layers below it (the
+        // bottom layer's operator is ignored). A container that cannot composite masks may ignore
+        // both calls; masked elements are then drawn unmasked. Masking never affects layout, hit
+        // testing or focus.
+        virtual void push_mask(litehtml::uint_ptr /*hdc*/, const std::vector<mask_layer>& /*layers*/) {}
+        virtual void pop_mask(litehtml::uint_ptr /*hdc*/) {}
 
         // Draw the dropdown marker of a one-line select (a down-pointing chevron) inside pos.
         virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
