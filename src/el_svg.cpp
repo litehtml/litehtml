@@ -66,7 +66,7 @@ void litehtml::el_svg::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* 
         ensure_loaded();
         if(m_svg_id)
         {
-            get_document()->container()->svg_draw(hdc, m_svg_id, pos, clip_chain);
+            get_document()->container()->svg_draw(hdc, m_svg_id, pos, css().get_color(), clip_chain);
         }
     }
 }

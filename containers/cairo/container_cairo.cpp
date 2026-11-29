@@ -5,8 +5,10 @@
 #include "nanosvg/nanosvg.h"
 #include "nanosvg/nanosvgrast.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -37,6 +39,12 @@ struct container_cairo_svg_image
     int align_x    = 1;
     int align_y    = 1;
     int align_type = 1;
+
+    // Original source and the color baked into the parsed image. The source is kept only when
+    // it contains currentColor so it can be re-parsed when the computed color changes.
+    std::string         source;
+    bool                uses_current_color = false;
+    litehtml::web_color loaded_color       = litehtml::web_color::black;
 };
 
 namespace
@@ -55,6 +63,66 @@ namespace
     bool is_svg_space(char c)
     {
         return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+    }
+
+    constexpr char   current_color_keyword[] = "currentcolor";
+    constexpr size_t current_color_length    = sizeof(current_color_keyword) - 1;
+    constexpr size_t hex_color_length        = 7;
+
+    bool is_current_color_at(const std::string& source, size_t pos)
+    {
+        for(size_t i = 0; i < current_color_length; ++i)
+        {
+            if(std::tolower(static_cast<unsigned char>(source[pos + i])) != current_color_keyword[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool source_uses_current_color(const std::string& source)
+    {
+        if(source.size() < current_color_length)
+        {
+            return false;
+        }
+        for(size_t pos = 0; pos + current_color_length <= source.size(); ++pos)
+        {
+            if(is_current_color_at(source, pos))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::string resolve_current_color(std::string source, const litehtml::web_color& color)
+    {
+        char hex[8] = {};
+        std::snprintf(hex, sizeof(hex), "#%02x%02x%02x", static_cast<unsigned>(color.red),
+                      static_cast<unsigned>(color.green), static_cast<unsigned>(color.blue));
+
+        for(size_t pos = 0; pos + current_color_length <= source.size();)
+        {
+            if(is_current_color_at(source, pos))
+            {
+                source.replace(pos, current_color_length, hex);
+                pos += hex_color_length;
+            } else
+            {
+                ++pos;
+            }
+        }
+        return source;
+    }
+
+    NSVGimage* parse_svg_image(const std::string& source, const litehtml::web_color& color, float dpi)
+    {
+        std::string       resolved = resolve_current_color(source, color);
+        std::vector<char> buffer(resolved.begin(), resolved.end());
+        buffer.push_back('\0');
+        return nsvgParse(buffer.data(), "px", dpi);
     }
 
     std::vector<std::pair<std::string, std::string>> parse_svg_root_attributes(const char* svg)
@@ -584,10 +652,14 @@ litehtml::uint_ptr container_cairo::svg_load(const char* svg_code)
     auto* entry = new container_cairo_svg_image;
     parse_svg_viewport(code.c_str(), *entry);
 
-    // nsvgParse modifies the buffer it is given.
-    std::vector<char> buffer(code.begin(), code.end());
-    buffer.push_back('\0');
-    entry->image = nsvgParse(buffer.data(), "px", static_cast<float>(get_screen_dpi()));
+    entry->uses_current_color = source_uses_current_color(code);
+    if(entry->uses_current_color)
+    {
+        entry->source = code;
+    }
+    // Parse with the CSS initial color; svg_draw() re-parses when the actual computed color differs.
+    entry->loaded_color = litehtml::web_color::black;
+    entry->image        = parse_svg_image(code, entry->loaded_color, static_cast<float>(get_screen_dpi()));
     if(!entry->image)
     {
         delete entry;
@@ -616,7 +688,7 @@ litehtml::size container_cairo::svg_size(litehtml::uint_ptr svg_id)
 }
 
 void container_cairo::svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos,
-                               const litehtml::clipping* clip)
+                               const litehtml::web_color& current_color, const litehtml::clipping* clip)
 {
     auto* cr = reinterpret_cast<cairo_t*>(hdc);
     if(!cr || pos.width <= 0_px || pos.height <= 0_px)
@@ -626,12 +698,32 @@ void container_cairo::svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id
 
     std::lock_guard<std::mutex> lock(m_svg_mutex);
     const auto                  iter = m_svg_images.find(svg_id);
-    if(iter == m_svg_images.end() || !iter->second->image)
+    if(iter == m_svg_images.end())
     {
         return;
     }
 
-    const svg_mapping mapping = canvas_to_target(*iter->second, pos.width.value(), pos.height.value());
+    container_cairo_svg_image& svg = *iter->second;
+    if(svg.uses_current_color)
+    {
+        const litehtml::web_color color = current_color.is_current_color ? litehtml::web_color::black : current_color;
+        if(color != svg.loaded_color)
+        {
+            if(NSVGimage* image = parse_svg_image(svg.source, color, static_cast<float>(get_screen_dpi())))
+            {
+                nsvgDelete(svg.image);
+                svg.image = image;
+            }
+            // Avoid re-parsing on every draw when the new image could not be created.
+            svg.loaded_color = color;
+        }
+    }
+    if(!svg.image)
+    {
+        return;
+    }
+
+    const svg_mapping mapping = canvas_to_target(svg, pos.width.value(), pos.height.value());
     if(mapping.scale_x <= 0 || mapping.scale_y <= 0)
     {
         return;
@@ -647,7 +739,7 @@ void container_cairo::svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id
     auto raster_scale = static_cast<float>(std::max(mapping.scale_x, mapping.scale_y) * device_scale);
     raster_scale      = std::max(raster_scale, 0.05f);
 
-    const NSVGimage* image        = iter->second->image;
+    const NSVGimage* image        = svg.image;
     const double     largest_side = std::max(image->width, image->height);
     const double     pixel_count  = static_cast<double>(image->width) * image->height;
     // Keep memory use bounded; oversized images are downscaled rather than skipped.
@@ -665,7 +757,7 @@ void container_cairo::svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id
         return;
     }
 
-    cairo_surface_t* surface = rasterize_svg(iter->second->image, raster_scale);
+    cairo_surface_t* surface = rasterize_svg(svg.image, raster_scale);
     if(!surface)
     {
         return;
