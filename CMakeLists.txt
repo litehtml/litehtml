@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.20)
 
 project(litehtml LANGUAGES C CXX)
 
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 option(LITEHTML_BUILD_TESTING "enable testing for litehtml" OFF)
 option(LITEHTML_ENABLE_LINT "enable linting for litehtml" ON)
 option(LITEHTML_BUILD_GRID_TESTS "build CSS Grid regression tests" OFF)
