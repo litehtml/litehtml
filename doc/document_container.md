@@ -17,6 +17,9 @@ public:
     virtual void                load_image(const char* src, const char* baseurl, bool redraw_on_ready) = 0;
     virtual void                get_image_size(const char* src, const char* baseurl, litehtml::size& sz) = 0;
     virtual void                draw_image(litehtml::uint_ptr hdc, const background_layer& layer, const std::string& url, const std::string& base_url, const litehtml::clipping* clip) = 0;
+    virtual litehtml::uint_ptr svg_load(const char* svg_code) { return 0; }
+    virtual litehtml::size svg_size(litehtml::uint_ptr svg_id) { return {}; }
+    virtual void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos, const litehtml::clipping* clip) {}
     virtual void                draw_solid_fill(litehtml::uint_ptr hdc, const background_layer& layer, const web_color& color, const litehtml::clipping* clip) = 0;
     virtual void                draw_linear_gradient(litehtml::uint_ptr hdc, const background_layer& layer, const background_layer::linear_gradient& gradient, const litehtml::clipping* clip) = 0;
     virtual void                draw_radial_gradient(litehtml::uint_ptr hdc, const background_layer& layer, const background_layer::radial_gradient& gradient, const litehtml::clipping* clip) = 0;
@@ -90,6 +93,9 @@ Below is the list of member functions you have to implement:
 3. **Image Handling**
   - [load_image](#load_image)
   - [get_image_size](#get_image_size)
+  - [svg_load](#svg_load)
+  - [svg_size](#svg_size)
+  - [svg_draw](#svg_draw)
 
 4. **HTML Element Interaction**
   - [link](#link)
@@ -266,6 +272,34 @@ virtual void get_image_size(const char* src, const char* baseurl, litehtml::size
 ```
 
 Fill the **sz** parameter with image width and height.
+
+### svg_load
+```cpp
+virtual litehtml::uint_ptr svg_load(const char* svg_code);
+```
+
+Called for each inline `<svg>` element. The **svg_code** parameter is the element's source
+markup. Parse it and return a non-zero image id, or 0 to leave the element blank. The default
+implementation returns 0, so containers that do not support SVG keep working. `svg_load` is
+also called for SVG markup added with `document::append_children_from_string`.
+
+### svg_size
+```cpp
+virtual litehtml::size svg_size(litehtml::uint_ptr svg_id);
+```
+
+Return the intrinsic size of the image in CSS pixels. litehtml uses it for replaced-element
+sizing exactly like an image size from [get_image_size](#get_image_size).
+
+### svg_draw
+```cpp
+virtual void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos, const litehtml::clipping* clip);
+```
+
+Draw the SVG identified by **svg_id** into **pos**. SVG has no equivalent of `draw_image`'s
+`background_layer`; the container is responsible for scaling the document into `pos` and
+honouring the element's `viewBox`/`preserveAspectRatio`. Apply **clip** as with the other draw
+callbacks. A container may treat `svg_draw` as a no-op when it does not support SVG.
 
 ## Draw Background members
 

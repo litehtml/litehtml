@@ -80,6 +80,9 @@
     <ClCompile Include="src\el_style.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\el_svg.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\el_table.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -323,6 +326,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include\litehtml\el_style.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include\litehtml\el_svg.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include\litehtml\el_table.h">

@@ -24,6 +24,7 @@
 #include "el_select.h"
 #include "el_space.h"
 #include "el_style.h"
+#include "el_svg.h"
 #include "el_table.h"
 #include "el_td.h"
 #include "el_text.h"
@@ -52,6 +53,31 @@ namespace litehtml
         {
             const auto tab_index = el->tab_index();
             return tab_index && *tab_index > 0 ? *tab_index : 0;
+        }
+
+        // Returns the exact source text of an element, including its end tag. Gumbo keeps offsets into
+        // the parsed buffer, so the SVG markup can be replayed to the container without reserializing
+        // the element tree.
+        std::string get_source_text(const GumboNode* node, const std::string& source)
+        {
+            const auto& element = node->v.element;
+            if(!element.original_tag.data || element.start_pos.offset >= source.size())
+            {
+                return {};
+            }
+
+            size_t end = element.start_pos.offset + element.original_tag.length;
+            if(element.original_end_tag.data && element.original_end_tag.length &&
+               element.end_pos.offset >= element.start_pos.offset)
+            {
+                end = element.end_pos.offset + element.original_end_tag.length;
+            }
+            end = std::min(end, source.size());
+            if(end <= element.start_pos.offset)
+            {
+                return {};
+            }
+            return source.substr(element.start_pos.offset, end - element.start_pos.offset);
         }
     } // namespace
 
@@ -97,7 +123,7 @@ namespace litehtml
 
         // Create litehtml::elements.
         elements_list root_elements;
-        doc->create_node(output->root, root_elements, true, true);
+        doc->create_node(output->root, root_elements, true, true, &doc->m_text);
         element::ptr root;
         if(!root_elements.empty())
         {
@@ -327,7 +353,8 @@ namespace litehtml
         return output;
     }
 
-    void document::create_node(void* gnode, elements_list& elements, bool parseTextNode, bool process_root)
+    void document::create_node(void* gnode, elements_list& elements, bool parseTextNode, bool process_root,
+                               const std::string* source)
     {
         auto* node = static_cast<GumboNode*>(gnode);
         switch(node->type)
@@ -363,6 +390,13 @@ namespace litehtml
                     {
                         parseTextNode = false;
                     }
+                    if(source && node->v.element.tag == GUMBO_TAG_SVG)
+                    {
+                        if(auto svg = std::dynamic_pointer_cast<el_svg>(ret))
+                        {
+                            svg->set_svg_source(get_source_text(node, *source));
+                        }
+                    }
                     if(ret)
                     {
                         elements_list child;
@@ -370,7 +404,7 @@ namespace litehtml
                         {
                             child.clear();
                             create_node(static_cast<GumboNode*>(node->v.element.children.data[i]), child, parseTextNode,
-                                        true);
+                                        true, source);
                             std::for_each(child.begin(), child.end(),
                                           [&ret](element::ptr& el) { ret->appendChild(el); });
                         }
@@ -381,7 +415,7 @@ namespace litehtml
                     for(unsigned int i = 0; i < node->v.element.children.length; i++)
                     {
                         create_node(static_cast<GumboNode*>(node->v.element.children.data[i]), elements, parseTextNode,
-                                    true);
+                                    true, source);
                     }
                 }
             }
@@ -451,6 +485,9 @@ namespace litehtml
             } else if(!strcmp(tag_name, "img"))
             {
                 newTag = std::make_shared<el_image>(this_doc);
+            } else if(!strcmp(tag_name, "svg"))
+            {
+                newTag = std::make_shared<el_svg>(this_doc);
             } else if(!strcmp(tag_name, "table"))
             {
                 newTag = std::make_shared<el_table>(this_doc);
@@ -2035,7 +2072,8 @@ namespace litehtml
         // Create litehtml::elements.
         elements_list child_elements;
         // Create elements excluding the root node
-        create_node(output->root, child_elements, true, false);
+        const std::string source(str);
+        create_node(output->root, child_elements, true, false, &source);
 
         // Destroy GumboOutput
         gumbo_destroy_output(&kGumboDefaultOptions, output);

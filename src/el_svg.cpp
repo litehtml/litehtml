@@ -1,0 +1,95 @@
+#include "el_svg.h"
+#include "render_image.h"
+#include "document_container.h"
+
+litehtml::el_svg::el_svg(const document::ptr& doc) :
+    html_tag(doc)
+{
+    m_css->set_display(display_inline_block);
+}
+
+void litehtml::el_svg::ensure_loaded()
+{
+    if(m_svg_id == 0 && !m_source.empty())
+    {
+        m_svg_id = get_document()->container()->svg_load(m_source.c_str());
+    }
+}
+
+void litehtml::el_svg::set_svg_source(std::string source)
+{
+    m_source = std::move(source);
+}
+
+void litehtml::el_svg::get_content_size(size& sz, pixel_t /*max_width*/)
+{
+    ensure_loaded();
+    sz = {};
+    if(m_svg_id)
+    {
+        sz = get_document()->container()->svg_size(m_svg_id);
+    }
+}
+
+bool litehtml::el_svg::is_replaced() const
+{
+    return true;
+}
+
+void litehtml::el_svg::parse_attributes()
+{
+    // https://www.w3.org/TR/SVG2/struct.html#SVGElementWidthAttribute
+    const char* str = get_attr("width");
+    if(str)
+    {
+        map_to_dimension_property(_width_, str);
+    }
+
+    str = get_attr("height");
+    if(str)
+    {
+        map_to_dimension_property(_height_, str);
+    }
+}
+
+void litehtml::el_svg::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
+                            const std::shared_ptr<render_item>& ri)
+{
+    html_tag::draw(hdc, x, y, clip, clip_chain, ri);
+    position pos  = ri->pos();
+    pos.x        += x;
+    pos.y        += y;
+    pos.round();
+
+    if(pos.does_intersect(clip) && pos.width > 0_px && pos.height > 0_px)
+    {
+        ensure_loaded();
+        if(m_svg_id)
+        {
+            get_document()->container()->svg_draw(hdc, m_svg_id, pos, clip_chain);
+        }
+    }
+}
+
+void litehtml::el_svg::compute_styles(bool recursive)
+{
+    html_tag::compute_styles(recursive);
+    ensure_loaded();
+}
+
+std::string litehtml::el_svg::dump_get_name()
+{
+    return "svg";
+}
+
+std::shared_ptr<litehtml::render_item> litehtml::el_svg::create_render_item(
+    const std::shared_ptr<render_item>& parent_ri)
+{
+    if(css().get_display() == display_none)
+    {
+        return nullptr;
+    }
+    auto ret = std::make_shared<render_item_image>(shared_from_this());
+    ret->parent(parent_ri);
+    return ret;
+}
