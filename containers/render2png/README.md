@@ -113,13 +113,15 @@ mousex: 120
 mousey: 80
 ```
 
-All numeric values are integers in pixels.
+Coordinates and dimensions are integers in CSS pixels; `scale` is a floating-point
+device scale factor.
 
 | Key | Default | Effect |
 | --- | --- | --- |
 | `bestfit` | `true` | Enables a second layout when the initial best-fit width, converted to an integer, is positive. |
-| `width` | Rendered document width, or `1` if it does not compare greater than zero | Sets output image width; also selects the second layout width when `bestfit` is enabled and the initial best-fit width converts to a positive integer. |
-| `height` | Rendered document height, or `1` if it does not compare greater than zero | Sets output image height. |
+| `width` | Rendered document width, or `1` if it does not compare greater than zero | Sets output image width in CSS pixels; also selects the second layout width when `bestfit` is enabled and the initial best-fit width converts to a positive integer. |
+| `height` | Rendered document height, or `1` if it does not compare greater than zero | Sets output image height in CSS pixels. |
+| `scale` | `1` | Device scale factor. The output surface is `width * scale` by `height * scale` physical pixels and the Cairo context is scaled by `scale`, emulating a HiDPI display. Non-positive values fall back to `1`. |
 | `drawx` | `0` | Horizontal drawing offset; negative values shift the document left. |
 | `drawy` | `0` | Vertical drawing offset; negative values shift the document up. |
 | `wheelx` | `0` | Requested horizontal scroll increment for a scrollable element. |

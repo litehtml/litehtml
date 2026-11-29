@@ -117,7 +117,9 @@ and `viewBox` attributes.
 `svg_draw` honours the SVG `viewBox` and `preserveAspectRatio` attributes, including
 `none`, `meet`, `slice` and the `xMin`/`xMid`/`xMax` + `YMin`/`YMid`/`YMax` alignment
 values. Without a `viewBox`, the user coordinate system stays 1:1 in CSS pixels, matching
-SVG viewport semantics. Content is clipped to the element box.
+SVG viewport semantics. Content is clipped to the element box. Rasterization follows the
+Cairo device scale and the raster origin is snapped to the device pixel grid, so SVG
+icons stay sharp on fractional HiDPI displays.
 
 Limitations: only inline `<svg>` is supported (not `<img src="image.svg">`); external
 resources referenced by the SVG, filters, animation and scripting are not implemented by

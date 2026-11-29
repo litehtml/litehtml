@@ -318,6 +318,21 @@ namespace
         return result;
     }
 
+    double svg_device_scale(cairo_t* cr)
+    {
+        double dx = 1;
+        double dy = 0;
+        cairo_user_to_device_distance(cr, &dx, &dy);
+        const double scale_x = std::hypot(dx, dy);
+
+        dx = 0;
+        dy = 1;
+        cairo_user_to_device_distance(cr, &dx, &dy);
+        const double scale_y = std::hypot(dx, dy);
+
+        return std::max(scale_x, scale_y);
+    }
+
     cairo_surface_t* rasterize_svg(NSVGimage* image, float scale)
     {
         if(!image || image->width <= 0 || image->height <= 0 || scale <= 0)
@@ -622,12 +637,28 @@ void container_cairo::svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id
         return;
     }
 
-    // Rasterize at (approximately) the target resolution, with bounds on the intermediate surface.
-    float       raster_scale = std::clamp(std::max(mapping.scale_x, mapping.scale_y), 0.05f, 16.0f);
-    const float largest_side = std::max(iter->second->image->width, iter->second->image->height);
+    const double device_scale = svg_device_scale(cr);
+    if(device_scale <= 0)
+    {
+        return;
+    }
+
+    // Rasterize at the physical resolution so a raster pixel covers one device pixel where possible.
+    auto raster_scale = static_cast<float>(std::max(mapping.scale_x, mapping.scale_y) * device_scale);
+    raster_scale      = std::max(raster_scale, 0.05f);
+
+    const NSVGimage* image        = iter->second->image;
+    const double     largest_side = std::max(image->width, image->height);
+    const double     pixel_count  = static_cast<double>(image->width) * image->height;
+    // Keep memory use bounded; oversized images are downscaled rather than skipped.
     if(largest_side > 0)
     {
-        raster_scale = std::min(raster_scale, static_cast<float>(max_svg_dimension) / largest_side);
+        raster_scale = std::min(raster_scale, static_cast<float>(max_svg_dimension / largest_side));
+    }
+    if(pixel_count > 0)
+    {
+        raster_scale =
+            std::min(raster_scale, static_cast<float>(std::sqrt(static_cast<double>(max_svg_pixels) / pixel_count)));
     }
     if(raster_scale <= 0)
     {
@@ -640,12 +671,25 @@ void container_cairo::svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id
         return;
     }
 
+    // Align the raster origin to the device pixel grid. On fractional HiDPI scales this avoids
+    // resampling a correctly-sized bitmap at a half-pixel offset.
+    double origin_x = pos.x.value() + mapping.offset_x;
+    double origin_y = pos.y.value() + mapping.offset_y;
+    double device_x = origin_x;
+    double device_y = origin_y;
+    cairo_user_to_device(cr, &device_x, &device_y);
+    device_x = std::round(device_x);
+    device_y = std::round(device_y);
+    cairo_device_to_user(cr, &device_x, &device_y);
+    origin_x = device_x;
+    origin_y = device_y;
+
     cairo_save(cr);
     apply_clip(cr, clip);
     cairo_rectangle(cr, pos.x, pos.y, pos.width, pos.height);
     cairo_clip(cr);
 
-    cairo_translate(cr, pos.x + mapping.offset_x, pos.y + mapping.offset_y);
+    cairo_translate(cr, origin_x, origin_y);
     cairo_scale(cr, mapping.scale_x / raster_scale, mapping.scale_y / raster_scale);
     cairo_set_source_surface(cr, surface, 0, 0);
     cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
