@@ -335,6 +335,26 @@ namespace html2png
             litehtml::position clip(0, 0, width, height);
             doc->draw(reinterpret_cast<litehtml::uint_ptr>(cr), draw_x, draw_y, &clip);
 
+            // Repaint a damaged rectangle over the finished image, the way a browser window does an
+            // incremental redraw: clip to the rectangle, clear it, then draw the document again.
+            if(cfg.has_key("redrawx") || cfg.has_key("redrawy"))
+            {
+                const int redraw_x = cfg.get_int("redrawx", 0);
+                const int redraw_y = cfg.get_int("redrawy", 0);
+                const int redraw_w = cfg.get_int("redraww", width - redraw_x);
+                const int redraw_h = cfg.get_int("redrawh", height - redraw_y);
+
+                litehtml::position redraw_clip(redraw_x, redraw_y, redraw_w, redraw_h);
+                cairo_save(cr);
+                cairo_rectangle(cr, redraw_x, redraw_y, redraw_w, redraw_h);
+                cairo_clip(cr);
+                cairo_rectangle(cr, redraw_x, redraw_y, redraw_w, redraw_h);
+                cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 1.0);
+                cairo_fill(cr);
+                doc->draw(reinterpret_cast<litehtml::uint_ptr>(cr), draw_x, draw_y, &redraw_clip);
+                cairo_restore(cr);
+            }
+
             cairo_surface_flush(surface);
             cairo_destroy(cr);
 

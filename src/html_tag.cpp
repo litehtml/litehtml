@@ -834,6 +834,17 @@ namespace litehtml
                 return select_no_match;
             }
             break;
+        case _enabled_:
+            // https://html.spec.whatwg.org/multipage/semantics-other.html#selector-enabled
+            // Only elements that can be "actually disabled" can be enabled, and an element
+            // without own or inherited disabled state is enabled.
+            if(!(sel.name in m_pseudo_classes) &&
+               (!is_one_of(tag(), _button_, _input_, _select_, _textarea_, _optgroup_, _option_, _fieldset_) ||
+                is_disabled()))
+            {
+                return select_no_match;
+            }
+            break;
         default:
             if(!(sel.name in m_pseudo_classes))
             {

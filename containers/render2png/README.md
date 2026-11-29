@@ -128,6 +128,10 @@ All numeric values are integers in pixels.
 | `wheelaty` | `0` | Vertical viewport coordinate used to find the element to scroll. |
 | `mousex` | not simulated | Horizontal viewport coordinate of the mouse pointer. Requires `mousey`. |
 | `mousey` | not simulated | Vertical viewport coordinate of the mouse pointer. Requires `mousex`. |
+| `redrawx` | not simulated | Left edge of a damaged rectangle repainted after the full draw. Requires `redrawy`. |
+| `redrawy` | not simulated | Top edge of the damaged rectangle repainted after the full draw. Requires `redrawx`. |
+| `redraww` | output width minus `redrawx` | Width of the damaged rectangle repainted after the full draw. |
+| `redrawh` | output height minus `redrawy` | Height of the damaged rectangle repainted after the full draw. |
 
 The first layout uses the converter's screen width. Its best-fit width is
 converted to an integer, truncating fractional pixels toward zero. If
@@ -156,6 +160,13 @@ drawing. It selects a scrollable element for each nonzero axis at
 coordinates are `(wheelatx - drawx, wheelaty - drawy)`. The actual movement is
 limited by the element's scrollable area; if no suitable element is at that
 point, nothing scrolls.
+
+When `redrawx` or `redrawy` is present, the converter repaints the rectangle
+over the finished image after the full draw, the way a browser window repaints
+a damaged area: it clips Cairo to the rectangle, clears it to white and calls
+`document::draw` again with the rectangle as the litehtml clip. This covers
+incremental repaint behaviour that a single full draw cannot exercise, such as
+masked elements composited with a Cairo clip that has a non-zero origin.
 
 ### Format and parsing
 

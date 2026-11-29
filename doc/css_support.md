@@ -941,6 +941,7 @@ Supported selector types are listed below. See the next section for pseudo-class
 | `:focus-within` | matches the focused element and its ancestors |
 | `:checked` | matches the `checked` attribute, dynamic checkbox/radio state, or the selected state of an `<option>` |
 | `:disabled` | matches the `disabled` attribute, dynamic state, or a control inside a disabled `<fieldset>` |
+| `:enabled` | matches `button`, `input`, `select`, `textarea`, `optgroup`, `option` and `fieldset` elements that are not disabled; never matches other elements |
 | `:placeholder-shown` | matches a text-like `<input>` (except `number`) or `<textarea>` that has a placeholder attribute and an empty value |
 
 Focus navigation follows the `tabindex` attribute (positive values first, then `0`/absent in document
@@ -981,6 +982,7 @@ their own:
 | `:link` | [css21/c21-pseud-link-000.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/c21-pseud-link-000.htm) |
 | `:active` | [css21/active-selector-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/active-selector-001.htm) |
 | `:hover` | [test6.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/test6.htm), [test27.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/test27.htm) |
+| `:enabled` | [pseudo-enabled.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/pseudo-enabled.htm) |
 | `::before` / `::after` | [text-before-after.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-before-after.htm), [counter.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/counter.htm) |
 
 No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`, `:disabled`,
