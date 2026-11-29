@@ -910,7 +910,10 @@ cairo_surface_t* container_cairo::build_mask_surface(const mask_group_state& sta
         cairo_set_operator(layer_cr, CAIRO_OPERATOR_CLEAR);
         cairo_paint(layer_cr);
         cairo_set_operator(layer_cr, CAIRO_OPERATOR_OVER);
-        cairo_translate(layer_cr, -state.origin_x, -state.origin_y);
+        // The boxes below are already relative to the mask surface origin; the surface itself
+        // starts at state.origin_x/y. Translating here as well would shift the mask content by
+        // the group origin a second time (the group is only offset, not translated, when it is
+        // created by cairo_push_group()).
 
         if(!layer.no_clip)
         {

@@ -499,11 +499,12 @@ namespace litehtml
             "focus",
             "focus-visible",
             "focus-within",
-            // Form state pseudo-classes. :checked/:disabled are matched against
+            // Form state pseudo-classes. :checked/:disabled/:enabled are matched against
             // the attributes; :placeholder-shown is derived from the control's
             // current value and placeholder attribute.
             "checked",
             "disabled",
+            "enabled",
             "placeholder-shown",
             // Tree-Structural pseudo-classes  https://www.w3.org/TR/selectors-4/#structural-pseudos
             "root",

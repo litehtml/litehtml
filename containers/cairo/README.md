@@ -127,4 +127,7 @@ and the layers are converted to alpha masks (`mask-mode: alpha`, `luminance`,
 or `match-source`) and combined with `mask-composite` (`add`, `subtract`,
 `intersect`, `exclude`). The element group is then painted through the combined
 mask with `cairo_mask_surface()`. `mask-clip: no-clip` is honoured, and the
-group uses the extent of the active Cairo clip, like opacity layers.
+group uses the extent of the active Cairo clip, like opacity layers. Mask layer
+boxes are converted to coordinates relative to that clip extent before they are
+painted into the mask surface, so masks stay aligned when an incremental
+repaint sets a clip with a non-zero origin.
