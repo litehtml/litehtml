@@ -93,7 +93,7 @@ requirements.
 
 | Option | Library and purpose | Dependencies |
 | --- | --- | --- |
-| `LITEHTML_BUILD_CONTAINER_CAIRO` | [`litehtml_container_cairo`](containers/cairo/README.md): Cairo reference container, without text drawing | Cairo |
+| `LITEHTML_BUILD_CONTAINER_CAIRO` | [`litehtml_container_cairo`](containers/cairo/README.md): Cairo reference container, without text drawing | Cairo, bundled nanosvg (zlib) |
 | `LITEHTML_BUILD_CONTAINER_PANGO` | [`litehtml_container_pango`](containers/cairo_pango/README.md): Cairo container with Pango text | Cairo, Pango, PangoCairo |
 | `LITEHTML_BUILD_RENDER2PNG` | [`litehtml_render2png`](containers/render2png/README.md): render local HTML to PNG or GdkPixbuf | Cairo, Pango, PangoCairo, GTK4, GdkPixbuf, fontconfig |
 | `LITEHTML_BUILD_DRAW_BUFFER` | [`litehtml_draw_buffer`](support/draw_buffer/README.md): Cairo-backed drawing buffer | Cairo |
@@ -105,6 +105,12 @@ Pango container also enables the Cairo container; enabling render2png or webpage
 both containers. GTKMM4 enables webpage and draw_buffer, including their required
 containers. These dependencies are enabled for the build even if their cached options
 still show `OFF`.
+
+The Cairo container renders inline `<svg>` elements with a bundled copy of
+[nanosvg](https://github.com/memononen/nanosvg) in
+[`containers/cairo/nanosvg/`](containers/cairo/nanosvg/) (zlib license). This is the
+only optional library that does not need an additional system dependency beyond Cairo.
+Only inline `<svg>` is supported; `<img src="*.svg">` file references are not handled.
 
 For example, to build the Pango container and its dependencies:
 

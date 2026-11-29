@@ -18,6 +18,8 @@ from the `litehtml_container_pango` target. It inherits from
 - C99 and C++17 compilers and CMake 3.20 or newer.
 - pkg-config and the Cairo development files (`cairo`).
 - litehtml, built from the same source tree.
+- [nanosvg](https://github.com/memononen/nanosvg), bundled under
+  [`nanosvg/`](nanosvg/) for inline SVG rendering (zlib license).
 - For the Pango extension: the Pango and PangoCairo development files
   (`pango` and `pangocairo`).
 
@@ -103,6 +105,23 @@ void draw_html(container_cairo& container, cairo_t* cr)
 The container must outlive the document, and the Cairo context must remain
 valid during drawing. Supply clipping on the Cairo context when needed; the
 document's optional clip argument is used to select elements to draw.
+
+## SVG images
+
+The container implements `svg_load`, `svg_size` and `svg_draw` for inline `<svg>`
+elements. The element's source markup is parsed with the bundled nanosvg
+(`nsvgParse`) and rasterized into a Cairo image surface on each draw, scaled to the
+element box. `svg_size` reports the size nanosvg derives from the root `width`/`height`
+and `viewBox` attributes.
+
+`svg_draw` honours the SVG `viewBox` and `preserveAspectRatio` attributes, including
+`none`, `meet`, `slice` and the `xMin`/`xMid`/`xMax` + `YMin`/`YMid`/`YMax` alignment
+values. Without a `viewBox`, the user coordinate system stays 1:1 in CSS pixels, matching
+SVG viewport semantics. Content is clipped to the element box.
+
+Limitations: only inline `<svg>` is supported (not `<img src="image.svg">`); external
+resources referenced by the SVG, filters, animation and scripting are not implemented by
+nanosvg. Parsed images live for the lifetime of the container.
 
 ## Opacity
 

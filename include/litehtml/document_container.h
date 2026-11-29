@@ -168,6 +168,23 @@ namespace litehtml
             return false;
         }
 
+        // Inline SVG images (<svg> elements). litehtml passes the SVG source to svg_load(), which parses it
+        // and returns an opaque image id (0 on failure). svg_size() returns the intrinsic size in CSS pixels;
+        // svg_draw() paints the image scaled into pos. A container that does not implement these callbacks
+        // leaves inline SVG elements blank.
+        virtual uint_ptr svg_load(const char* /*svg_code*/)
+        {
+            return 0;
+        }
+        virtual litehtml::size svg_size(uint_ptr /*svg_id*/)
+        {
+            return {};
+        }
+        virtual void svg_draw(uint_ptr /*hdc*/, uint_ptr /*svg_id*/, const litehtml::position& /*pos*/,
+                              const litehtml::clipping* /*clip*/)
+        {
+        }
+
       protected:
         virtual ~document_container() = default;
     };

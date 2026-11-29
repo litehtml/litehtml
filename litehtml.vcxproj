@@ -197,6 +197,7 @@
     <ClCompile Include="src\el_script.cpp" />
     <ClCompile Include="src\el_space.cpp" />
     <ClCompile Include="src\el_style.cpp" />
+    <ClCompile Include="src\el_svg.cpp" />
     <ClCompile Include="src\el_table.cpp" />
     <ClCompile Include="src\el_td.cpp" />
     <ClCompile Include="src\el_text.cpp" />
@@ -330,6 +331,7 @@
     <ClInclude Include="include\litehtml\el_script.h" />
     <ClInclude Include="include\litehtml\el_space.h" />
     <ClInclude Include="include\litehtml\el_style.h" />
+    <ClInclude Include="include\litehtml\el_svg.h" />
     <ClInclude Include="include\litehtml\el_table.h" />
     <ClInclude Include="include\litehtml\el_td.h" />
     <ClInclude Include="include\litehtml\el_text.h" />

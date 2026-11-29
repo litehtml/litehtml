@@ -4,13 +4,17 @@
 #include "litehtml/types.h"
 #include <litehtml.h>
 #include <cairo.h>
+#include <map>
+#include <mutex>
 #include <vector>
+
+struct container_cairo_svg_image;
 
 class container_cairo : public litehtml::document_container
 {
   public:
     container_cairo()          = default;
-    virtual ~container_cairo() = default;
+    virtual ~container_cairo();
 
     litehtml::pixel_t pt_to_px(float pt) const override;
     litehtml::pixel_t get_default_font_size() const override;
@@ -18,6 +22,10 @@ class container_cairo : public litehtml::document_container
     void              get_image_size(const char* src, const char* baseurl, litehtml::size& sz) override;
     void draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer, const std::string& url,
                     const std::string& base_url, const litehtml::clipping* clip) override;
+    litehtml::uint_ptr svg_load(const char* svg_code) override;
+    litehtml::size svg_size(litehtml::uint_ptr svg_id) override;
+    void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos,
+                  const litehtml::clipping* clip) override;
     void draw_solid_fill(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
                          const litehtml::web_color& color, const litehtml::clipping* clip) override;
     void draw_linear_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
@@ -76,6 +84,10 @@ class container_cairo : public litehtml::document_container
     }
 
   private:
+    std::mutex                                               m_svg_mutex;
+    std::map<litehtml::uint_ptr, container_cairo_svg_image*> m_svg_images;
+    litehtml::uint_ptr                                       m_next_svg_id = 1;
+
     // Opacity of the currently open groups, innermost last. Cairo keeps the surface itself.
     std::vector<float> m_opacity_stack;
 

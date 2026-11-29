@@ -84,6 +84,7 @@ set(SOURCE_LITEHTML
 	src/el_select.cpp
 	src/el_space.cpp
 	src/el_style.cpp
+	src/el_svg.cpp
 	src/el_table.cpp
 	src/el_td.cpp
 	src/el_text.cpp
@@ -167,6 +168,7 @@ set(HEADER_LITEHTML
 	include/litehtml/el_select.h
 	include/litehtml/el_space.h
 	include/litehtml/el_style.h
+	include/litehtml/el_svg.h
 	include/litehtml/el_table.h
 	include/litehtml/el_td.h
 	include/litehtml/el_text.h
