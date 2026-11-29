@@ -715,10 +715,10 @@ namespace litehtml
                 end.reset();
             }
         }
-        auto in_grid = [first_track, last_track](std::optional<int64_t> line) -> std::optional<int> {
+        auto in_grid = [first_track, last_track](std::optional<int64_t> line) -> std::optional<int64_t> {
             if(line && *line >= first_track && *line <= last_track)
             {
-                return static_cast<int>(*line);
+                return line;
             }
             return std::nullopt;
         };
@@ -732,7 +732,10 @@ namespace litehtml
         {
             end = resolve_span(*start, placement.end, true, explicit_tracks, &names);
         }
-        return {in_grid(start), in_grid(end)};
+        auto to_optional_int = [](const std::optional<int64_t>& line) -> std::optional<int> {
+            return line ? std::optional<int>(static_cast<int>(*line)) : std::nullopt;
+        };
+        return {to_optional_int(in_grid(start)), to_optional_int(in_grid(end))};
     }
 
     bool resolve_grid_axis(const grid_placement& placement, int explicit_tracks, resolved_grid_axis& result,
