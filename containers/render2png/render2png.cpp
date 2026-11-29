@@ -1,5 +1,7 @@
 #include "render2png.h"
 #include "container_cairo_pango.h"
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <gdk/gdk.h>
 #include <cairo.h>
@@ -45,6 +47,16 @@ namespace html2png
             if(iter != m_data.end())
             {
                 return std::stoi(iter->second);
+            }
+            return default_value;
+        }
+
+        double get_double(const std::string& key, double default_value)
+        {
+            auto iter = m_data.find(key);
+            if(iter != m_data.end())
+            {
+                return std::stod(iter->second);
             }
             return default_value;
         }
@@ -277,6 +289,16 @@ namespace html2png
         width  = cfg.get_int("width", doc->width() > 0_px ? doc->width() : 1_px);
         height = cfg.get_int("height", doc->height() > 0_px ? doc->height() : 1_px);
 
+        // Optional output scale factor emulates a HiDPI device: the SVG is laid out in CSS pixels
+        // but drawn into a surface with one raster pixel per device pixel.
+        double scale = cfg.get_double("scale", 1.0);
+        if(scale <= 0)
+        {
+            scale = 1.0;
+        }
+        const int surface_width  = std::max(1, static_cast<int>(std::lround(width * scale)));
+        const int surface_height = std::max(1, static_cast<int>(std::lround(height * scale)));
+
         // Draw the document at an offset (drawx/drawy config keys), the way a
         // scrolled view renders it: negative coordinates with a positive clip.
         int draw_x = cfg.get_int("drawx", 0);
@@ -292,16 +314,16 @@ namespace html2png
         int        mouse_x = hover ? cfg.get_int("mousex", 0) : 0;
         int        mouse_y = hover ? cfg.get_int("mousey", 0) : 0;
 
-        auto* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+        auto* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, surface_width, surface_height);
         if(surface)
         {
             auto* cr = cairo_create(surface);
+            cairo_scale(cr, scale, scale);
 
             // Fill background with white color
             cairo_save(cr);
-            cairo_rectangle(cr, 0, 0, width, height);
             cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 1.0);
-            cairo_fill(cr);
+            cairo_paint(cr);
             cairo_restore(cr);
 
             // Draw document
@@ -358,7 +380,7 @@ namespace html2png
             cairo_surface_flush(surface);
             cairo_destroy(cr);
 
-            GdkPixbuf* pixbuf = gdk_pixbuf_get_from_surface(surface, 0, 0, width, height);
+            GdkPixbuf* pixbuf = gdk_pixbuf_get_from_surface(surface, 0, 0, surface_width, surface_height);
             cairo_surface_destroy(surface);
             return pixbuf;
         }
