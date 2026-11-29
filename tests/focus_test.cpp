@@ -157,9 +157,10 @@ int main()
         ok               &= check(matches(a, "a:focus") && matches(a, "a:focus-visible"),
                                   "keyboard focus sets both :focus and :focus-visible");
         ok &= check(a->css().get_color() == web_color(0, 255, 0), "the :focus-visible style should win over :focus");
-        ok &= check(a->css().get_outline().style == border_style_auto && a->css().get_outline().width.val() == 1.0f &&
+        ok &= check(a->css().get_outline().style == border_style_auto &&
+                        pixel_t{a->css().get_outline().width.val()} == 1_px &&
                         a->css().get_outline().color == web_color(229, 151, 0) &&
-                        a->css().get_outline_offset().val() == 1.0f,
+                        pixel_t{a->css().get_outline_offset().val()} == 1_px,
                     "a keyboard-focused link should use the UA focus ring with the link offset");
         ok &= check(matches(wrap, "div:focus-within") && !matches(other, "div:focus-within"),
                     ":focus-within should match only the ancestors of the focused element");
@@ -225,12 +226,14 @@ int main()
                                    std::string("mouse-style focus should not apply the UA focus ring for ") + id);
         }
 
-        const auto c = doc->root()->select_one("#c");
-        ok &= check(c && doc->set_focus(c, true, container.redraw) && c->css().get_outline_offset().val() == 2.0f,
-                    "a keyboard-focused checkbox should use the 2px focus ring offset");
-        const auto l = doc->root()->select_one("#l");
-        ok &= check(l && doc->set_focus(l, true, container.redraw) && l->css().get_outline_offset().val() == 1.0f,
-                    "a keyboard-focused link should use the 1px focus ring offset");
+        const auto c  = doc->root()->select_one("#c");
+        ok           &= check(c && doc->set_focus(c, true, container.redraw) &&
+                                  pixel_t{c->css().get_outline_offset().val()} == 2_px,
+                              "a keyboard-focused checkbox should use the 2px focus ring offset");
+        const auto l  = doc->root()->select_one("#l");
+        ok           &= check(l && doc->set_focus(l, true, container.redraw) &&
+                                  pixel_t{l->css().get_outline_offset().val()} == 1_px,
+                              "a keyboard-focused link should use the 1px focus ring offset");
     }
 
     // Programmatic focus.
