@@ -121,6 +121,11 @@ SVG viewport semantics. Content is clipped to the element box. Rasterization fol
 Cairo device scale and the raster origin is snapped to the device pixel grid, so SVG
 icons stay sharp on fractional HiDPI displays.
 
+The container resolves SVG `currentColor` from the `current_color` argument passed to
+`svg_draw`. The initial parse uses black (the CSS initial value); when the computed color
+changes, such as on `:hover` or a theme switch, the source is re-parsed and the same SVG id
+is updated. Alpha in the computed color is not represented by nanosvg's color parser.
+
 Limitations: only inline `<svg>` is supported (not `<img src="image.svg">`); external
 resources referenced by the SVG, filters, animation and scripting are not implemented by
 nanosvg. Parsed images live for the lifetime of the container.
