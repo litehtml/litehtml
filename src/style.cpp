@@ -28,6 +28,143 @@ namespace litehtml
     bool parse_font_family(const css_token_vector& tokens, std::string& font_family);
     bool parse_font_weight(const css_token& tok, css_length& weight);
 
+    namespace
+    {
+        // litehtml implements horizontal-tb/LTR only, so logical properties are aliases of the physical
+        // ones: inline-start/end are left/right and block-start/end are top/bottom.
+        string_id logical_property_alias(string_id name)
+        {
+            switch(name)
+            {
+            case _padding_inline_start_:
+                return _padding_left_;
+            case _padding_inline_end_:
+                return _padding_right_;
+            case _padding_block_start_:
+                return _padding_top_;
+            case _padding_block_end_:
+                return _padding_bottom_;
+
+            case _margin_inline_start_:
+                return _margin_left_;
+            case _margin_inline_end_:
+                return _margin_right_;
+            case _margin_block_start_:
+                return _margin_top_;
+            case _margin_block_end_:
+                return _margin_bottom_;
+
+            case _inset_inline_start_:
+                return _left_;
+            case _inset_inline_end_:
+                return _right_;
+            case _inset_block_start_:
+                return _top_;
+            case _inset_block_end_:
+                return _bottom_;
+
+            case _inline_size_:
+                return _width_;
+            case _block_size_:
+                return _height_;
+            case _min_inline_size_:
+                return _min_width_;
+            case _max_inline_size_:
+                return _max_width_;
+            case _min_block_size_:
+                return _min_height_;
+            case _max_block_size_:
+                return _max_height_;
+
+            case _border_inline_start_:
+                return _border_left_;
+            case _border_inline_end_:
+                return _border_right_;
+            case _border_block_start_:
+                return _border_top_;
+            case _border_block_end_:
+                return _border_bottom_;
+
+            case _border_inline_start_width_:
+                return _border_left_width_;
+            case _border_inline_start_style_:
+                return _border_left_style_;
+            case _border_inline_start_color_:
+                return _border_left_color_;
+            case _border_inline_end_width_:
+                return _border_right_width_;
+            case _border_inline_end_style_:
+                return _border_right_style_;
+            case _border_inline_end_color_:
+                return _border_right_color_;
+            case _border_block_start_width_:
+                return _border_top_width_;
+            case _border_block_start_style_:
+                return _border_top_style_;
+            case _border_block_start_color_:
+                return _border_top_color_;
+            case _border_block_end_width_:
+                return _border_bottom_width_;
+            case _border_block_end_style_:
+                return _border_bottom_style_;
+            case _border_block_end_color_:
+                return _border_bottom_color_;
+
+            default:
+                return name;
+            }
+        }
+
+        struct logical_property_pair
+        {
+            string_id first;
+            string_id second;
+            // true for shorthands whose whole value applies to both sides (border-inline, border-block);
+            // false for 1-2 value pairs (padding-inline, margin-inline, inset-block, border-inline-width...).
+            bool whole_value = false;
+        };
+
+        std::optional<logical_property_pair> logical_property_pair_of(string_id name)
+        {
+            switch(name)
+            {
+            case _padding_inline_:
+                return logical_property_pair{_padding_left_, _padding_right_};
+            case _padding_block_:
+                return logical_property_pair{_padding_top_, _padding_bottom_};
+            case _margin_inline_:
+                return logical_property_pair{_margin_left_, _margin_right_};
+            case _margin_block_:
+                return logical_property_pair{_margin_top_, _margin_bottom_};
+            case _inset_inline_:
+                return logical_property_pair{_left_, _right_};
+            case _inset_block_:
+                return logical_property_pair{_top_, _bottom_};
+
+            case _border_inline_width_:
+                return logical_property_pair{_border_left_width_, _border_right_width_};
+            case _border_inline_style_:
+                return logical_property_pair{_border_left_style_, _border_right_style_};
+            case _border_inline_color_:
+                return logical_property_pair{_border_left_color_, _border_right_color_};
+            case _border_block_width_:
+                return logical_property_pair{_border_top_width_, _border_bottom_width_};
+            case _border_block_style_:
+                return logical_property_pair{_border_top_style_, _border_bottom_style_};
+            case _border_block_color_:
+                return logical_property_pair{_border_top_color_, _border_bottom_color_};
+
+            case _border_inline_:
+                return logical_property_pair{_border_left_, _border_right_, true};
+            case _border_block_:
+                return logical_property_pair{_border_top_, _border_bottom_, true};
+
+            default:
+                return std::nullopt;
+            }
+        }
+    } // namespace
+
     std::map<string_id, css_values> style::m_valid_values = {
         {_display_,                style_display_strings               },
         {_visibility_,             visibility_strings                  },
@@ -101,6 +238,7 @@ namespace litehtml
 
         {_margin_,          {_margin_top_, _margin_right_, _margin_bottom_, _margin_left_}                            },
         {_padding_,         {_padding_top_, _padding_right_, _padding_bottom_, _padding_left_}                        },
+        {_inset_,           {_top_, _right_, _bottom_, _left_}                                                         },
 
         {_border_width_,    {_border_top_width_, _border_right_width_, _border_bottom_width_, _border_left_width_}    },
         {_border_style_,    {_border_top_style_, _border_right_style_, _border_bottom_style_, _border_left_style_}    },
@@ -237,6 +375,56 @@ namespace litehtml
         } else if(name == _grid_column_gap_)
         {
             name = _column_gap_;
+        }
+
+        name = logical_property_alias(name);
+
+        if(const auto pair = logical_property_pair_of(name))
+        {
+            const auto add_side = [&](string_id side, const css_token_vector& val) {
+                if(pair->whole_value)
+                {
+                    if(has_var(value))
+                    {
+                        // A border shorthand expands to several longhands; store the pending value for each.
+                        property_value pending(value, important, true);
+                        pending.m_var_shorthand = name;
+                        for(auto longhand : shorthands.at(side))
+                        {
+                            add_parsed_property(longhand, pending);
+                        }
+                    } else
+                    {
+                        add_property(side, value, baseurl, important, container);
+                    }
+                } else if(has_var(val))
+                {
+                    property_value pending(val, important, true);
+                    pending.m_var_shorthand = name;
+                    add_parsed_property(side, pending);
+                } else
+                {
+                    add_property(side, val, baseurl, important, container);
+                }
+            };
+
+            if(pair->whole_value || has_var(value))
+            {
+                // A var() may expand to two values, so keep the whole list on both sides and split it
+                // after substitution.
+                add_side(pair->first, value);
+                add_side(pair->second, value);
+            } else if(value.size() == 1)
+            {
+                add_side(pair->first, value);
+                add_side(pair->second, value);
+            } else if(value.size() == 2)
+            {
+                add_side(pair->first, css_token_vector{value[0]});
+                add_side(pair->second, css_token_vector{value[1]});
+            }
+            // Any other component count is invalid and ignored.
+            return;
         }
         // Note: empty value is a valid value for a custom property.
         if(value.empty() && _s(name).substr(0, 2) != "--")
@@ -458,6 +646,17 @@ namespace litehtml
             if(int n = parse_1234_lengths(value, len, f_length_percentage | f_positive))
             {
                 add_four_properties(_padding_top_, len, n, important);
+            }
+            break;
+
+        // inset = <length-percentage> | auto {1,4}  https://developer.mozilla.org/en-US/docs/Web/CSS/inset
+        case _inset_:
+            {
+                constexpr auto auto_val = split_css_values<1>("auto");
+                if(int n = parse_1234_lengths(value, len, f_length_percentage, auto_val))
+                {
+                    add_four_properties(_top_, len, n, important);
+                }
             }
             break;
 

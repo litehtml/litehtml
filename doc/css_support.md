@@ -121,6 +121,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `max-width` / `max-height` | ✅ | `none` + length/% + intrinsic sizes | ~180 |
 | `margin` (+ `-top/-right/-bottom/-left`) | ✅ | `auto` + length/% | ~250 |
 | `padding` (+ `-top/-right/-bottom/-left`) | ✅ | length/% | ~300 |
+| logical `padding`/`margin`/`inset`/`border`/size properties | ✅ | `-inline`/`-block` aliases (horizontal-tb, LTR) | logical-properties.htm |
 | `box-sizing` | ✅ | 2 | 1 |
 | `z-index` | ✅ | `auto` + integer | ~37 |
 | `opacity` | ✅ | number / percentage, computed value clamped to `[0,1]` | opacity tests |
@@ -236,9 +237,13 @@ Tests: [table-1-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/
 ✅ Supported — `auto` | `<length-percentage>` | `min-content` | `max-content` |
 `fit-content` | `fit-content(<length-percentage>)`.
 
+When an auto-height flex container has a `min-height`, the min-height determines the cross size
+used by `align-content`/`align-items` and by stretched items, as in a definite height.
+
 Tests: [floats-min-width-01.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/floats-min-width-01.htm),
 [css21/min-width-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/min-width-001.htm),
-[css21/min-height-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/min-height-001.htm).
+[css21/min-height-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/min-height-001.htm),
+[flex-min-height-align.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex-min-height-align.htm).
 
 #### `max-width`, `max-height`
 ✅ Supported — `none` | `<length-percentage>` | `min-content` | `max-content` |
@@ -265,6 +270,26 @@ Tests: [css21/margin-001.htm](https://github.com/litehtml/litehtml-tests/blob/ma
 
 Tests: [padding.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/padding.htm),
 [css21/padding-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/padding-001.htm).
+
+#### Logical properties (`padding-inline`, `margin-block`, `inset-inline`, `border-inline`, `inline-size`, ...)
+✅ Supported — litehtml implements only the horizontal-tb, LTR writing mode, so logical properties
+are aliases of their physical counterparts: `-inline-start` → `left`, `-inline-end` → `right`,
+`-block-start` → `top`, `-block-end` → `bottom`.
+
+Covered:
+
+- longhands and 1–2 value pair shorthands for `padding`, `margin` and `inset`
+  (`padding-inline: 8px 16px`, `margin-block: 4px`);
+- `border-inline` / `border-block` (a full border value applied to both sides) and
+  `border-inline-start/end`, `border-block-start/end` plus their `-width`/`-style`/`-color` forms;
+- `inline-size` / `block-size` and `min-`/`max-inline-size`, `min-`/`max-block-size`
+  (aliases of `width` / `height` and the min/max sizes);
+- the `inset` shorthand.
+
+`var()` and `inherit` work for these properties; declarations use the same cascade order as their
+physical aliases, so a later `padding-block: 0` overrides earlier `padding-top`/`padding-bottom`.
+
+Tests: [logical-properties.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/logical-properties.htm).
 
 #### `box-sizing`
 ✅ Supported — `content-box`, `border-box`.

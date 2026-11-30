@@ -119,7 +119,31 @@ namespace litehtml
 
         // CSS masking properties are appended here to keep the existing string_id values stable.
         _mask_, _mask_image_, _mask_image_baseurl_, _mask_repeat_, _mask_origin_, _mask_clip_, _mask_size_,
-        _mask_position_, _mask_position_x_, _mask_position_y_, _mask_mode_, _mask_composite_, )
+        _mask_position_, _mask_position_x_, _mask_position_y_, _mask_mode_, _mask_composite_,
+
+        // Logical properties are appended here for the same reason. They are aliases of the physical
+        // properties for the horizontal-tb/LTR writing mode litehtml implements, see style::add_property.
+        _padding_inline_, _padding_block_, _padding_inline_start_, _padding_inline_end_,
+        _padding_block_start_, _padding_block_end_,
+
+        _margin_inline_, _margin_block_, _margin_inline_start_, _margin_inline_end_, _margin_block_start_,
+        _margin_block_end_,
+
+        _inset_, _inset_inline_, _inset_block_, _inset_inline_start_, _inset_inline_end_, _inset_block_start_,
+        _inset_block_end_,
+
+        _inline_size_, _block_size_, _min_inline_size_, _max_inline_size_, _min_block_size_, _max_block_size_,
+
+        _border_inline_, _border_block_, _border_inline_start_, _border_inline_end_, _border_block_start_,
+        _border_block_end_,
+
+        _border_inline_width_, _border_inline_style_, _border_inline_color_, _border_block_width_,
+        _border_block_style_, _border_block_color_,
+
+        _border_inline_start_width_, _border_inline_start_style_, _border_inline_start_color_,
+        _border_inline_end_width_, _border_inline_end_style_, _border_inline_end_color_,
+        _border_block_start_width_, _border_block_start_style_, _border_block_start_color_,
+        _border_block_end_width_, _border_block_end_style_, _border_block_end_color_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

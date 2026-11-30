@@ -186,6 +186,12 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         {
             pixel_t height  = self_size.height.value;
             free_cross_size = height - sum_cross_size;
+        } else if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+        {
+            // An auto cross size is still clamped by min-height before align-content/align-items are
+            // applied, so the space added by min-height has to be distributed over the lines. Otherwise
+            // align-items: center/end inside a min-height flex container behaves like flex-start.
+            free_cross_size = std::max(0_px, self_size.min_height.value - sum_cross_size);
         }
     } else
     {
