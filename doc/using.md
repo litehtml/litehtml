@@ -330,5 +330,5 @@ litehtml does not cache the images. So if you want to increase the performance, 
 
 litehtml supports CSS ```@media``` at-rule as well are ```media``` attribute in the ```<link>``` and ```<style>``` html tags. To make CSS media support you need:
 
-1. Implement [document_container::get_media_features](document_container.md#get_media_features) function and fill the ```media``` parameter with valid media features (like width, height etc.).
+1. Implement [document_container::get_media_features](document_container.md#get_media_features) function and fill the ```media``` parameter with valid media features (like width, height etc.). Set ```hover```/```any_hover``` and ```pointer```/```any_pointer``` to describe the input device, otherwise ```@media (hover:hover)``` and similar blocks are ignored.
 2. Call ```document::media_changed``` function when any media feature is changed (for example user is changed the window size).

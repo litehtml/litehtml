@@ -484,6 +484,10 @@ void win32_container::get_media_features(media_features& media) const
     media.resolution    = GetDeviceCaps(m_tmp_hdc, LOGPIXELSX);
     media.device_width  = GetDeviceCaps(m_tmp_hdc, HORZRES);
     media.device_height = GetDeviceCaps(m_tmp_hdc, VERTRES);
+    media.hover         = media_hover_hover;
+    media.any_hover     = media_hover_hover;
+    media.pointer       = media_pointer_fine;
+    media.any_pointer   = media_pointer_fine;
 }
 
 void win32_container::get_language(string& language, string& culture) const

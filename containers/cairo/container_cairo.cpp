@@ -1814,6 +1814,12 @@ void container_cairo::get_media_features(litehtml::media_features& media) const
     media.monochrome    = 0;
     media.color_index   = 256;
     media.resolution    = 96;
+    // The reference container targets desktop rendering; override get_media_features
+    // in a subclass for touch-only devices.
+    media.hover       = litehtml::media_hover_hover;
+    media.any_hover   = litehtml::media_hover_hover;
+    media.pointer     = litehtml::media_pointer_fine;
+    media.any_pointer = litehtml::media_pointer_fine;
 }
 
 void container_cairo::get_language(std::string& language, std::string& culture) const

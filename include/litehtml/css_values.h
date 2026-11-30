@@ -618,6 +618,21 @@ namespace litehtml
         media_type_first_deprecated
     };
 
+    // https://drafts.csswg.org/mediaqueries/#hover
+    enum media_hover
+    {
+        media_hover_none,
+        media_hover_hover
+    };
+
+    // https://drafts.csswg.org/mediaqueries/#pointer
+    enum media_pointer
+    {
+        media_pointer_none,
+        media_pointer_coarse,
+        media_pointer_fine
+    };
+
     // ==========================================================
     // CSS Property: flex-direction
     // ==========================================================

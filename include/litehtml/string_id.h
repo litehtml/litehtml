@@ -143,7 +143,10 @@ namespace litehtml
         _border_inline_start_width_, _border_inline_start_style_, _border_inline_start_color_,
         _border_inline_end_width_, _border_inline_end_style_, _border_inline_end_color_,
         _border_block_start_width_, _border_block_start_style_, _border_block_start_color_,
-        _border_block_end_width_, _border_block_end_style_, _border_block_end_color_, )
+        _border_block_end_width_, _border_block_end_style_, _border_block_end_color_,
+
+        // Interaction media features are appended here for the same reason.
+        _any_hover_, _pointer_, _any_pointer_, _coarse_, _fine_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")
