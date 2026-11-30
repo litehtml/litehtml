@@ -562,8 +562,10 @@ namespace litehtml
                 const auto font = css().get_font();
                 const auto text = label();
                 // The label is the whole content: the paddings and the borders come from the CSS box.
-                sz.width  = font ? get_document()->container()->text_width(text.c_str(), font) : 0_px;
-                sz.height = fm.height + 4_px;
+                // text-indent is part of the first line box, so it widens the intrinsic label width.
+                const auto tw = font ? get_document()->container()->text_width(text.c_str(), font) : 0_px;
+                sz.width      = std::max(0_px, tw + control_text::label_indent_width(css()));
+                sz.height     = fm.height + 4_px;
             }
             break;
         }
@@ -680,22 +682,21 @@ namespace litehtml
         }
     }
 
-    void el_input::draw_button_label(uint_ptr hdc, const position& pos, const clipping* clip_chain)
+    void el_input::draw_button_label(uint_ptr hdc, const position& pos, const clipping* label_clipping)
     {
         const auto text = label();
         if(text.empty())
         {
             return;
         }
-        auto     container = get_document()->container();
-        auto     font      = css().get_font();
-        auto     fm        = css().get_font_metrics();
-        auto     tw        = container->text_width(text.c_str(), font);
-        auto     th        = fm.height > 0_px ? fm.height : pos.height;
-        position text_pos(pos.x + std::max(0_px, (pos.width - tw) / 2_px),
-                          pos.y + std::max(0_px, (pos.height - th) / 2_px), tw, th);
-        clipping label_clipping(pos, border_radiuses{}, clip_chain);
-        container->draw_text(hdc, text.c_str(), font, css().get_color(), text_pos, &label_clipping);
+        auto       container = get_document()->container();
+        auto       font      = css().get_font();
+        auto       fm        = css().get_font_metrics();
+        auto       tw        = container->text_width(text.c_str(), font);
+        auto       th        = fm.height > 0_px ? fm.height : pos.height;
+        const auto label     = control_text::centred_label(css(), pos.width, tw);
+        position   text_pos(pos.x + label.x, pos.y + std::max(0_px, (pos.height - th) / 2_px), tw, th);
+        container->draw_text(hdc, text.c_str(), font, css().get_color(), text_pos, label_clipping);
     }
 
     void el_input::draw_checkbox(uint_ptr hdc, const position& pos, const clipping* clip_chain)
@@ -779,7 +780,20 @@ namespace litehtml
         case input_type::button:
         case input_type::submit:
         case input_type::reset:
-            draw_button_label(hdc, pos, clip_chain);
+            {
+                // Without an indent the label keeps the content-box clipping of the unindented
+                // rendering; an indented label is clipped at the padding box.
+                position clip_box = pos;
+                if(css().get_text_indent().calc_percent(pos.width) != 0_px)
+                {
+                    clip_box.x      -= ri->padding_left();
+                    clip_box.y      -= ri->padding_top();
+                    clip_box.width  += ri->padding_left() + ri->padding_right();
+                    clip_box.height += ri->padding_top() + ri->padding_bottom();
+                }
+                clipping label_clipping(clip_box, border_radiuses{}, clip_chain);
+                draw_button_label(hdc, pos, &label_clipping);
+            }
             break;
         default:
             draw_text_control(hdc, pos, clip_chain);

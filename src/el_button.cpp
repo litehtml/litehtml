@@ -1,4 +1,5 @@
 #include "el_button.h"
+#include "control_text_layout.h"
 #include "document.h"
 #include "document_container.h"
 #include "el_form.h"
@@ -138,7 +139,8 @@ namespace litehtml
         auto fm   = css().get_font_metrics();
         auto tw   = font ? get_document()->container()->text_width(m_label.c_str(), font) : 0_px;
         // The label is the whole content: the paddings and the borders come from the CSS box.
-        sz.width  = tw;
+        // text-indent is part of the first line box, so it widens the intrinsic label width.
+        sz.width  = std::max(0_px, tw + control_text::label_indent_width(css()));
         sz.height = fm.height + 4_px;
     }
 
@@ -163,15 +165,33 @@ namespace litehtml
             return;
         }
 
-        auto     container = get_document()->container();
-        auto     font      = css().get_font();
-        auto     fm        = css().get_font_metrics();
-        auto     tw        = container->text_width(m_label.c_str(), font);
-        auto     th        = fm.height > 0_px ? fm.height : pos.height;
-        position text_pos(pos.x + std::max(0_px, (pos.width - tw) / 2_px),
-                          pos.y + std::max(0_px, (pos.height - th) / 2_px), tw, th);
-        clipping label_clipping(pos, border_radiuses{}, clip_chain);
-        container->draw_text(hdc, m_label.c_str(), font, css().get_color(), text_pos, &label_clipping);
+        auto       container = get_document()->container();
+        auto       font      = css().get_font();
+        auto       fm        = css().get_font_metrics();
+        auto       tw        = container->text_width(m_label.c_str(), font);
+        auto       th        = fm.height > 0_px ? fm.height : pos.height;
+        const auto label     = control_text::centred_label(css(), pos.width, tw);
+        position   text_pos(pos.x + label.x, pos.y + std::max(0_px, (pos.height - th) / 2_px), tw, th);
+
+        // text-indent can move the label outside the content box, so an indented label is clipped
+        // differently: a visible-overflow button paints it unclipped, while other buttons clip it
+        // at the padding box. Without an indent the content-box clipping stays unchanged.
+        if(label.indent != 0_px && css().get_overflow() == overflow_visible)
+        {
+            container->draw_text(hdc, m_label.c_str(), font, css().get_color(), text_pos, clip_chain);
+        } else
+        {
+            position clip_box = pos;
+            if(label.indent != 0_px)
+            {
+                clip_box.x      -= ri->padding_left();
+                clip_box.y      -= ri->padding_top();
+                clip_box.width  += ri->padding_left() + ri->padding_right();
+                clip_box.height += ri->padding_top() + ri->padding_bottom();
+            }
+            clipping label_clipping(clip_box, border_radiuses{}, clip_chain);
+            container->draw_text(hdc, m_label.c_str(), font, css().get_color(), text_pos, &label_clipping);
+        }
     }
 
     std::shared_ptr<render_item> el_button::create_render_item(const std::shared_ptr<render_item>& parent_ri)

@@ -83,7 +83,7 @@ namespace litehtml
         void        apply_placeholder_style(const style& style) override;
         void        compute_placeholder_style();
         void        draw_text_control(uint_ptr hdc, const position& pos, const clipping* clip_chain);
-        void        draw_button_label(uint_ptr hdc, const position& pos, const clipping* clip_chain);
+        void        draw_button_label(uint_ptr hdc, const position& pos, const clipping* label_clipping);
         void        draw_checkbox(uint_ptr hdc, const position& pos, const clipping* clip_chain);
         void        draw_radio(uint_ptr hdc, const position& pos, const clipping* clip_chain);
         void        draw_image(uint_ptr hdc, const position& pos, const std::shared_ptr<render_item>& ri,
