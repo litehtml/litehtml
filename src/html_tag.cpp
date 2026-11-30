@@ -1549,6 +1549,10 @@ namespace litehtml
             {
                 lm.pos.x -= sz_font;
             }
+
+            // The marker is placed outside the principal block box (border box), so the item's own
+            // left padding and border must not shift it into the content area.
+            lm.pos.x -= ri->get_paddings().left + ri->get_borders().left;
         }
 
         if(m_css->get_list_style_type() >= list_style_type_armenian)
