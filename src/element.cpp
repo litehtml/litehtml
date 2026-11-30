@@ -644,6 +644,11 @@ namespace litehtml
         return control_type::none;
     }
 
+    pixel_t element::centered_text_line_height() const
+    {
+        return 0_px;
+    }
+
     bool element::accepts_keyboard_input() const
     {
         switch(get_control_type())

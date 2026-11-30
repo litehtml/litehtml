@@ -23,6 +23,7 @@ namespace litehtml
         bool         is_replaced() const override;
         bool         can_be_focused() const override;
         control_type get_control_type() const override;
+        pixel_t      centered_text_line_height() const override;
 
         void parse_attributes() override;
         void on_click() override;

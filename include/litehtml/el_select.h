@@ -16,6 +16,7 @@ namespace litehtml
         bool         is_replaced() const override;
         bool         can_be_focused() const override;
         control_type get_control_type() const override;
+        pixel_t      centered_text_line_height() const override;
         control_data get_control_data() const override;
         bool         update_focused(const control_data& data) override;
 

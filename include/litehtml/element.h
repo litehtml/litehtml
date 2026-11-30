@@ -133,6 +133,9 @@ namespace litehtml
         virtual bool is_placeholder_shown() const;
         // Kind of the form control (control_type::none for non-control elements).
         virtual control_type get_control_type() const;
+        // Line height of the single line of text a form control paints vertically centred in its content
+        // box. Zero for controls without such a line, which are aligned by their bottom margin edge.
+        virtual pixel_t centered_text_line_height() const;
         // Whether the element accepts keyboard text input. Such elements always match
         // :focus-visible while focused, regardless of how the focus was moved.
         bool accepts_keyboard_input() const;
