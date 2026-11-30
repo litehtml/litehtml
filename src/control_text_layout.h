@@ -1,6 +1,7 @@
 #ifndef LITEHTML_CONTROL_TEXT_LAYOUT_H
 #define LITEHTML_CONTROL_TEXT_LAYOUT_H
 
+#include "litehtml/css_properties.h"
 #include "litehtml/pixel_type.h"
 #include "litehtml/types.h"
 #include <cstddef>
@@ -42,6 +43,22 @@ namespace litehtml
 
         // Replaces every UTF-8 codepoint with U+2022 (used by password inputs).
         std::string masked_text(const std::string& text);
+
+        // Width text-indent adds to the intrinsic width of a control label. Percentages are
+        // unresolved while intrinsic sizes are computed, so they contribute nothing.
+        pixel_t label_indent_width(const css_properties& css);
+
+        struct label_position
+        {
+            // Resolved text-indent of the label line box.
+            pixel_t indent = 0_px;
+            // Left edge of the centred label relative to the content box.
+            pixel_t x = 0_px;
+        };
+
+        // Position of a centred single-line control label inside the content box. The first line
+        // box starts at text-indent, so the label is centred in the line box left after the indent.
+        label_position centred_label(const css_properties& css, pixel_t content_width, pixel_t text_width);
     } // namespace control_text
 } // namespace litehtml
 

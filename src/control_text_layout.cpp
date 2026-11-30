@@ -159,5 +159,20 @@ namespace litehtml
             }
             return ret;
         }
+
+        pixel_t label_indent_width(const css_properties& css)
+        {
+            // A percentage base is unknown while intrinsic sizes are computed, so only the
+            // absolute part of text-indent contributes to them.
+            return css.get_text_indent().calc_percent(0_px);
+        }
+
+        label_position centred_label(const css_properties& css, pixel_t content_width, pixel_t text_width)
+        {
+            label_position ret;
+            ret.indent = css.get_text_indent().calc_percent(content_width);
+            ret.x      = ret.indent + std::max(0_px, (content_width - ret.indent - text_width) / 2_px);
+            return ret;
+        }
     } // namespace control_text
 } // namespace litehtml
