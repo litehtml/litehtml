@@ -457,6 +457,56 @@ namespace litehtml
                 add_max_contribution(max_tracks, first, last, children[index]->get_intrinsic_max_size().width, gap,
                                      0_px, false, true);
             }
+            // CSS Grid 12.7: flexible tracks are not sized from the raw intrinsic contributions. When the
+            // free space is indefinite, the used flex fraction is the maximum of the "find the size of an fr"
+            // results for every item crossing a flexible track, with the item's max-content contribution as
+            // the space to fill.
+            std::vector<pixel_t> flex_fraction(max_tracks.size(), 0_px);
+            for(size_t index = 0; index < children.size(); ++index)
+            {
+                const int first      = areas[index].column_start - bounds.column_start;
+                const int last       = areas[index].column_end - bounds.column_start;
+                float     factor_sum = 0;
+                // The space to fill is the item's max-content contribution; the base sizes of the
+                // non-flexible tracks and the gaps between the spanned tracks are taken out of it.
+                pixel_t inflexible = gap * std::max(0, last - first - 1);
+                for(int track = first; track < last; ++track)
+                {
+                    const auto& definition = max_tracks[static_cast<size_t>(track)].definition;
+                    if(definition.max.type == grid_breadth_type::fraction)
+                    {
+                        factor_sum += definition.max.fraction;
+                    } else
+                    {
+                        inflexible += max_tracks[static_cast<size_t>(track)].size;
+                    }
+                }
+                if(factor_sum <= 0)
+                {
+                    continue;
+                }
+                // "find the size of an fr": a flex factor sum below 1 is treated as 1.
+                const auto space = std::max(0_px, children[index]->get_intrinsic_max_size().width - inflexible);
+                const auto fr    = space / std::max(1.0f, factor_sum);
+                for(int track = first; track < last; ++track)
+                {
+                    const auto& definition = max_tracks[static_cast<size_t>(track)].definition;
+                    if(definition.max.type == grid_breadth_type::fraction)
+                    {
+                        auto& fraction = flex_fraction[static_cast<size_t>(track)];
+                        fraction       = std::max(fraction, fr);
+                    }
+                }
+            }
+            for(size_t index = 0; index < max_tracks.size(); ++index)
+            {
+                const auto& definition = max_tracks[index].definition;
+                if(definition.max.type == grid_breadth_type::fraction)
+                {
+                    max_tracks[index].target =
+                        std::max(max_tracks[index].target, flex_fraction[index] * definition.max.fraction);
+                }
+            }
             finish_tracks(max_tracks, 0_px, gap, false, false);
             m_intrinsic_min_size.width = track_extent(min_tracks, 0, static_cast<int>(min_tracks.size()), gap);
             m_intrinsic_max_size.width = track_extent(max_tracks, 0, static_cast<int>(max_tracks.size()), gap);
@@ -499,6 +549,17 @@ namespace litehtml
         bool       definite_height = self_size.height.type != containing_block_context::cbc_value_type_auto &&
                                      self_size.height.type != containing_block_context::cbc_value_type_none;
         pixel_t    height = definite_height ? std::max(0_px, self_size.height.value - box_sizing_height()) : 0_px;
+        // An auto height is still clamped by min-height before align-content/align-items are applied, so the
+        // space added by min-height has to be distributed over the rows. Otherwise align-items: center/end
+        // inside a min-height grid container behaves like start. The height stays indefinite: min-height is
+        // not a percentage base for row gaps and percentage sized rows.
+        pixel_t stretch_height = height;
+        bool    stretch_rows   = definite_height;
+        if(!definite_height && self_size.min_height.type == containing_block_context::cbc_value_type_absolute)
+        {
+            stretch_height = std::max(height, self_size.min_height.value);
+            stretch_rows   = true;
+        }
         const bool intrinsic_height_constraint =
             css().get_min_height().is_intrinsic_sizing() || css().get_max_height().is_intrinsic_sizing();
         if(definite_height && intrinsic_height_constraint &&
@@ -772,7 +833,7 @@ namespace litehtml
         auto align = css().get_flex_align_content();
         if(!subgrid_rows)
         {
-            finish_tracks(rows, height, row_gap, definite_height,
+            finish_tracks(rows, stretch_height, row_gap, stretch_rows,
                           is_one_of(align, flex_align_content_normal, flex_align_content_stretch));
         }
         const auto intrinsic_height = track_extent(rows, 0, static_cast<int>(rows.size()), row_gap);
