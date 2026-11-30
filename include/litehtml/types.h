@@ -642,7 +642,11 @@ namespace litehtml
                          // use a color lookup table, the value is zero.
         int monochrome;  // The number of bits per pixel in a monochrome frame buffer. If the device is not a monochrome
                          // device, the output device value will be 0.
-        pixel_t resolution; // The resolution of the output device (in DPI)
+        pixel_t       resolution;  // The resolution of the output device (in DPI)
+        media_hover   hover;       // Whether the primary pointing device can hover.
+        media_hover   any_hover;   // Whether any pointing device can hover.
+        media_pointer pointer;     // Accuracy of the primary pointing device.
+        media_pointer any_pointer; // Accuracy of any pointing device.
 
         media_features()
         {
@@ -655,6 +659,10 @@ namespace litehtml
             color_index   = 0;
             monochrome    = 0;
             resolution    = 0;
+            hover         = media_hover_none;
+            any_hover     = media_hover_none;
+            pointer       = media_pointer_none;
+            any_pointer   = media_pointer_none;
         }
     };
 

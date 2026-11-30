@@ -333,6 +333,10 @@ void test_container::get_media_features(media_features& media) const
     media.monochrome  = 0;  // same as Chrome/Firefox
     media.color_index = 0;  // same as Chrome/Firefox
     media.resolution  = 96; // same as Chrome/Firefox
+    media.hover       = media_hover_hover;
+    media.any_hover   = media_hover_hover;
+    media.pointer     = media_pointer_fine;
+    media.any_pointer = media_pointer_fine;
 }
 
 void test_container::load_image(const char* src, const char* baseurl, bool /*redraw_on_ready*/)

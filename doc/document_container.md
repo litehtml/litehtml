@@ -647,6 +647,10 @@ struct media_features
     int            color_index;
     int            monochrome;
     int            resolution;
+    media_hover    hover;
+    media_hover    any_hover;
+    media_pointer  pointer;
+    media_pointer  any_pointer;
 };
 ```
 * ```type``` - the type of the media. See enum ```media_type```.
@@ -658,6 +662,10 @@ struct media_features
 * ```color_index``` - The number of entries in the color lookup table of the output device. If the device does not use a color lookup table, the value is zero.
 * ```monochrome``` - The number of bits per pixel in a monochrome frame buffer. If the device is not a monochrome device, the output device value will be 0.
 * ```resolution``` - The resolution of the output device (in DPI).
+* ```hover``` - Whether the primary pointing device can hover. See enum ```media_hover``` (```media_hover_none``` or ```media_hover_hover```). Defaults to ```media_hover_none```, so set it to ```media_hover_hover``` for devices with a mouse or trackpad, otherwise ```@media (hover:hover)``` blocks are ignored.
+* ```any_hover``` - Same as ```hover```, but for any pointing device.
+* ```pointer``` - The accuracy of the primary pointing device. See enum ```media_pointer``` (```media_pointer_none```, ```media_pointer_coarse``` or ```media_pointer_fine```).
+* ```any_pointer``` - Same as ```pointer```, but for any pointing device.
 
 ### get_language
 ```cpp

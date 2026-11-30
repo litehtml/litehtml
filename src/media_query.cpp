@@ -12,6 +12,19 @@ namespace litehtml
         constexpr auto less_than_or_equal_to    = u'\u2A7D';
         constexpr auto greater_than_or_equal_to = u'\u2A7E';
         constexpr auto not_equal_to             = u'\u2260';
+
+        string_id pointer_keyword(media_pointer pointer)
+        {
+            switch(pointer)
+            {
+            case media_pointer_coarse:
+                return _coarse_;
+            case media_pointer_fine:
+                return _fine_;
+            default:
+                return _none_;
+            }
+        }
     } // namespace
 
     bool eval_op(float x, short op, float value)
@@ -91,6 +104,14 @@ namespace litehtml
             return compare(feat.monochrome);
         case _resolution_:
             return compare(feat.resolution.value());
+        case _hover_:
+            return compare(feat.hover == media_hover_hover ? _hover_ : _none_);
+        case _any_hover_:
+            return compare(feat.any_hover == media_hover_hover ? _hover_ : _none_);
+        case _pointer_:
+            return compare(pointer_keyword(feat.pointer));
+        case _any_pointer_:
+            return compare(pointer_keyword(feat.any_pointer));
         default:
             assert(0); // must never happen, unknown media features are handled in parse_media_feature
             return false;
@@ -464,15 +485,15 @@ namespace litehtml
 
         // https://drafts.csswg.org/mediaqueries/#width
         // For continuous media, this is the width of the viewport.
-        {"width",               {_range_, _length_}                               },
-        {"height",              {_range_, _length_}                               },
+        {"width",               {_range_, _length_}                                },
+        {"height",              {_range_, _length_}                                },
 
         // https://drafts.csswg.org/mediaqueries/#aspect-ratio
         // width/height
-        {"aspect-ratio",        {_range_, _ratio_}                                },
+        {"aspect-ratio",        {_range_, _ratio_}                                 },
 
         // https://drafts.csswg.org/mediaqueries/#orientation
-        {"orientation",         {_discrete_, _keyword_, {_portrait_, _landscape_}}},
+        {"orientation",         {_discrete_, _keyword_, {_portrait_, _landscape_}} },
 
         ////////////////////////////////////////////////
         // 5. Display Quality Media Features
@@ -480,31 +501,43 @@ namespace litehtml
 
         // https://drafts.csswg.org/mediaqueries/#resolution
         // https://developer.mozilla.org/en-US/docs/Web/CSS/@media/resolution
-        {"resolution",          {_range_, _resolution_}                           },
+        {"resolution",          {_range_, _resolution_}                            },
 
         ////////////////////////////////////////////////
         // 6. Color Media Features
         ////////////////////////////////////////////////
 
         // https://drafts.csswg.org/mediaqueries/#color
-        {"color",               {_range_, _integer_}                              },
+        {"color",               {_range_, _integer_}                               },
 
         // https://drafts.csswg.org/mediaqueries/#color-index
-        {"color-index",         {_range_, _integer_}                              },
+        {"color-index",         {_range_, _integer_}                               },
 
         // https://drafts.csswg.org/mediaqueries/#monochrome
-        {"monochrome",          {_range_, _integer_}                              },
+        {"monochrome",          {_range_, _integer_}                               },
+
+        ////////////////////////////////////////////////
+        // 7. Interaction Media Features
+        ////////////////////////////////////////////////
+
+        // https://drafts.csswg.org/mediaqueries/#hover
+        {"hover",               {_discrete_, _keyword_, {_none_, _hover_}}         },
+        {"any-hover",           {_discrete_, _keyword_, {_none_, _hover_}}         },
+
+        // https://drafts.csswg.org/mediaqueries/#pointer
+        {"pointer",             {_discrete_, _keyword_, {_none_, _coarse_, _fine_}}},
+        {"any-pointer",         {_discrete_, _keyword_, {_none_, _coarse_, _fine_}}},
 
         ////////////////////////////////////////////////
         // Deprecated Media Features
         ////////////////////////////////////////////////
 
         // https://drafts.csswg.org/mediaqueries/#device-width
-        {"device-width",        {_range_, _length_}                               },
-        {"device-height",       {_range_, _length_}                               },
+        {"device-width",        {_range_, _length_}                                },
+        {"device-height",       {_range_, _length_}                                },
 
         // https://drafts.csswg.org/mediaqueries/#device-aspect-ratio
-        {"device-aspect-ratio", {_range_, _ratio_}                                },
+        {"device-aspect-ratio", {_range_, _ratio_}                                 },
     };
 
     bool convert_units(const mf_info& mfi, css_token val[2], const std::shared_ptr<document>& doc)

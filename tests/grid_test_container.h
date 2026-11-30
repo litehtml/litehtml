@@ -90,10 +90,14 @@ class grid_test_container : public litehtml::document_container
     }
     void get_media_features(litehtml::media_features& media) const override
     {
-        media.type       = litehtml::media_type_screen;
-        media.width      = 800;
-        media.height     = 600;
-        media.resolution = 96;
+        media.type        = litehtml::media_type_screen;
+        media.width       = 800;
+        media.height      = 600;
+        media.resolution  = 96;
+        media.hover       = litehtml::media_hover_hover;
+        media.any_hover   = litehtml::media_hover_hover;
+        media.pointer     = litehtml::media_pointer_fine;
+        media.any_pointer = litehtml::media_pointer_fine;
     }
     void get_language(std::string&, std::string&) const override {}
 };
