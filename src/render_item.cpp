@@ -219,7 +219,9 @@ void litehtml::render_item::update_intrinsic_size()
     // Percent based outlines should be calculated to the zero
     calc_outlines(0_px);
     calc_intrinsic_size();
-    const auto intrinsic_offset   = src_el()->is_replaced() || src_el()->is_text() ? 0_px : content_offset_width();
+    // Replaced elements store the same outer intrinsic size as the other render items, so only the
+    // text has a content-only intrinsic size.
+    const auto intrinsic_offset   = src_el()->is_text() ? 0_px : content_offset_width();
     m_intrinsic_content_min_width = std::max(0_px, m_intrinsic_min_size.width - intrinsic_offset);
     m_intrinsic_content_max_width =
         std::max(m_intrinsic_content_min_width, m_intrinsic_max_size.width - intrinsic_offset);
