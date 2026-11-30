@@ -643,8 +643,10 @@ void litehtml::render_item_flex::calc_intrinsic_size()
         } else if(width.is_intrinsic_sizing() && width.predef() != sizing_fit_content && !width.has_percentage())
         {
             child_min.width = child_max.width = el->resolve_intrinsic_width(width, 0_px) + el->render_offset_width();
-        } else if(!width.is_predefined())
+        } else if(!width.is_predefined() && !width.has_percentage())
         {
+            // Percentage widths resolve against a definite container size, which is not available for
+            // intrinsic sizing, so they behave as auto (CSS Flexbox 9.9.1).
             child_min.width = child_max.width =
                 std::max(width.calc_percent(0_px), el->box_sizing_width()) + el->render_offset_width();
         }
