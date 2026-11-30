@@ -1796,8 +1796,10 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_child_by_point(
 {
     // In-flow passes are bounded by every ancestor's overflow box, so the box can be checked here as an
     // optimization. Positioned descendants are only clipped up to their containing block; is_point_visible()
-    // validates the candidates instead.
-    if(flag != draw_positioned && src_el()->css().get_overflow() > overflow_visible)
+    // validates the candidates instead. overflow does not apply to display:inline, and it has no m_pos box,
+    // so clipping here would hide its children from hit testing.
+    if(flag != draw_positioned && src_el()->css().get_display() != display_inline &&
+       src_el()->css().get_overflow() > overflow_visible)
     {
         if(!m_pos.is_point_inside(x, y))
         {
