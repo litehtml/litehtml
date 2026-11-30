@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <locale>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -220,10 +221,12 @@ namespace
         std::replace(normalized.begin(), normalized.end(), ',', ' ');
 
         std::istringstream stream(normalized);
-        float              x      = 0;
-        float              y      = 0;
-        float              width  = 0;
-        float              height = 0;
+        // Numbers in the SVG source always use the CSS syntax, independent of the process locale.
+        stream.imbue(std::locale::classic());
+        float x      = 0;
+        float y      = 0;
+        float width  = 0;
+        float height = 0;
         if(!(stream >> x >> y >> width >> height) || width <= 0 || height <= 0)
         {
             return;

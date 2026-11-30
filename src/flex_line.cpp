@@ -291,62 +291,38 @@ bool litehtml::flex_line::fix_min_max_violations()
 
 bool litehtml::flex_line::distribute_main_auto_margins(pixel_t free_main_size)
 {
-    if(free_main_size > 0_px && (num_auto_margin_main_start || num_auto_margin_main_end))
+    const int auto_margins = num_auto_margin_main_start + num_auto_margin_main_end;
+    if(free_main_size <= 0_px || auto_margins == 0)
     {
-        // Keep the existing gap-free rounding; with gaps, divide space among the auto margins.
-        const bool has_gaps = gap_size() != 0_px;
-        const int  divisor =
-            has_gaps ? num_auto_margin_main_start + num_auto_margin_main_end : static_cast<int>(items.size() * 2);
-        pixel_t add = free_main_size / divisor;
-        for(auto& item : items)
-        {
-            if(!item->auto_margin_main_start.is_default())
-            {
-                item->auto_margin_main_start  = add;
-                item->main_size              += add;
-                main_size                    += add;
-                free_main_size               -= add;
-            }
-            if(!item->auto_margin_main_end.is_default())
-            {
-                item->auto_margin_main_end  = add;
-                item->main_size            += add;
-                main_size                  += add;
-                free_main_size             -= add;
-            }
-        }
-
-        if(!has_gaps)
-        {
-            pixel_t distribute_step = 1_px;
-            while(free_main_size > 0_px)
-            {
-                for(auto& item : items)
-                {
-                    if(!item->auto_margin_main_start.is_default())
-                    {
-                        item->auto_margin_main_start  = pixel_t(item->auto_margin_main_start) + distribute_step;
-                        free_main_size               -= distribute_step;
-                        if(free_main_size < distribute_step)
-                        {
-                            break;
-                        }
-                    }
-                    if(!item->auto_margin_main_end.is_default())
-                    {
-                        item->auto_margin_main_end  = pixel_t(item->auto_margin_main_end) + distribute_step;
-                        free_main_size             -= distribute_step;
-                        if(free_main_size < distribute_step)
-                        {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        return true;
+        return false;
     }
-    return false;
+
+    // The auto margins absorb all the positive free space on the line, so the item and the
+    // line main sizes must grow by the same amount. Split the space equally and give the
+    // rounding remainder to the last margin, leaving no free space for justify-content.
+    const pixel_t add         = free_main_size / auto_margins;
+    pixel_t       distributed = 0_px;
+    int           remaining   = auto_margins;
+    for(auto& item : items)
+    {
+        if(!item->auto_margin_main_start.is_default())
+        {
+            const pixel_t value           = --remaining == 0 ? free_main_size - distributed : add;
+            distributed                  += value;
+            item->auto_margin_main_start  = value;
+            item->main_size              += value;
+            main_size                    += value;
+        }
+        if(!item->auto_margin_main_end.is_default())
+        {
+            const pixel_t value         = --remaining == 0 ? free_main_size - distributed : add;
+            distributed                += value;
+            item->auto_margin_main_end  = value;
+            item->main_size            += value;
+            main_size                  += value;
+        }
+    }
+    return true;
 }
 
 void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, bool is_row_direction,
