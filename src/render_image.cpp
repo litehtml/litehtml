@@ -144,6 +144,15 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     // The intrinsic aspect ratio of a form control does not couple its width and height: a wider
     // search box is not a taller one. Images keep the ratio.
     const bool  keep_ratio  = src_el()->get_control_type() == control_type::none;
+    // Browsers stretch form controls as flex items, unlike replaced elements such as images.
+    // The default stylesheet must not stop an auto-sized control from filling the flex line when
+    // the layout passes an exact size for the stretched item.
+    const bool stretchable_control = !is_one_of(src_el()->get_control_type(), control_type::none, control_type::image);
+    const bool stretch_width = stretchable_control && src_el()->css().get_width().is_auto_or_none() &&
+                               (containing_block_size.size_mode & containing_block_context::size_mode_exact_width) != 0;
+    const bool stretch_height =
+        stretchable_control && height_is_auto &&
+        (containing_block_size.size_mode & containing_block_context::size_mode_exact_height) != 0;
     const auto& height_base = containing_block_size.height_for_percentages(doc->mode());
     const auto  px_length   = [&](const css_length& len, pixel_t base) {
         return doc->to_pixels(len, css().get_font_metrics(), base);
@@ -214,6 +223,15 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     {
         m_pos.width  = clamp_width(src_el()->css().get_width().calc_percent(parent_width) - bs_width);
         m_pos.height = clamp_height(self_size.height.value - bs_height);
+    }
+
+    if(stretch_width)
+    {
+        m_pos.width = clamp_width(containing_block_size.width.value - bs_width);
+    }
+    if(stretch_height)
+    {
+        m_pos.height = clamp_height(containing_block_size.height.value - bs_height);
     }
 
     m_pos.x += content_offset_left();
