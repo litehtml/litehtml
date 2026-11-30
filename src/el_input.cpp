@@ -189,6 +189,30 @@ namespace litehtml
         return control_type::none;
     }
 
+    pixel_t el_input::centered_text_line_height() const
+    {
+        switch(m_type)
+        {
+        case input_type::button:
+        case input_type::reset:
+        case input_type::submit:
+            // draw_button_label centers the value using the font height.
+            return css().get_font_metrics().height;
+        case input_type::number:
+        case input_type::password:
+        case input_type::search:
+        case input_type::text:
+            // draw_text_control centers the text using the line height.
+            return text_line_height(*this);
+        case input_type::checkbox:
+        case input_type::hidden:
+        case input_type::image:
+        case input_type::radio:
+            return 0_px;
+        }
+        return 0_px;
+    }
+
     control_data el_input::get_control_data() const
     {
         switch(m_type)

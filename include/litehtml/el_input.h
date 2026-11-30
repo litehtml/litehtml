@@ -34,6 +34,7 @@ namespace litehtml
         bool         is_checked() const override;
         bool         is_placeholder_shown() const override;
         control_type get_control_type() const override;
+        pixel_t      centered_text_line_height() const override;
         control_data get_control_data() const override;
         bool         update_focused(const control_data& data) override;
 

@@ -90,6 +90,12 @@ namespace litehtml
         }
     }
 
+    pixel_t el_button::centered_text_line_height() const
+    {
+        // el_button::draw centers the label using the font height, not the CSS line height.
+        return css().get_font_metrics().height;
+    }
+
     bool el_button::is_submit_control() const
     {
         return m_type == button_type::submit;

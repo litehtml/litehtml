@@ -117,6 +117,12 @@ namespace litehtml
         return control_type::select;
     }
 
+    pixel_t el_select::centered_text_line_height() const
+    {
+        // A combobox centers the selected text; a listbox paints its own option rows.
+        return is_listbox() ? 0_px : select_line_height(*this);
+    }
+
     select_control_data el_select::select_data() const
     {
         select_control_data data;
