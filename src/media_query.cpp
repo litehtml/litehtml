@@ -528,6 +528,13 @@ namespace litehtml
                 }
                 font_metrics fm;
                 fm.x_height = fm.font_size = doc->container()->get_default_font_size();
+                if(length.units() == css_units_rem)
+                {
+                    // Relative units in media queries use their initial values. The root element's
+                    // computed font-size is not available while a stylesheet is being parsed, so
+                    // doc->cvt_units() would resolve rem against 0.
+                    length.set_value(length.val() * fm.font_size.value(), css_units_px);
+                }
                 doc->cvt_units(length, fm, 0_px);
                 val[0].n.number = length.val();
                 return true;
