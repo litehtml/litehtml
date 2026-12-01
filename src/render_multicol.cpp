@@ -1,0 +1,424 @@
+#include "render_multicol.h"
+
+#include "html_tag.h"
+#include "render_inline_context.h"
+#include "types.h"
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+    using namespace litehtml;
+
+    // Fills the columns with the atoms, starting a new column when an atom doesn't fit. An atom that
+    // doesn't fit an empty column is placed anyway and overflows it, since it cannot be broken.
+    class column_filler
+    {
+        int     m_columns     = 1;
+        bool    m_empty       = true;
+        pixel_t m_used        = 0_px;
+        pixel_t m_prev_bottom = 0_px;
+
+      public:
+        // Returns the top of the atom in the column it is placed in.
+        pixel_t place(const fragment_atom& atom, pixel_t column_height)
+        {
+            const pixel_t gap = std::max(0_px, atom.top - m_prev_bottom);
+            pixel_t       top = m_used + gap;
+            if(!m_empty && top + (atom.bottom - atom.top) > column_height)
+            {
+                ++m_columns;
+                top = 0_px;
+            }
+            m_used        = top + (atom.bottom - atom.top);
+            m_empty       = false;
+            m_prev_bottom = atom.bottom;
+            return top;
+        }
+
+        int columns() const
+        {
+            return m_columns;
+        }
+    };
+
+    // How many columns the atoms need when every column is `height` tall.
+    int count_columns(const std::vector<fragment_atom>& atoms, pixel_t height)
+    {
+        column_filler filler;
+        for(const auto& atom : atoms)
+        {
+            filler.place(atom, height);
+        }
+        return filler.columns();
+    }
+
+    pixel_t tallest_atom(const std::vector<fragment_atom>& atoms)
+    {
+        pixel_t ret = 0_px;
+        for(const auto& atom : atoms)
+        {
+            ret = std::max(ret, atom.bottom - atom.top);
+        }
+        return ret;
+    }
+
+    constexpr int max_used_column_count = 1000;
+
+    int column_of(pixel_t dx, pixel_t step)
+    {
+        if(step <= 0_px)
+        {
+            return 0;
+        }
+        return static_cast<int>(std::lround(static_cast<double>(dx.value() / step.value())));
+    }
+} // namespace
+
+void litehtml::render_item_multicol::calc_used_columns(const containing_block_context& self_size)
+{
+    m_column_count = 1;
+    m_column_width = self_size.render_width;
+    m_column_gap   = 0_px;
+
+    const pixel_t content_width = self_size.render_width;
+    const int     count         = css().get_column_count();
+    const auto&   column_width  = css().get_column_width();
+    if(count <= 0 && column_width.is_predefined())
+    {
+        return; // not a multi-column container
+    }
+
+    pixel_t gap = css().get_column_gap().is_predefined() ? css().get_font_size()
+                                                         : css().get_column_gap().calc_percent(content_width);
+    gap         = std::max(0_px, gap);
+
+    // The used values of column-count and column-width.
+    // https://drafts.csswg.org/css-multicol-1/#pseudo-algorithm
+    const pixel_t specified  = column_width.is_predefined() ? 0_px : pixel_t(column_width.val());
+    const pixel_t floor_size = std::max(1_px, specified);
+    const int     fitting =
+        std::max(1, static_cast<int>(std::floor(static_cast<float>((content_width + gap) / (floor_size + gap)))));
+
+    // When both are specified the count is the maximum number of columns.
+    int n = count > 0 && !column_width.is_predefined() ? std::min(count, fitting) : (count > 0 ? count : fitting);
+    // A very large count only creates degenerate columns; keep the geometry sane.
+    n = std::max(1, std::min(n, max_used_column_count));
+
+    m_column_count = n;
+    m_column_gap   = gap;
+    m_column_width = std::max(1_px, (content_width + gap) / n - gap);
+}
+
+litehtml::pixel_t litehtml::render_item_multicol::calc_column_height(const std::vector<fragment_atom>& atoms,
+                                                                     pixel_t definite_height) const
+{
+    const pixel_t content_bottom = atoms.back().bottom;
+
+    // column-fill only has an effect when the block size is definite. Otherwise the content is
+    // balanced so that it fits into the used number of columns.
+    if(definite_height > 0_px && css().get_column_fill() == column_fill_auto)
+    {
+        return definite_height;
+    }
+
+    // The shortest column must be able to hold the tallest unbreakable atom.
+    pixel_t lo =
+        std::max(pixel_t(std::ceil(content_bottom.value() / static_cast<float>(m_column_count))), tallest_atom(atoms));
+    lo         = std::max(lo, 1_px);
+    pixel_t hi = std::max(content_bottom, lo);
+
+    while(lo < hi)
+    {
+        const pixel_t mid = pixel_t(std::floor((lo.value() + hi.value()) / 2.0f));
+        if(count_columns(atoms, mid) <= m_column_count)
+        {
+            hi = mid;
+        } else
+        {
+            lo = mid + 1_px;
+        }
+    }
+
+    if(definite_height > 0_px)
+    {
+        lo = std::min(lo, definite_height);
+    }
+    return lo;
+}
+
+int litehtml::render_item_multicol::distribute_atoms(const std::vector<fragment_atom>& atoms, pixel_t column_height,
+                                                     pixel_t top, fragment_shifts& shifts) const
+{
+    const pixel_t step = m_column_width + m_column_gap;
+
+    column_filler filler;
+    for(const auto& atom : atoms)
+    {
+        const pixel_t new_top = filler.place(atom, column_height);
+        auto&         list    = shifts[atom.owner];
+        if(list.size() <= atom.index)
+        {
+            list.resize(atom.index + 1);
+        }
+        list[atom.index].dx = (filler.columns() - 1) * step;
+        list[atom.index].dy = top + new_top - atom.top;
+    }
+    return filler.columns();
+}
+
+void litehtml::render_item_multicol::build_fragment_boxes(render_item& item, const fragment_shifts& shifts, pixel_t x,
+                                                          pixel_t y, pixel_t top, pixel_t column_height) const
+{
+    // The box may have been split by a previous layout of the same document.
+    item.clear_fragment_boxes();
+
+    fragment_shift first;
+    fragment_shift last;
+    if(!item.first_fragment_shift(shifts, first))
+    {
+        return;
+    }
+    item.last_fragment_shift(shifts, last);
+
+    const pixel_t step      = m_column_width + m_column_gap;
+    const int     first_col = column_of(first.dx, step);
+    const int     last_col  = column_of(last.dx, step);
+
+    const pixel_t border_left   = item.border_left() + item.padding_left();
+    const pixel_t border_top    = item.border_top() + item.padding_top();
+    const pixel_t border_right  = item.border_right() + item.padding_right();
+    const pixel_t border_bottom = item.border_bottom() + item.padding_bottom();
+
+    // The content box origin after the atoms have moved.
+    const pixel_t new_x = x + first.dx;
+    const pixel_t new_y = y + first.dy;
+
+    if(last_col > first_col)
+    {
+        position::vector boxes;
+        for(int col = first_col; col <= last_col; ++col)
+        {
+            const pixel_t box_top = col == first_col ? new_y - border_top : top;
+            const pixel_t box_bottom =
+                col == last_col ? y + item.pos().height + last.dy + border_bottom : top + column_height;
+            position box(col * step + x - border_left - new_x, box_top - new_y,
+                         item.pos().width + border_left + border_right, box_bottom - box_top);
+            box.round();
+            boxes.push_back(box);
+        }
+        item.set_fragment_boxes(std::move(boxes));
+    }
+
+    // Lines of an inline formatting context are the atoms themselves; only block level boxes have
+    // fragmented descendants.
+    if(dynamic_cast<render_item_inline_context*>(&item) != nullptr)
+    {
+        return;
+    }
+    for(const auto& child : item.children())
+    {
+        if(child->is_fragment_flow_box())
+        {
+            build_fragment_boxes(*child, shifts, x + child->pos().x, y + child->pos().y, top, column_height);
+        }
+    }
+}
+
+litehtml::pixel_t litehtml::render_item_multicol::layout_columns(bool                            second_pass,
+                                                                 const containing_block_context& self_size,
+                                                                 formatting_context* fmt_ctx, pixel_t top,
+                                                                 bool balanced)
+{
+    containing_block_context strip_size = self_size.new_width(m_column_width);
+    // The column height is decided here, so the content is laid out with an unbounded height.
+    strip_size.height        = {0_px, containing_block_context::cbc_value_type_auto};
+    strip_size.quirks_height = strip_size.height;
+    m_pos.height             = 0_px;
+    render_item_block_context::_render_content(0_px, 0_px, second_pass, strip_size, fmt_ctx);
+
+    std::vector<fragment_atom> atoms;
+    for(const auto& el : m_children)
+    {
+        if(el->is_fragment_flow_box())
+        {
+            el->fragment_atoms(el->pos().x, el->pos().y, atoms);
+        }
+    }
+
+    if(atoms.empty())
+    {
+        m_pos.width  = self_size.render_width;
+        m_pos.height = top;
+        return top;
+    }
+
+    // The measuring pass asks for the natural height, so it must not constrain the columns.
+    pixel_t definite_height = -1_px;
+    if(!balanced && self_size.height.type != containing_block_context::cbc_value_type_auto &&
+       (self_size.size_mode & containing_block_context::size_mode_measure_height) == 0)
+    {
+        // Each column group fills the height left in the container by the groups before it.
+        definite_height = std::max(0_px, self_size.height.value - box_sizing_height() - top);
+    }
+
+    pixel_t column_height = calc_column_height(atoms, definite_height);
+    column_height         = std::max(column_height, 0_px);
+
+    fragment_shifts shifts;
+    const int       columns = distribute_atoms(atoms, column_height, top, shifts);
+
+    // Balanced columns grow to hold unbreakable content that doesn't fit the balanced height.
+    if(definite_height <= 0_px || css().get_column_fill() != column_fill_auto)
+    {
+        for(const auto& atom : atoms)
+        {
+            const pixel_t bottom = shifts[atom.owner][atom.index].dy + atom.bottom;
+            column_height        = std::max(column_height, bottom - top);
+        }
+    }
+    column_height = std::max(column_height, 0_px);
+
+    for(const auto& el : m_children)
+    {
+        if(el->is_fragment_flow_box())
+        {
+            build_fragment_boxes(*el, shifts, el->pos().x, el->pos().y, top, column_height);
+        }
+    }
+
+    const fragment_shift no_shift;
+    for(const auto& el : m_children)
+    {
+        el->apply_fragment_shifts(shifts, no_shift);
+    }
+
+    // A box split across columns is only as tall as the column it starts in, so the document size
+    // and the box bounds don't include the content that continues in the next columns.
+    const pixel_t column_bottom = top + column_height;
+    for(const auto& el : m_children)
+    {
+        if(el->is_fragment_flow_box())
+        {
+            el->clip_to_first_column(shifts, el->pos().x, el->pos().y, column_bottom);
+        }
+    }
+
+    // Column rules are drawn in the middle of every gap between two columns that have content and,
+    // like the gaps, are as long as the column boxes.
+    if(columns > 1)
+    {
+        const css_border& rule    = css().get_column_rule();
+        const pixel_t     rule_w  = std::max(0_px, pixel_t(rule.width.val()));
+        const pixel_t     step    = m_column_width + m_column_gap;
+        const bool        visible = rule_w > 0_px && rule.style > border_style_hidden && rule.color.alpha != 0;
+        const pixel_t     rule_height =
+            definite_height > 0_px ? std::max(column_height, definite_height - top) : column_height;
+        if(visible)
+        {
+            for(int col = 1; col < columns; ++col)
+            {
+                const pixel_t center = col * step - m_column_gap / 2;
+                m_rule_boxes.emplace_back(center - rule_w / 2, top, rule_w, rule_height);
+            }
+        }
+    }
+
+    m_pos.width  = self_size.render_width;
+    m_pos.height = top + column_height;
+    return m_pos.height;
+}
+
+litehtml::pixel_t litehtml::render_item_multicol::layout_spanner(bool                            second_pass,
+                                                                 const containing_block_context& self_size,
+                                                                 formatting_context* fmt_ctx, pixel_t top)
+{
+    // The spanning element is laid out with the full content width and its natural height.
+    containing_block_context spanner_size = self_size;
+    spanner_size.height                   = {0_px, containing_block_context::cbc_value_type_auto};
+    spanner_size.quirks_height            = spanner_size.height;
+    m_pos.height                          = 0_px;
+    render_item_block_context::_render_content(0_px, 0_px, second_pass, spanner_size, fmt_ctx);
+
+    // Move the spanner below the columns of the previous group.
+    for(const auto& el : m_children)
+    {
+        el->pos().y += top;
+    }
+
+    m_pos.width  = self_size.render_width;
+    m_pos.height = top + m_pos.height;
+    return m_pos.height;
+}
+
+litehtml::pixel_t litehtml::render_item_multicol::_render_content(pixel_t x, pixel_t y, bool second_pass,
+                                                                  const containing_block_context& self_size,
+                                                                  formatting_context*             fmt_ctx)
+{
+    m_rule_boxes.clear();
+    calc_used_columns(self_size);
+
+    if(m_column_count <= 1)
+    {
+        return render_item_block_context::_render_content(x, y, second_pass, self_size, fmt_ctx);
+    }
+
+    // Split the children into the content that flows in columns and the column-span: all elements
+    // that split the container into several column groups.
+    struct group
+    {
+        bool                                    spanning = false;
+        std::list<std::shared_ptr<render_item>> children;
+    };
+    std::vector<group>                      groups;
+    std::list<std::shared_ptr<render_item>> all_children;
+    all_children.swap(m_children);
+    for(const auto& child : all_children)
+    {
+        const auto& child_css = child->css();
+        const bool  spanning  = child_css.get_column_span() == column_span_all &&
+                                child_css.get_display() != display_none && child_css.get_float() == float_none &&
+                                !is_one_of(child_css.get_position(), element_position_absolute, element_position_fixed);
+        if(spanning)
+        {
+            groups.push_back(group{true, {child}});
+        } else
+        {
+            if(groups.empty() || groups.back().spanning)
+            {
+                groups.push_back(group{});
+            }
+            groups.back().children.push_back(child);
+        }
+    }
+
+    pixel_t top = 0_px;
+    for(size_t i = 0; i < groups.size(); i++)
+    {
+        auto& grp = groups[i];
+        m_children.swap(grp.children);
+        if(grp.spanning)
+        {
+            top = layout_spanner(second_pass, self_size, fmt_ctx, top);
+        } else
+        {
+            // The content before a spanning element is always balanced.
+            const bool balanced = i + 1 < groups.size() && groups[i + 1].spanning;
+            top                 = layout_columns(second_pass, self_size, fmt_ctx, top, balanced);
+        }
+        m_children.swap(grp.children);
+    }
+
+    m_children.clear();
+    for(auto& grp : groups)
+    {
+        for(const auto& child : grp.children)
+        {
+            m_children.push_back(child);
+        }
+    }
+
+    m_pos.width  = self_size.render_width;
+    m_pos.height = top;
+    return m_pos.width;
+}

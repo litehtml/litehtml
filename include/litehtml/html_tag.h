@@ -135,6 +135,13 @@ namespace litehtml
       protected:
         void         draw_list_marker(uint_ptr hdc, const position& pos, const clipping* clip_chain,
                                       const std::shared_ptr<render_item>& ri);
+        // Draws the background, borders and outline of one box of the element. `border_box` is in
+        // document coordinates. A box split across columns is drawn once per fragment, where the
+        // top border belongs to the first fragment and the bottom border to the last one.
+        void draw_background_box(uint_ptr hdc, const position& border_box, bool first, bool last, bool inline_box,
+                                 const position* clip, const clipping* clip_chain,
+                                 const std::shared_ptr<render_item>& ri, const margins& border_widths,
+                                 bool paint_own_borders, const position* part_box);
         void         draw_outline(uint_ptr hdc, const position& border_box, const border_radiuses& radius, bool first,
                                   bool last, const clipping* clip_chain) const;
         void         draw_box_shadows(uint_ptr hdc, const position& box, const border_radiuses& radius, bool inset,

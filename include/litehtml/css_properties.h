@@ -129,6 +129,12 @@ namespace litehtml
 
         container_type m_container_type = container_type_normal;
 
+        int         m_column_count = 0; // 0 means auto
+        css_length  m_column_width;
+        column_fill m_column_fill = column_fill_balance;
+        column_span m_column_span = column_span_none;
+        css_border  m_column_rule;
+
         int m_order = 0;
 
         void      compute_font(const html_tag* el, const std::shared_ptr<document>& doc);
@@ -298,6 +304,18 @@ namespace litehtml
 
         container_type get_container_type() const;
         void           set_container_type(container_type type);
+
+        // A multi-column container is a block container whose column-count or column-width is
+        // not auto. https://drafts.csswg.org/css-multicol-1/#the-multi-column-model
+        bool is_multicol_container() const;
+
+        // 0 when column-count is auto.
+        int get_column_count() const;
+        // The specified column width; predefined (auto) when column-width is auto.
+        const css_length& get_column_width() const;
+        column_fill       get_column_fill() const;
+        column_span       get_column_span() const;
+        const css_border& get_column_rule() const;
 
         float                get_flex_grow() const;
         float                get_flex_shrink() const;
@@ -903,6 +921,42 @@ namespace litehtml
     inline void css_properties::set_container_type(container_type type)
     {
         m_container_type = type;
+    }
+
+    inline bool css_properties::is_multicol_container() const
+    {
+        if(m_column_count <= 0 && m_column_width.is_predefined())
+        {
+            return false;
+        }
+        // Multi-column layout applies to block containers (table wrapper boxes are excluded).
+        return m_display == display_block || m_display == display_list_item || m_display == display_inline_block ||
+               m_display == display_table_cell || m_display == display_table_caption;
+    }
+
+    inline int css_properties::get_column_count() const
+    {
+        return m_column_count;
+    }
+
+    inline const css_length& css_properties::get_column_width() const
+    {
+        return m_column_width;
+    }
+
+    inline column_fill css_properties::get_column_fill() const
+    {
+        return m_column_fill;
+    }
+
+    inline column_span css_properties::get_column_span() const
+    {
+        return m_column_span;
+    }
+
+    inline const css_border& css_properties::get_column_rule() const
+    {
+        return m_column_rule;
     }
 
     inline int css_properties::get_order() const

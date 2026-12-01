@@ -6,6 +6,7 @@
 #include "html_tag.h"
 #include "render_block_context.h"
 #include "render_inline_context.h"
+#include "render_multicol.h"
 #include "types.h"
 #include <algorithm>
 
@@ -114,9 +115,13 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
             break;
         }
     }
-    if(has_block_level)
+    // A multi-column container always flows its content as block level boxes, so inline runs are
+    // wrapped into anonymous blocks the same way a block formatting context does.
+    const bool is_multicol = src_el()->css().is_multicol_container();
+    if(has_block_level || is_multicol)
     {
-        ret = std::make_shared<render_item_block_context>(src_el());
+        ret = is_multicol ? std::make_shared<render_item_multicol>(src_el())
+                          : std::make_shared<render_item_block_context>(src_el());
         ret->parent(parent());
 
         auto                 doc = src_el()->get_document();

@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <list>
+#include <unordered_map>
 #include <optional>
 #include <tuple>
 #include "html.h"
@@ -22,6 +23,25 @@ namespace litehtml
     using split_inlines_result =
         std::tuple<std::shared_ptr<render_item>, std::shared_ptr<render_item>, std::shared_ptr<render_item>>;
 
+    // One indivisible piece of content for multi-column layout: a line box or a box that cannot be
+    // broken. Coordinates are in the coordinate space of the multi-column container's content box.
+    struct fragment_atom
+    {
+        pixel_t      top    = 0_px;
+        pixel_t      bottom = 0_px;
+        render_item* owner  = nullptr;
+        size_t       index  = 0; // index of the atom in the owner's content
+    };
+
+    struct fragment_shift
+    {
+        pixel_t dx = 0_px;
+        pixel_t dy = 0_px;
+    };
+
+    // The shift of every atom, keyed by the item that owns it.
+    using fragment_shifts = std::unordered_map<const render_item*, std::vector<fragment_shift>>;
+
     class render_item : public std::enable_shared_from_this<render_item>
     {
         friend class document;
@@ -33,6 +53,9 @@ namespace litehtml
         std::vector<std::shared_ptr<render_item>> m_stacking_contexts;
         std::weak_ptr<render_item>                m_stacking_context;
         std::shared_ptr<scroll_view>              m_scroll_view;
+
+        // Border boxes the box is painted in when it is split across columns (box-decoration-break: slice).
+        position::vector m_fragment_boxes;
 
         margins m_margins;
         margins m_padding;
@@ -742,6 +765,66 @@ namespace litehtml
 
         virtual std::shared_ptr<render_item> clone() = 0;
 
+        // ---- Multi-column fragmentation -------------------------------------------------------
+        // https://drafts.csswg.org/css-multicol-1/
+        // Whether the box contributes to the block flow that a multi-column container fills its
+        // columns with. Out-of-flow boxes don't take space in the flow.
+        bool is_fragment_flow_box() const
+        {
+            return css().get_display() != display_none && css().get_float() == float_none &&
+                   css().get_position() != element_position_absolute && css().get_position() != element_position_fixed;
+        }
+        /**
+         * @brief Appends the content break atoms of this box to `atoms`.
+         * @param x,y the position of this box's content box in the multi-column container's space
+         * The default implementation treats the box as a single unbreakable atom.
+         */
+        virtual void fragment_atoms(pixel_t x, pixel_t y, std::vector<fragment_atom>& atoms) const;
+        // Appends the atom of a box that cannot be broken, using `y` as its content box origin.
+        void push_self_fragment_atom(pixel_t y, std::vector<fragment_atom>& atoms) const;
+        /**
+         * @brief The shift of the first atom in this box's subtree, false when it has none.
+         */
+        virtual bool first_fragment_shift(const fragment_shifts& shifts, fragment_shift& shift) const;
+        /**
+         * @brief The shift of the last atom in this box's subtree, false when it has none.
+         */
+        virtual bool last_fragment_shift(const fragment_shifts& shifts, fragment_shift& shift) const;
+        /**
+         * @brief Moves this box and its content to the columns the atoms were distributed into.
+         * @param parent_shift the shift applied to the parent's content origin
+         */
+        virtual void apply_fragment_shifts(const fragment_shifts& shifts, const fragment_shift& parent_shift);
+        /**
+         * @brief Cuts the used height of a box that is split across columns at the fragmentainer.
+         * @param x,y the position of this box's content box in the multi-column container's space,
+         *            after the shifts were applied
+         * @param column_bottom the bottom of the column box in the same space
+         * A fragmented box is only as tall as the column it starts in, so the document size and the
+         * box bounds don't include the content that continues in the following columns.
+         */
+        virtual void clip_to_first_column(const fragment_shifts& shifts, pixel_t x, pixel_t y, pixel_t column_bottom);
+        // The border boxes this box is painted in when it is split across columns. Empty when the
+        // box is not fragmented.
+        const position::vector& fragment_boxes() const
+        {
+            return m_fragment_boxes;
+        }
+        void set_fragment_boxes(position::vector boxes)
+        {
+            m_fragment_boxes = std::move(boxes);
+        }
+        void clear_fragment_boxes()
+        {
+            m_fragment_boxes.clear();
+        }
+        // The column rules of a multi-column container: the left border box of every rule,
+        // relative to pos(). nullptr when the box has no rules.
+        virtual const position::vector* column_rule_boxes() const
+        {
+            return nullptr;
+        }
+
         split_inlines_result split_inlines();
         // Lay out positioned descendants and rebuild stacking membership in every render mode.
         void render_positioned(render_type rt = render_all);
@@ -775,6 +858,17 @@ namespace litehtml
         virtual void set_inline_boxes(position::vector& /*boxes*/) {};
         virtual void add_inline_box(const position& /*box*/) {};
         virtual void clear_inline_boxes() {};
+        // Adds an inline box and returns its index, so a line box can move just the boxes it added.
+        // The default returns 0 and has no storage; only inline boxes keep inline box records.
+        virtual size_t add_inline_box_recorded(const position& box)
+        {
+            add_inline_box(box);
+            return 0;
+        }
+        virtual position* inline_box_at(size_t /*index*/)
+        {
+            return nullptr;
+        }
         void draw_stacking_context(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, bool with_positioned,
                                    const clipping* cur_clipping = nullptr, const clipping* abs_clipping = nullptr);
         virtual void draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, draw_flag flag, int zindex,

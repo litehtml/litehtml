@@ -152,11 +152,13 @@ void litehtml::render_item::update_height_dependency(uint64_t generation)
     }
     const auto& style  = css();
     const bool  flex   = is_one_of(style.get_display(), display_flex, display_inline_flex);
-    m_height_dependent = style.get_height().has_percentage() || style.get_min_height().has_percentage() ||
-                         style.get_max_height().has_percentage() || style.get_height().is_intrinsic_sizing() ||
-                         style.get_min_height().is_intrinsic_sizing() || style.get_max_height().is_intrinsic_sizing() ||
-                         style.get_row_gap().has_percentage() || style.get_offsets().top.has_percentage() ||
-                         style.get_offsets().bottom.has_percentage() ||
+    // A multi-column container's layout depends on whether its height is definite: it changes the
+    // used column height and how much content flows into each column.
+    m_height_dependent = style.is_multicol_container() || style.get_height().has_percentage() ||
+                         style.get_min_height().has_percentage() || style.get_max_height().has_percentage() ||
+                         style.get_height().is_intrinsic_sizing() || style.get_min_height().is_intrinsic_sizing() ||
+                         style.get_max_height().is_intrinsic_sizing() || style.get_row_gap().has_percentage() ||
+                         style.get_offsets().top.has_percentage() || style.get_offsets().bottom.has_percentage() ||
                          is_one_of(style.get_display(), display_grid, display_inline_grid) ||
                          (flex && style.get_flex_wrap() != flex_wrap_nowrap);
     if(m_height_dependent)
@@ -2295,6 +2297,21 @@ void litehtml::render_item::get_rendering_boxes(const std::function<void(const p
 
     if(!inline_processed)
     {
+        if(!m_fragment_boxes.empty())
+        {
+            // A box split across columns is painted once per column, so every fragment has to be
+            // redrawn; its own box only covers the first one.
+            for(const auto& fragment : m_fragment_boxes)
+            {
+                position box = fragment;
+                scroll_box(box);
+                box.x += add_x;
+                box.y += add_y;
+                redraw_box(grow(box));
+            }
+            return;
+        }
+
         position pos  = m_pos;
         pos          += m_padding;
         pos          += m_borders;
@@ -2664,4 +2681,64 @@ std::tuple<litehtml::pixel_t, litehtml::pixel_t> litehtml::render_item::element_
 void litehtml::render_item::y_shift(pixel_t delta)
 {
     m_pos.y += delta;
+}
+
+void litehtml::render_item::fragment_atoms(pixel_t /*x*/, pixel_t y, std::vector<fragment_atom>& atoms) const
+{
+    push_self_fragment_atom(y, atoms);
+}
+
+void litehtml::render_item::push_self_fragment_atom(pixel_t y, std::vector<fragment_atom>& atoms) const
+{
+    // A box that doesn't know how to break is a single unbreakable atom. Its occupied space is the
+    // border box; the margins are the gap between consecutive atoms.
+    fragment_atom atom;
+    atom.top    = y - m_borders.top - m_padding.top;
+    atom.bottom = atom.top + m_pos.height + m_padding.height() + m_borders.height();
+    atom.owner  = const_cast<render_item*>(this);
+    atom.index  = 0;
+    atoms.push_back(atom);
+}
+
+bool litehtml::render_item::first_fragment_shift(const fragment_shifts& shifts, fragment_shift& shift) const
+{
+    const auto iter = shifts.find(this);
+    if(iter == shifts.end() || iter->second.empty())
+    {
+        return false;
+    }
+    shift = iter->second.front();
+    return true;
+}
+
+bool litehtml::render_item::last_fragment_shift(const fragment_shifts& shifts, fragment_shift& shift) const
+{
+    const auto iter = shifts.find(this);
+    if(iter == shifts.end() || iter->second.empty())
+    {
+        return false;
+    }
+    shift = iter->second.back();
+    return true;
+}
+
+void litehtml::render_item::apply_fragment_shifts(const fragment_shifts& shifts, const fragment_shift& parent_shift)
+{
+    fragment_shift shift = parent_shift;
+    first_fragment_shift(shifts, shift);
+    m_pos.x += shift.dx - parent_shift.dx;
+    m_pos.y += shift.dy - parent_shift.dy;
+}
+
+void litehtml::render_item::clip_to_first_column(const fragment_shifts& shifts, pixel_t /*x*/, pixel_t y,
+                                                 pixel_t column_bottom)
+{
+    fragment_shift first;
+    fragment_shift last;
+    if(!first_fragment_shift(shifts, first) || !last_fragment_shift(shifts, last) || last.dx <= first.dx)
+    {
+        return; // no content of its own, or the whole content is in one column
+    }
+    // The box is cut at the column it starts in; the rest of it is painted as further fragments.
+    m_pos.height = std::max(0_px, column_bottom - y);
 }

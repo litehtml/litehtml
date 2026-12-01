@@ -364,6 +364,32 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
 
     m_order = el->get_property<int>(_order_, false, 0, offset(m_order));
 
+    // https://drafts.csswg.org/css-multicol-1/
+    m_column_count = std::max(0, el->get_property<int>(_column_count_, false, 0, offset(m_column_count)));
+    m_column_width = el->get_property<css_length>(_column_width_, false, _auto, offset(m_column_width));
+    doc->cvt_units(m_column_width, m_font_metrics, 0_px);
+    // The used column width is clamped to a minimum of 1px.
+    if(!m_column_width.is_predefined() && m_column_width.val() < 1)
+    {
+        m_column_width.set_value(1, css_units_px);
+    }
+    m_column_fill = static_cast<column_fill>(
+        el->get_property<int>(_column_fill_, false, column_fill_balance, offset(m_column_fill)));
+    m_column_span =
+        static_cast<column_span>(el->get_property<int>(_column_span_, false, column_span_none, offset(m_column_span)));
+
+    m_column_rule.color = get_color_property(el, _column_rule_color_, false, m_color, offset(m_column_rule.color));
+    m_column_rule.style = static_cast<border_style>(
+        el->get_property<int>(_column_rule_style_, false, border_style_none, offset(m_column_rule.style)));
+    m_column_rule.width = el->get_property<css_length>(_column_rule_width_, false, border_width_medium_value,
+                                                       offset(m_column_rule.width));
+    // none and hidden force the used column-rule-width to zero.
+    if(m_column_rule.style == border_style_none || m_column_rule.style == border_style_hidden)
+    {
+        m_column_rule.width = 0;
+    }
+    snap_border_width(m_column_rule.width, doc);
+
     compute_background(el, doc);
     compute_mask(el, doc);
     compute_box_shadow(el, doc);
@@ -966,6 +992,10 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("border_spacing_x", m_css_border_spacing_x.to_string());
     ret.emplace_back("border_spacing_y", m_css_border_spacing_y.to_string());
     ret.emplace_back("empty_cells", css_values(empty_cells_strings).value_by_index(m_empty_cells));
+    ret.emplace_back("column_count", std::to_string(m_column_count));
+    ret.emplace_back("column_width", m_column_width.to_string());
+    ret.emplace_back("column_fill", css_values(column_fill_strings).value_by_index(m_column_fill));
+    ret.emplace_back("column_span", css_values(column_span_strings).value_by_index(m_column_span));
 
     return ret;
 }
@@ -1086,6 +1116,11 @@ std::string litehtml::css_properties::layout_signature() const
     add_int("grid_justify_self", static_cast<int>(m_grid_justify_self));
     add_length("row_gap", m_row_gap);
     add_length("column_gap", m_column_gap);
+
+    add_int("column_count", m_column_count);
+    add_length("column_width", m_column_width);
+    add_int("column_fill", static_cast<int>(m_column_fill));
+    add_int("column_span", static_cast<int>(m_column_span));
 
     return ret;
 }

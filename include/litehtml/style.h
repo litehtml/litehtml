@@ -148,6 +148,8 @@ namespace litehtml
         void parse_flex(const css_token_vector& tokens, bool important);
         void parse_align_self(string_id name, const css_token_vector& tokens, bool important);
         void parse_grid(string_id name, const css_token_vector& tokens, bool important);
+        void parse_columns(const css_token_vector& tokens, bool important);
+        void parse_column_rule(const css_token_vector& tokens, bool important, document_container* container);
 
         std::vector<string_id> ordered_property_names() const;
         void                   add_parsed_property(string_id name, const property_value& propval);
