@@ -430,6 +430,10 @@ input, textarea, keygen, select, button, isindex {
 	display: inline-block;
 }
 
+button, input, select, textarea {
+	font: 13.333333px Arial;
+}
+
 input[type="hidden"] {
 	display: none;
 }
@@ -497,7 +501,6 @@ input[type="radio"]:checked {
 	border-color: #0b5ed7;
 }
 
-button,
 input[type="button"],
 input[type="submit"],
 input[type="reset"] {
@@ -513,7 +516,6 @@ input[type="reset"] {
 	cursor: default;
 }
 
-button:hover,
 input[type="button"]:hover,
 input[type="submit"]:hover,
 input[type="reset"]:hover {
@@ -521,7 +523,26 @@ input[type="reset"]:hover {
 }
 
 button {
+	appearance: button;
+	box-sizing: border-box;
+	width: auto;
+	height: auto;
+	padding: 2px 7px;
+	border: 1px solid #767676;
+	border-radius: 3px;
+	background-color: #efefef;
+	color: #000;
 	text-align: center;
+	cursor: default;
+}
+
+button:hover {
+	background-color: #e5e5e5;
+	border-color: #4f4f4f;
+}
+
+button:active {
+	background-color: #f5f5f5;
 }
 
 input[type="image"] {
@@ -562,11 +583,16 @@ select {
 
 input:disabled,
 textarea:disabled,
-select:disabled,
-button:disabled {
+select:disabled {
 	color: #999;
 	background-color: #f2f2f2;
 	border-color: #c0c0c0;
+}
+
+button:disabled {
+	color: rgba(16, 16, 16, 0.3);
+	background-color: rgba(239, 239, 239, 0.3);
+	border-color: rgba(118, 118, 118, 0.3);
 }
 
 :focus-visible {

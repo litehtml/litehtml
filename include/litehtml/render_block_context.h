@@ -29,7 +29,7 @@ namespace litehtml
         }
         pixel_t get_first_baseline() override;
         pixel_t get_last_baseline() override;
-        void    apply_vertical_align(pixel_t baseline_shift = -1_px) override;
+        void    apply_vertical_align(vertical_align va, pixel_t baseline_shift = -1_px) override;
 
         void fragment_atoms(pixel_t x, pixel_t y, std::vector<fragment_atom>& atoms) const override;
         bool first_fragment_shift(const fragment_shifts& shifts, fragment_shift& shift) const override;

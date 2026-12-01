@@ -261,7 +261,7 @@ void litehtml::render_item_block_context::calc_intrinsic_size()
     m_intrinsic_max_size.height += content_offset_height();
 }
 
-void litehtml::render_item_block_context::apply_vertical_align(pixel_t baseline_shift)
+void litehtml::render_item_block_context::apply_vertical_align(vertical_align va, pixel_t baseline_shift)
 {
     pixel_t add = 0_px;
 
@@ -272,7 +272,6 @@ void litehtml::render_item_block_context::apply_vertical_align(pixel_t baseline_
         add = baseline_shift;
     } else
     {
-        auto va = src_el()->css().get_vertical_align();
         if(va != va_middle && va != va_bottom)
         {
             return;

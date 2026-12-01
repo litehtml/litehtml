@@ -355,6 +355,10 @@ namespace litehtml
 
     bool element::is_block_formatting_context() const
     {
+        if(tag() == _button_)
+        {
+            return true;
+        }
         // A multi-column container establishes an independent block formatting context.
         // https://drafts.csswg.org/css-multicol-1/#the-multi-column-model
         if(m_css->is_multicol_container())

@@ -54,7 +54,7 @@ namespace litehtml
                              formatting_context* fmt_ctx);
         pixel_t new_box(const std::unique_ptr<line_box_item>& el, const containing_block_context& self_size,
                         formatting_context* fmt_ctx);
-        void    apply_vertical_align(pixel_t baseline_shift = -1_px) override;
+        void    apply_vertical_align(vertical_align va, pixel_t baseline_shift = -1_px) override;
 
       public:
         explicit render_item_inline_context(std::shared_ptr<element> src_el) :

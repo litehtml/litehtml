@@ -328,6 +328,11 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
         apply_max_height();
     }
 
+    if(src_el()->centers_in_flow_content())
+    {
+        apply_vertical_align(va_middle);
+    }
+
     // calculate the final position
     m_pos.move_to(x, y);
     m_pos.x += content_offset_left();

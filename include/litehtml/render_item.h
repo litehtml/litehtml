@@ -743,7 +743,7 @@ namespace litehtml
          *                       (table cells with 'vertical-align: baseline', CSS 2.1 17.5.3).
          *                       When negative the value of 'vertical-align' is used instead.
          */
-        virtual void apply_vertical_align([[maybe_unused]] pixel_t baseline_shift = -1_px) {}
+        virtual void apply_vertical_align(vertical_align, pixel_t = -1_px) {}
         // The first in-flow line box or table row, without a synthesized fallback baseline.
         virtual std::optional<pixel_t> get_first_in_flow_baseline();
         /**

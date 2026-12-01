@@ -543,7 +543,8 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                 // CSS 2.1 17.5.3: a baseline aligned cell is put on the baseline of the first row
                 // it spans.
                 pixel_t baseline_shift = -1_px;
-                if(cell_vertical_align(*cell->el) == va_baseline)
+                const auto va = cell_vertical_align(*cell->el);
+                if(va == va_baseline)
                 {
                     baseline_shift = m_grid->row(row).baseline - cell->baseline;
                 }
@@ -552,7 +553,7 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                     box_bottom - box_top - cell->el->content_offset_top() - cell->el->content_offset_bottom();
                 table_height = std::max(table_height, m_grid->row(span_row).bottom);
                 cell->el->invalidate_layout();
-                cell->el->apply_vertical_align(baseline_shift);
+                cell->el->apply_vertical_align(va, baseline_shift);
             }
         }
     }

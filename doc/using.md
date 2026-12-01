@@ -236,9 +236,17 @@ password, radio, reset, search, submit, text), `<textarea>`, `<select>`, `<optio
 `<optgroup>`, `<label>`, `<fieldset>`, `<legend>` and `<button>`. Default styles are part of the
 built-in master stylesheet.
 
-A `<button>` with child elements (`<img>`, `<span>`, `<strong>`, `<br>`, …) is laid out as an
-inline-block container, so its phrasing content keeps its own formatting; a text-only button is
-rendered as a replaced control with the label centered by the container.
+A `<button>` lays out both text and child elements as normal content, including whitespace,
+wrapping, line-height and generated content. Empty buttons have no fallback label or text-line
+height; `value` is used for submission, not display. Ordinary button content is centered vertically
+when it fits, while flex/grid buttons use their own alignment rules. See the HTML standard's
+[button rendering rules](https://html.spec.whatwg.org/multipage/rendering.html#button-layout).
+
+Buttons, inputs, selects and textareas default to 13.333333px Arial unless styled by the author.
+The default button style approximates Chrome's Linux light theme. Its one-pixel painted border
+and extra padding reserve the same space as Chrome's native two-pixel border area (an empty button
+is 16 by 6 CSS pixels). Native painting and font rasterization remain container-dependent.
+Author styles override these defaults; button-like inputs retain their separate control rendering.
 
 Controls are focused with the same navigation as links. The container receives the control through
 [document_container::on_focus_change](document_container.md#on_focus_change) with its type and
