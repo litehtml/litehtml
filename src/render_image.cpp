@@ -256,7 +256,7 @@ void litehtml::render_item_image::calc_intrinsic_size()
     pixel_t     intrinsic_width = sz.width;
     const auto& width           = css().get_width();
     const auto& height          = css().get_height();
-    if((width.is_intrinsic_sizing() || css().get_min_width().is_intrinsic_sizing() ||
+    if((width.is_auto_or_none() || width.is_intrinsic_sizing() || css().get_min_width().is_intrinsic_sizing() ||
         css().get_max_width().is_intrinsic_sizing()) &&
        sz.height != 0_px && !height.is_predefined() && !height.has_percentage())
     {
