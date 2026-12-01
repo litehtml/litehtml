@@ -360,12 +360,23 @@ namespace litehtml
 
     bool html_tag::get_custom_property(string_id name, css_token_vector& result) const
     {
-        const property_value& value = m_style.get_property(name);
-
-        if(value.is<css_token_vector>())
+        if(const property_value* value = m_style.find_property(name))
         {
-            result = value.get<css_token_vector>();
-            return true;
+            if(value->is<invalid>())
+            {
+                return false;
+            }
+            if(value->is<css_token_vector>())
+            {
+                const auto& tokens = value->get<css_token_vector>();
+                // The guaranteed-invalid initial value blocks inheritance and selects var()'s fallback.
+                if(tokens.size() == 1 && tokens[0].ident() == "initial")
+                {
+                    return false;
+                }
+                result = tokens;
+                return true;
+            }
         }
         if(auto _parent = dynamic_cast<html_tag*>(parent().get()))
         {
