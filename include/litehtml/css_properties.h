@@ -70,6 +70,7 @@ namespace litehtml
         std::string           m_list_style_image_baseurl;
         background            m_bg;
         mask                  m_mask;
+        box_decoration_break  m_box_decoration_break = box_decoration_break_slice;
         box_shadow_vector     m_box_shadows;
         size_vector           m_box_shadow_offsets;
         length_vector         m_box_shadow_blurs;
@@ -211,6 +212,10 @@ namespace litehtml
         const css_borders& get_borders() const;
         void               set_borders(const css_borders& mCssBorders);
 
+        box_decoration_break get_box_decoration_break() const
+        {
+            return m_box_decoration_break;
+        }
         const box_shadow_vector& get_box_shadows() const;
 
         const css_border& get_outline() const;

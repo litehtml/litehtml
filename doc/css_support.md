@@ -140,6 +140,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `empty-cells` | ✅ | 2 | empty-cells tests |
 | `outline` (+ `outline-width/style/color/offset`) | ✅ | see below | ~15 |
 | `box-shadow` (+ `box-shadow-color/offset/blur/spread/position`) | ✅ | see below | box-shadow tests |
+| `box-decoration-break` | ⚠️ | `slice`, `clone` (line and column breaks) | inline-background / decoration-break tests |
 | `color` | ✅ | any color | ~950 |
 | `font` (+ `font-family/-size/-style/-weight`) | ✅ | see below | ~225 |
 | `font-variant` | ❌ | 2 | — |
@@ -545,6 +546,19 @@ Tests: [box-shadow/basic.htm](https://github.com/litehtml/litehtml-tests/blob/ma
 [box-shadow/multiple.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/box-shadow/multiple.htm),
 [box-shadow/none-invalid.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/box-shadow/none-invalid.htm).
 
+#### `box-decoration-break`
+
+`slice` (initial, non-inherited) paints backgrounds, borders, rounded corners and shadows
+as one unbroken decoration, clipped into the inline or column fragments. Image positions,
+sizes and repeat phases are continuous across the breaks. `clone` paints independent
+decorations on every fragment and reserves repeated padding and borders during line fitting
+and column distribution/balancing. Inline margins are repeated; cloned block margins are
+truncated at column boundaries.
+
+This applies to the existing horizontal, left-to-right line layout and multi-column
+fragmentation. Pagination, bidi/vertical writing, and border images are not implemented.
+The container drawing callbacks are unchanged.
+
 ---
 
 ### Text & font
@@ -763,9 +777,10 @@ establishes a block formatting context, and fragments its in-flow content into t
 Content is fragmented at line-box boundaries and between block-level boxes. Unbreakable boxes
 (replaced elements, tables, flex/grid containers, nested multi-column containers, and boxes with
 a definite height and no in-flow content) are moved whole to the next column when they don't fit.
-A box whose content spans columns is painted once per column with `box-decoration-break: slice`
-semantics: the background and side borders on every fragment, the top border on the first
-fragment and the bottom border on the last one. Inline boxes split between columns keep their own
+A box whose content spans columns uses `box-decoration-break`: the default `slice` continues
+the decoration across fragments, with the top border on the first fragment and the bottom border
+on the last one; `clone` repeats the decoration and reserves its space in every column.
+Inline boxes split between columns keep their own
 per-line boxes. Column rules are painted through the container's border API, so every
 `<line-style>` is available, and only between two columns that both have content.
 

@@ -591,6 +591,17 @@ namespace litehtml
     };
 
     // ==========================================================
+    // CSS Property: box-decoration-break
+    // ==========================================================
+    inline constexpr auto box_decoration_break_strings = split_css_values<2>("slice;clone");
+
+    enum box_decoration_break
+    {
+        box_decoration_break_slice,
+        box_decoration_break_clone,
+    };
+
+    // ==========================================================
     // CSS Property: box-sizing
     // ==========================================================
     inline constexpr auto box_sizing_strings = split_css_values<2>("content-box;border-box");

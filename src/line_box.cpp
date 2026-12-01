@@ -136,14 +136,15 @@ litehtml::lbi_continue::lbi_continue(const std::shared_ptr<render_item>& element
     lbi_start(element)
 {
     m_pos.height = m_element->src_el()->css().get_font_metrics().height;
-    m_pos.width  = 0;
+    m_pos.width =
+        element->css().get_box_decoration_break() == box_decoration_break_clone ? element->content_offset_left() : 0_px;
 }
 
 litehtml::lbi_continue::~lbi_continue() = default;
 
 void litehtml::lbi_continue::place_to(pixel_t x, pixel_t y)
 {
-    m_pos.x = x;
+    m_pos.x = x + m_pos.width;
     m_pos.y = y;
 }
 
@@ -154,12 +155,12 @@ litehtml::pixel_t litehtml::lbi_continue::right() const
 
 litehtml::pixel_t litehtml::lbi_continue::left() const
 {
-    return m_pos.x;
+    return m_pos.x - m_pos.width;
 }
 
 litehtml::pixel_t litehtml::lbi_continue::width() const
 {
-    return 0_px;
+    return m_pos.width;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -173,7 +174,7 @@ void litehtml::line_box::add_item(std::unique_ptr<line_box_item> item)
     case line_box_item::type_text_part:
         if(item->get_el()->src_el()->is_white_space())
         {
-            add = !is_empty() && !have_last_space();
+            add = get_last_text_part() != nullptr && !have_last_space();
         }
         break;
     case line_box_item::type_inline_start:
@@ -184,6 +185,11 @@ void litehtml::line_box::add_item(std::unique_ptr<line_box_item> item)
     }
     if(add)
     {
+        if(item->get_type() != line_box_item::type_text_part &&
+           item->get_el()->css().get_box_decoration_break() == box_decoration_break_clone)
+        {
+            m_has_cloned_inlines = true;
+        }
         item->place_to(m_left + m_width, m_top);
         m_width  += item->width();
         m_height  = std::max(m_height, item->get_el()->height());
@@ -284,6 +290,8 @@ std::list<std::unique_ptr<litehtml::line_box_item>> litehtml::line_box::finish(
         return ret_items;
     }
 
+    const pixel_t closing_width  = clone_closing_width();
+    m_width                     += closing_width;
     pixel_t spacing_x = 0_px; // Number of pixels to distribute between elements
     pixel_t shift_x   = 0_px; // Shift elements by X to apply the text-align
 
@@ -643,15 +651,18 @@ std::list<std::unique_ptr<litehtml::line_box_item>> litehtml::line_box::finish(
                 lbi->get_el()->pos().y = shift.y;
             }
             inlines.emplace_back(lbi->get_el());
-            inlines.back().box.x      = lbi->left() + shift.x;
+            const bool has_start      = type == line_box_item::type_inline_start ||
+                                        lbi->get_el()->css().get_box_decoration_break() == box_decoration_break_clone;
+            inlines.back().box.x      = lbi->left() + shift.x + (has_start ? lbi->get_el()->margin_left() : 0_px);
             inlines.back().box.y      = lbi->top() - lbi->get_el()->content_offset_top() + shift.y;
             inlines.back().box.height = lbi->bottom() - lbi->top() + lbi->get_el()->content_offset_height();
         } else if(type == line_box_item::type_inline_end)
         {
             if(!inlines.empty())
             {
-                inlines.back().box.width =
-                    lbi->right() + lbi->get_el()->relative_shift(containing_block_size).x - inlines.back().box.x;
+                inlines.back().box.width = lbi->right() - lbi->get_el()->margin_right() +
+                                           lbi->get_el()->relative_shift(containing_block_size).x -
+                                           inlines.back().box.x;
                 m_inline_boxes.push_back(
                     {inlines.back().element, inlines.back().element->add_inline_box_recorded(inlines.back().box)});
                 inlines.pop_back();
@@ -659,15 +670,22 @@ std::list<std::unique_ptr<litehtml::line_box_item>> litehtml::line_box::finish(
         }
     }
 
+    pixel_t end = m_items.back()->right();
     for(auto iter = inlines.rbegin(); iter != inlines.rend(); ++iter)
     {
-        iter->box.width =
-            m_items.back()->right() + iter->element->relative_shift(containing_block_size).x - iter->box.x;
+        const bool clone = iter->element->css().get_box_decoration_break() == box_decoration_break_clone;
+        if(clone)
+        {
+            end += iter->element->content_offset_right();
+        }
+        iter->box.width = end + iter->element->relative_shift(containing_block_size).x - iter->box.x -
+                          (clone ? iter->element->margin_right() : 0_px);
         m_inline_boxes.push_back({iter->element, iter->element->add_inline_box_recorded(iter->box)});
 
         ret_items.emplace_front(std::unique_ptr<line_box_item>(new lbi_continue(iter->element)));
     }
 
+    m_min_width += closing_width;
     return ret_items;
 }
 
@@ -693,6 +711,29 @@ std::shared_ptr<litehtml::render_item> litehtml::line_box::get_last_text_part() 
         }
     }
     return nullptr;
+}
+
+litehtml::pixel_t litehtml::line_box::clone_closing_width() const
+{
+    if(!m_has_cloned_inlines)
+    {
+        return 0_px;
+    }
+    pixel_t width = 0_px;
+    for(const auto& item : m_items)
+    {
+        if(item->get_el()->css().get_box_decoration_break() == box_decoration_break_clone)
+        {
+            if(is_one_of(item->get_type(), line_box_item::type_inline_start, line_box_item::type_inline_continue))
+            {
+                width += item->get_el()->content_offset_right();
+            } else if(item->get_type() == line_box_item::type_inline_end)
+            {
+                width -= item->get_el()->content_offset_right();
+            }
+        }
+    }
+    return width;
 }
 
 bool litehtml::line_box::can_hold(const std::unique_ptr<line_box_item>& item, white_space ws) const
@@ -737,7 +778,7 @@ bool litehtml::line_box::can_hold(const std::unique_ptr<line_box_item>& item, wh
             return true;
         }
 
-        if(m_left + m_width + item->width() > m_right)
+        if(m_left + m_width + item->width() + clone_closing_width() > m_right)
         {
             return false;
         }
@@ -769,6 +810,14 @@ bool litehtml::line_box::is_empty() const
     }
     for(const auto& el : m_items)
     {
+        if(el->get_type() != line_box_item::type_text_part &&
+           el->get_el()->css().get_box_decoration_break() == box_decoration_break_clone &&
+           el->get_el()->padding_left() + el->get_el()->padding_right() + el->get_el()->border_left() +
+                   el->get_el()->border_right() >
+               0_px)
+        {
+            return false;
+        }
         if(el->get_type() == line_box_item::type_text_part)
         {
             if(!el->get_el()->skip() || el->get_el()->src_el()->is_break())

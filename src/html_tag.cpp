@@ -1197,23 +1197,44 @@ namespace litehtml
     void litehtml::html_tag::draw_background_box(uint_ptr hdc, const position& border_box_in, bool first, bool last,
                                                  bool inline_box, const position* clip, const clipping* clip_chain,
                                                  const std::shared_ptr<render_item>& ri, const margins& border_widths,
-                                                 bool paint_own_borders, const position* part_box)
+                                                 bool paint_own_borders, const position* part_box,
+                                                 const position* sliced_box)
     {
         const background* bg = get_background();
 
-        position box          = border_box_in;
-        position content_box  = box;
-        content_box          -= border_widths;
-        content_box          -= ri->get_paddings();
-
         const pixel_t reach      = box_shadow_reach(m_css->get_box_shadows());
-        position      reach_box  = box;
+        position      reach_box  = border_box_in;
         reach_box               += margins{reach, reach, reach, reach};
-
         if(!reach_box.does_intersect(clip))
         {
             return;
         }
+
+        // Paint the unbroken decoration through a fragment-sized window. Only broken edges
+        // clip shadows; overflow along the unbroken edges must remain visible.
+        position slice_window = border_box_in;
+        if(inline_box)
+        {
+            slice_window += margins{first ? reach : 0_px, last ? reach : 0_px, reach, reach};
+        } else
+        {
+            slice_window += margins{reach, reach, first ? reach : 0_px, last ? reach : 0_px};
+        }
+        slice_window.round();
+        clipping slice_clip(slice_window, {}, clip_chain);
+        if(sliced_box)
+        {
+            clip_chain = &slice_clip;
+        }
+        if(sliced_box || m_css->get_box_decoration_break() == box_decoration_break_clone)
+        {
+            first = last = true;
+        }
+
+        position box          = sliced_box ? *sliced_box : border_box_in;
+        position content_box  = box;
+        content_box          -= border_widths;
+        content_box          -= ri->get_paddings();
 
         css_borders bdr;
 
@@ -1405,12 +1426,30 @@ namespace litehtml
             part_box.y += y;
         }
 
+        pixel_t    inline_width = 0_px;
+        size_t     inline_count = 0;
+        const bool slice_inline = m_css->get_display() == display_inline && !has_part_box &&
+                                  m_css->get_box_decoration_break() == box_decoration_break_slice;
+        if(slice_inline)
+        {
+            ri->for_inline_boxes([&](const position& box, bool, bool) {
+                inline_width += box.width;
+                ++inline_count;
+                return true;
+            });
+        }
+        pixel_t inline_offset    = 0_px;
         auto inline_processed = ri->for_inline_boxes([&](const position& box_, bool first, bool last) {
             position box  = box_;
             box.x        += x;
             box.y        += y;
+            position unbroken  = box;
+            unbroken.x        -= inline_offset;
+            unbroken.width     = inline_width;
+            inline_offset     += box.width;
             draw_background_box(hdc, box, first, last, /*inline_box=*/true, clip, clip_chain, ri, border_widths,
-                                paint_own_borders, has_part_box ? &part_box : nullptr);
+                                paint_own_borders, has_part_box ? &part_box : nullptr,
+                                slice_inline && inline_count > 1 ? &unbroken : nullptr);
             return true;
         });
 
@@ -1439,14 +1478,26 @@ namespace litehtml
                 // A box split across columns is painted once per fragment.
                 const pixel_t origin_x = ri->pos().x + x;
                 const pixel_t origin_y = ri->pos().y + y;
+                pixel_t       total_height = 0_px;
+                for(const auto& fragment : fragments)
+                {
+                    total_height += fragment.height;
+                }
+                pixel_t offset = 0_px;
                 for(size_t i = 0; i < fragments.size(); i++)
                 {
                     position box  = fragments[i];
                     box.x        += origin_x;
                     box.y        += origin_y;
-                    draw_background_box(hdc, box, i == 0, i + 1 == fragments.size(), /*inline_box=*/false, clip,
-                                        clip_chain, ri, border_widths, paint_own_borders,
-                                        has_part_box ? &part_box : nullptr);
+                    position unbroken  = box;
+                    unbroken.y        -= offset;
+                    unbroken.height    = total_height;
+                    offset            += box.height;
+                    draw_background_box(
+                        hdc, box, i == 0, i + 1 == fragments.size(), /*inline_box=*/false, clip, clip_chain, ri,
+                        border_widths, paint_own_borders, has_part_box ? &part_box : nullptr,
+                        !has_part_box && m_css->get_box_decoration_break() == box_decoration_break_slice ? &unbroken
+                                                                                                         : nullptr);
                 }
             }
 

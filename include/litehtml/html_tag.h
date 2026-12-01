@@ -141,7 +141,8 @@ namespace litehtml
         void draw_background_box(uint_ptr hdc, const position& border_box, bool first, bool last, bool inline_box,
                                  const position* clip, const clipping* clip_chain,
                                  const std::shared_ptr<render_item>& ri, const margins& border_widths,
-                                 bool paint_own_borders, const position* part_box);
+                                 bool paint_own_borders, const position* part_box,
+                                 const position* sliced_box = nullptr);
         void         draw_outline(uint_ptr hdc, const position& border_box, const border_radiuses& radius, bool first,
                                   bool last, const clipping* clip_chain) const;
         void         draw_box_shadows(uint_ptr hdc, const position& box, const border_radiuses& radius, bool inset,

@@ -209,6 +209,7 @@ namespace litehtml
         text_align        m_text_align;
         document_mode     m_mode;
         pixel_t           m_min_width;
+        bool              m_has_cloned_inlines = false;
 
         std::list<std::unique_ptr<line_box_item>> m_items;
         std::vector<inline_box_record>            m_inline_boxes;
@@ -283,6 +284,7 @@ namespace litehtml
         }
 
       private:
+        pixel_t        clone_closing_width() const;
         bool           have_last_space() const;
         static pixel_t calc_va_baseline(const va_context& current, vertical_align va, const font_metrics& new_font,
                                         pixel_t top, pixel_t bottom);

@@ -390,6 +390,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     }
     snap_border_width(m_column_rule.width, doc);
 
+    m_box_decoration_break = static_cast<box_decoration_break>(el->get_property<int>(
+        _box_decoration_break_, false, box_decoration_break_slice, offset(m_box_decoration_break)));
     compute_background(el, doc);
     compute_mask(el, doc);
     compute_box_shadow(el, doc);
@@ -966,6 +968,8 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("visibility", css_values(visibility_strings).value_by_index(m_visibility));
     ret.emplace_back("appearance", css_values(appearance_strings).value_by_index(m_appearance));
     ret.emplace_back("box_sizing", css_values(box_sizing_strings).value_by_index(m_box_sizing));
+    ret.emplace_back("box_decoration_break",
+                     css_values(box_decoration_break_strings).value_by_index(m_box_decoration_break));
     ret.emplace_back("container_type", css_values(container_type_strings).value_by_index(m_container_type));
     ret.emplace_back("z_index", m_z_index.to_string());
     ret.emplace_back("opacity", std::to_string(m_opacity));
@@ -1117,6 +1121,7 @@ std::string litehtml::css_properties::layout_signature() const
     add_length("row_gap", m_row_gap);
     add_length("column_gap", m_column_gap);
 
+    add_int("box_decoration_break", static_cast<int>(m_box_decoration_break));
     add_int("column_count", m_column_count);
     add_length("column_width", m_column_width);
     add_int("column_fill", static_cast<int>(m_column_fill));

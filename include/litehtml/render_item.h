@@ -54,7 +54,7 @@ namespace litehtml
         std::weak_ptr<render_item>                m_stacking_context;
         std::shared_ptr<scroll_view>              m_scroll_view;
 
-        // Border boxes the box is painted in when it is split across columns (box-decoration-break: slice).
+        // Border boxes the box is painted in when it is split across columns.
         position::vector m_fragment_boxes;
 
         margins m_margins;
