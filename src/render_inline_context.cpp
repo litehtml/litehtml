@@ -577,3 +577,37 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
         m_intrinsic_min_size = m_intrinsic_max_size;
     }
 }
+
+void litehtml::render_item_inline_context::fragment_atoms(pixel_t /*x*/, pixel_t y,
+                                                          std::vector<fragment_atom>& atoms) const
+{
+    for(size_t i = 0; i < m_line_boxes.size(); i++)
+    {
+        fragment_atom atom;
+        atom.top    = y + m_line_boxes[i]->top();
+        atom.bottom = y + m_line_boxes[i]->bottom();
+        atom.owner  = const_cast<render_item_inline_context*>(this);
+        atom.index  = i;
+        atoms.push_back(atom);
+    }
+}
+
+void litehtml::render_item_inline_context::apply_fragment_shifts(const fragment_shifts& shifts,
+                                                                 const fragment_shift&  parent_shift)
+{
+    const auto iter = shifts.find(this);
+    if(iter == shifts.end() || iter->second.empty())
+    {
+        return;
+    }
+    // The content box moves with the first line, so the first line keeps its position inside
+    // the box and only the following lines move to their columns.
+    const fragment_shift own_shift  = iter->second.front();
+    m_pos.x                        += own_shift.dx - parent_shift.dx;
+    m_pos.y                        += own_shift.dy - parent_shift.dy;
+    for(size_t i = 0; i < m_line_boxes.size() && i < iter->second.size(); i++)
+    {
+        const fragment_shift& line_shift = iter->second[i];
+        m_line_boxes[i]->shift(line_shift.dx - own_shift.dx, line_shift.dy - own_shift.dy);
+    }
+}

@@ -13,6 +13,7 @@
   - [List](#list)
   - [Flexbox](#flexbox)
   - [Grid](#grid)
+  - [Multi-column](#multi-column)
   - [Table](#table)
   - [Generated content & counters](#generated-content--counters)
   - [UI & misc](#ui--misc)
@@ -152,7 +153,9 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `list-style` (+ longhands) | ✅ | see below | ~72 |
 | `flex` (+ longhands) | ✅ | see below | ~350 |
 | `grid` (+ longhands) | ⚠️ | partial; see [Grid](#grid) | Grid tests |
-| `gap` / `row-gap` / `column-gap` | ⚠️ | [Flexbox](#flexbox) and [Grid](#grid); multi-column layout is not supported | Flex and Grid tests |
+| `gap` / `row-gap` / `column-gap` | ⚠️ | [Flexbox](#flexbox), [Grid](#grid) and [Multi-column](#multi-column) | Flex, Grid and multicol tests |
+| `columns` (+ `column-count`, `column-width`, `column-fill`) | ⚠️ | see [Multi-column](#multi-column) | css-multicol tests |
+| `column-rule` (+ `-width`, `-style`, `-color`), `column-span` | ⚠️ | see [Multi-column](#multi-column) | css-multicol tests |
 | `caption-side` | ✅ | 2 | ~6 |
 | `content` | ✅ | see below | ~240 |
 | `quotes` | ✅ | `auto` / `none` / `[<string> <string>]+` (inherited) | quotes tests |
@@ -162,7 +165,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 
 Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`, `direction`,
 `unicode-bidi`, `text-shadow`, `transform`,
-`transition`, `animation`, `columns`, `column-*`, `filter`, `clip-path`,
+`transition`, `animation`, `filter`, `clip-path`,
 `object-fit` … (everything else not listed above).
 
 ---
@@ -697,6 +700,9 @@ Percentages use the flex container's content box. Percentage contributions are z
 when calculating intrinsic sizes; the percentage part of a row gap is also zero when
 the container's height is auto.
 
+In a [multi-column container](#multi-column) `column-gap` separates the columns and its `normal`
+value computes to `1em` (the initial value); everywhere else `normal` is `0`.
+
 For compatibility, containers without a potentially nonzero gap retain the engine's
 legacy intrinsic sizing and handling of absolutely/fixed-positioned children.
 
@@ -740,6 +746,53 @@ tests are disabled. Masonry is not supported. Grid baseline and safe/unsafe
 alignment are not implemented. Explicit and implicit grids are limited to 1024 tracks per
 axis; oversized explicit track declarations are ignored, and oversized implicit grids fall
 back to laying items out vertically.
+
+---
+
+### Multi-column
+
+⚠️ Partial — `column-count`, `column-width`, `columns`, `column-gap`, `column-fill`,
+`column-rule` (+ `-width`, `-style`, `-color`) and `column-span` are supported.
+
+A block container whose `column-count` or `column-width` is not `auto` becomes a multi-column
+container: it computes the used column count and width with the CSS Multicol pseudo-algorithm,
+establishes a block formatting context, and fragments its in-flow content into the columns.
+`column-gap` is inherited from Flexbox/Grid support; in multi-column layout `normal` computes to
+`1em`.
+
+Content is fragmented at line-box boundaries and between block-level boxes. Unbreakable boxes
+(replaced elements, tables, flex/grid containers, nested multi-column containers, and boxes with
+a definite height and no in-flow content) are moved whole to the next column when they don't fit.
+A box whose content spans columns is painted once per column with `box-decoration-break: slice`
+semantics: the background and side borders on every fragment, the top border on the first
+fragment and the bottom border on the last one. Inline boxes split between columns keep their own
+per-line boxes. Column rules are painted through the container's border API, so every
+`<line-style>` is available, and only between two columns that both have content.
+
+By default the content is balanced across the used number of columns. `column-fill: auto` fills
+the columns sequentially when the container's height is definite, and creates extra columns in
+the inline direction when the content doesn't fit; `balance-all` is accepted and behaves as
+`balance` in continuous media. `column-span: all` splits the content into column groups around the
+spanning element, which is laid out at the full content width.
+
+`column-span: all` is honored for block-level children of the multi-column container; a spanning
+element nested deeper is laid out as normal content. `column-fill` applies to every column group.
+
+Not implemented: `break-inside`/`break-before`/`break-after` break avoidance (and thus
+`widows`/`orphans`), floats crossing a column boundary (a float stays in the column its flow
+position falls in), and out-of-flow descendants keeping their static position in the first
+column instead of the column of their static flow position.
+
+Tests:
+[css-multicol/columns-shorthand.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/columns-shorthand.htm),
+[css-multicol/column-width-count.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/column-width-count.htm),
+[css-multicol/column-gap.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/column-gap.htm),
+[css-multicol/column-fill.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/column-fill.htm),
+[css-multicol/column-rule.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/column-rule.htm),
+[css-multicol/column-span.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/column-span.htm),
+[css-multicol/breaking-blocks.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/breaking-blocks.htm),
+[css-multicol/atomic-content.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/atomic-content.htm),
+[css-multicol/nested.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-multicol/nested.htm).
 
 ---
 

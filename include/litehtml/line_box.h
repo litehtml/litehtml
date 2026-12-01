@@ -87,6 +87,15 @@ namespace litehtml
         }
         virtual void y_shift(pixel_t shift);
 
+        // Moves only this item, without moving the boxes of the element it belongs to (a multi-column
+        // break can move one line of an inline element and leave the others in place).
+        virtual void shift(pixel_t dx, pixel_t dy)
+        {
+            position& p  = pos();
+            p.x         += dx;
+            p.y         += dy;
+        }
+
         void reset_items_height()
         {
             m_items_top = m_items_bottom = 0_px;
@@ -172,6 +181,15 @@ namespace litehtml
 
     class line_box
     {
+        // An inline box (background/border rectangle) added to an element while finishing a line.
+        // The index addresses the box inside the element's inline boxes, so the box can be moved
+        // when only this line moves to another column.
+        struct inline_box_record
+        {
+            std::shared_ptr<render_item> element;
+            size_t                       index = 0;
+        };
+
         struct va_context
         {
             pixel_t        line_height;
@@ -193,6 +211,7 @@ namespace litehtml
         pixel_t           m_min_width;
 
         std::list<std::unique_ptr<line_box_item>> m_items;
+        std::vector<inline_box_record>            m_inline_boxes;
 
       public:
         line_box(pixel_t top, pixel_t left, pixel_t right, const css_line_height_t& line_height, const font_metrics& fm,
@@ -250,6 +269,8 @@ namespace litehtml
         pixel_t top_margin() const;
         pixel_t bottom_margin() const;
         void    y_shift(pixel_t shift);
+        // Moves the line and the inline boxes it added by (dx, dy).
+        void shift(pixel_t dx, pixel_t dy);
 
         std::list<std::unique_ptr<line_box_item>>  finish(bool                            last_box,
                                                           const containing_block_context& containing_block_size);

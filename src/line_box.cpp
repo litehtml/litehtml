@@ -652,7 +652,8 @@ std::list<std::unique_ptr<litehtml::line_box_item>> litehtml::line_box::finish(
             {
                 inlines.back().box.width =
                     lbi->right() + lbi->get_el()->relative_shift(containing_block_size).x - inlines.back().box.x;
-                inlines.back().element->add_inline_box(inlines.back().box);
+                m_inline_boxes.push_back(
+                    {inlines.back().element, inlines.back().element->add_inline_box_recorded(inlines.back().box)});
                 inlines.pop_back();
             }
         }
@@ -662,7 +663,7 @@ std::list<std::unique_ptr<litehtml::line_box_item>> litehtml::line_box::finish(
     {
         iter->box.width =
             m_items.back()->right() + iter->element->relative_shift(containing_block_size).x - iter->box.x;
-        iter->element->add_inline_box(iter->box);
+        m_inline_boxes.push_back({iter->element, iter->element->add_inline_box_recorded(iter->box)});
 
         ret_items.emplace_front(std::unique_ptr<line_box_item>(new lbi_continue(iter->element)));
     }
@@ -800,6 +801,25 @@ void litehtml::line_box::y_shift(pixel_t shift)
     for(auto& el : m_items)
     {
         el->y_shift(shift);
+    }
+}
+
+void litehtml::line_box::shift(pixel_t dx, pixel_t dy)
+{
+    m_top   += dy;
+    m_left  += dx;
+    m_right += dx;
+    for(auto& item : m_items)
+    {
+        item->shift(dx, dy);
+    }
+    for(auto& box : m_inline_boxes)
+    {
+        if(position* inline_box = box.element->inline_box_at(box.index))
+        {
+            inline_box->x += dx;
+            inline_box->y += dy;
+        }
     }
 }
 

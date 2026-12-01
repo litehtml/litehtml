@@ -43,6 +43,15 @@ namespace litehtml
         {
             m_boxes.emplace_back(box);
         };
+        size_t add_inline_box_recorded(const position& box) override
+        {
+            m_boxes.emplace_back(box);
+            return m_boxes.size() - 1;
+        }
+        position* inline_box_at(size_t index) override
+        {
+            return index < m_boxes.size() ? &m_boxes[index] : nullptr;
+        }
         void clear_inline_boxes() override
         {
             m_boxes.clear();

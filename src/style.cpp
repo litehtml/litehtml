@@ -5,6 +5,7 @@
 #include "css_parser.h"
 #include "internal.h"
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include "html_tag.h"
 #include "document.h"
@@ -27,6 +28,9 @@ namespace litehtml
     bool parse_outline_color(const css_token& tok, web_color& color, document_container* container);
     bool parse_font_family(const css_token_vector& tokens, std::string& font_family);
     bool parse_font_weight(const css_token& tok, css_length& weight);
+
+    // Browsers cap the used value of column-count; a larger count only creates degenerate columns.
+    constexpr double max_column_count = 10000;
 
     namespace
     {
@@ -218,6 +222,10 @@ namespace litehtml
         {_caption_side_,           caption_side_strings                },
         {_container_type_,         container_type_strings              },
 
+        {_column_fill_,            column_fill_strings                 },
+        {_column_span_,            column_span_strings                 },
+        {_column_rule_style_,      border_style_strings                },
+
         {_text_decoration_style_,  style_text_decoration_style_strings },
         {_text_emphasis_position_, style_text_emphasis_position_strings},
     };
@@ -272,6 +280,9 @@ namespace litehtml
         {_text_decoration_,
          {_text_decoration_color_, _text_decoration_line_, _text_decoration_style_, _text_decoration_thickness_}      },
         {_text_emphasis_,   {_text_emphasis_style_, _text_emphasis_color_}                                            },
+
+        {_columns_,         {_column_count_, _column_width_}                                                          },
+        {_column_rule_,     {_column_rule_width_, _column_rule_style_, _column_rule_color_}                           },
     };
 
     void style::add(const std::string& txt, const std::string& baseurl, document_container* container)
@@ -434,7 +445,8 @@ namespace litehtml
 
         if(has_var(value))
         {
-            if(is_one_of(name, _grid_, _grid_template_, _grid_area_, _grid_column_, _grid_row_, _gap_))
+            if(is_one_of(name, _grid_, _grid_template_, _grid_area_, _grid_column_, _grid_row_, _gap_, _columns_,
+                         _column_rule_))
             {
                 property_value pending(value, important, true);
                 pending.m_var_shorthand = name;
@@ -493,6 +505,10 @@ namespace litehtml
         case _border_collapse_:
         case _table_layout_:
         case _empty_cells_:
+
+        case _column_fill_:
+        case _column_span_:
+        case _column_rule_style_:
 
         case _flex_direction_:
         case _flex_wrap_:
@@ -632,6 +648,33 @@ namespace litehtml
         case _font_size_:
             return add_length_property(name, val, font_size_strings, f_length_percentage | f_positive, important);
 
+        // column-width = auto | <length [0,∞]>  https://drafts.csswg.org/css-multicol-1/#column-width
+        case _column_width_:
+            {
+                constexpr auto auto_val = split_css_values<1>("auto");
+                return add_length_property(name, val, auto_val, f_length | f_positive, important);
+            }
+
+        // column-count = auto | <integer [1,∞]>  https://drafts.csswg.org/css-multicol-1/#column-count
+        case _column_count_:
+            if(ident == "auto")
+            {
+                add_parsed_property(name, property_value(0, important));
+            } else if(value.size() == 1 && val.type == NUMBER && val.n.number >= 1 &&
+                      val.n.number <= max_column_count && std::fabs(val.n.number - std::floor(val.n.number)) < 0.0001f)
+            {
+                add_parsed_property(name, property_value(static_cast<int>(val.n.number), important));
+            }
+            break;
+
+        // column-rule-width = <line-width>  https://drafts.csswg.org/css-multicol-1/#column-rule-width
+        case _column_rule_width_:
+            if(parse_border_width(val, *len))
+            {
+                add_parsed_property(name, property_value(*len, important));
+            }
+            break;
+
         case _margin_:
             {
                 constexpr auto auto_val = split_css_values<1>("auto");
@@ -673,6 +716,7 @@ namespace litehtml
         case _border_bottom_color_:
         case _border_left_color_:
         case _border_right_color_:
+        case _column_rule_color_:
             if(parse_color(val, *clr, container))
             {
                 add_parsed_property(name, property_value(*clr, important));
@@ -854,6 +898,20 @@ namespace litehtml
         // outline-offset = <length>  https://drafts.csswg.org/css-ui/#outline-offset
         case _outline_offset_:
             return add_length_property(name, val, css_values(), f_length, important);
+
+            //  =============================  MULTI-COLUMN  =============================
+
+        // columns = <'column-width'> || <'column-count'>
+        // https://drafts.csswg.org/css-multicol-1/#columns
+        case _columns_:
+            parse_columns(value, important);
+            break;
+
+        // column-rule = <'column-rule-width'> || <'column-rule-style'> || <'column-rule-color'>
+        // https://drafts.csswg.org/css-multicol-1/#column-rule
+        case _column_rule_:
+            parse_column_rule(value, important, container);
+            break;
 
             //  =============================  BOX SHADOW  =============================
 
@@ -1582,6 +1640,82 @@ namespace litehtml
         add_parsed_property(_outline_width_, property_value(width, important));
         add_parsed_property(_outline_style_, property_value(style, important));
         add_parsed_property(_outline_color_, property_value(color, important));
+    }
+
+    // columns = <'column-width'> || <'column-count'>
+    // https://drafts.csswg.org/css-multicol-1/#columns
+    void style::parse_columns(const css_token_vector& tokens, bool important)
+    {
+        constexpr auto auto_val = split_css_values<1>("auto");
+
+        if(tokens.empty() || tokens.size() > 2)
+        {
+            return;
+        }
+
+        css_length width = css_length::predef_value(0); // auto
+        css_length width_value;
+        int        count       = 0; // auto
+        int        count_value = 0;
+        bool       has_width   = false;
+        bool       has_count   = false;
+        bool       valid       = true;
+
+        for(const auto& token : tokens)
+        {
+            if(token.ident() == "auto")
+            {
+                // auto means whichever of the two is not set yet; both may be auto.
+            } else if(!has_count && token.type == NUMBER && token.n.number >= 1 && token.n.number <= max_column_count &&
+                      std::fabs(token.n.number - std::floor(token.n.number)) < 0.0001f)
+            {
+                count_value = static_cast<int>(token.n.number);
+                has_count   = true;
+            } else if(!has_width && width_value.from_token(token, f_length | f_positive, auto_val))
+            {
+                has_width = true;
+            } else
+            {
+                valid = false;
+                break;
+            }
+        }
+
+        // Both a length and an integer leave no room for a third value.
+        if(!valid || (has_width && has_count && tokens.size() > 2))
+        {
+            return;
+        }
+
+        if(has_width)
+        {
+            width = width_value;
+        }
+        if(has_count)
+        {
+            count = count_value;
+        }
+
+        add_parsed_property(_column_width_, property_value(width, important));
+        add_parsed_property(_column_count_, property_value(count, important));
+    }
+
+    // column-rule = <'column-rule-width'> || <'column-rule-style'> || <'column-rule-color'>
+    // https://drafts.csswg.org/css-multicol-1/#column-rule
+    void style::parse_column_rule(const css_token_vector& tokens, bool important, document_container* container)
+    {
+        css_length   width;
+        border_style style;
+        web_color    color;
+
+        if(!parse_border_helper(tokens, container, width, style, color))
+        {
+            return;
+        }
+
+        add_parsed_property(_column_rule_width_, property_value(width, important));
+        add_parsed_property(_column_rule_style_, property_value(style, important));
+        add_parsed_property(_column_rule_color_, property_value(color, important));
     }
 
     void style::parse_box_shadow(const css_token_vector& tokens, bool important, document_container* container)

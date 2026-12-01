@@ -116,6 +116,7 @@ set(SOURCE_LITEHTML
 	src/render_item.cpp
 	src/render_block_context.cpp
 	src/render_block.cpp
+	src/render_multicol.cpp
 	src/render_inline_context.cpp
 	src/render_table.cpp
 	src/render_flex.cpp
@@ -208,6 +209,7 @@ set(HEADER_LITEHTML
 	include/litehtml/render_inline_context.h
 	include/litehtml/render_block_context.h
 	include/litehtml/render_block.h
+	include/litehtml/render_multicol.h
 	include/litehtml/master_css.h
 	include/litehtml/string_id.h
 	include/litehtml/formatting_context.h
@@ -379,7 +381,7 @@ else ()
 	ExternalProject_Add(
 			litehtml-tests
 			GIT_REPOSITORY      https://github.com/litehtml/litehtml-tests.git
-			GIT_TAG             1998655c513897570e797c10fe024f70eca597b8
+			GIT_TAG             ae575aa1b2dfe82261085fd6a635517d4bac6916
 			SOURCE_DIR          "${CMAKE_BINARY_DIR}/litehtml-tests-src"
 			BINARY_DIR          "${CMAKE_BINARY_DIR}/litehtml-tests-build"
 			CMAKE_ARGS          -DLITEHTML_PATH=${CMAKE_CURRENT_SOURCE_DIR}

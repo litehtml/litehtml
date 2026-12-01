@@ -1194,6 +1194,191 @@ namespace litehtml
         }
     }
 
+    void litehtml::html_tag::draw_background_box(uint_ptr hdc, const position& border_box_in, bool first, bool last,
+                                                 bool inline_box, const position* clip, const clipping* clip_chain,
+                                                 const std::shared_ptr<render_item>& ri, const margins& border_widths,
+                                                 bool paint_own_borders, const position* part_box)
+    {
+        const background* bg = get_background();
+
+        position box          = border_box_in;
+        position content_box  = box;
+        content_box          -= border_widths;
+        content_box          -= ri->get_paddings();
+
+        const pixel_t reach      = box_shadow_reach(m_css->get_box_shadows());
+        position      reach_box  = box;
+        reach_box               += margins{reach, reach, reach, reach};
+
+        if(!reach_box.does_intersect(clip))
+        {
+            return;
+        }
+
+        css_borders bdr;
+
+        // The corners of a split box belong to its first (top) and last (bottom) fragment; the
+        // corners of an inline element belong to its first (left) and last (right) box.
+        const auto use_left_radius = [&](bool use) {
+            if(!use)
+            {
+                return;
+            }
+            bdr.radius.top_left_x    = m_css->get_borders().radius.top_left_x;
+            bdr.radius.top_left_y    = m_css->get_borders().radius.top_left_y;
+            bdr.radius.bottom_left_x = m_css->get_borders().radius.bottom_left_x;
+            bdr.radius.bottom_left_y = m_css->get_borders().radius.bottom_left_y;
+        };
+        const auto use_right_radius = [&](bool use) {
+            if(!use)
+            {
+                return;
+            }
+            bdr.radius.top_right_x    = m_css->get_borders().radius.top_right_x;
+            bdr.radius.top_right_y    = m_css->get_borders().radius.top_right_y;
+            bdr.radius.bottom_right_x = m_css->get_borders().radius.bottom_right_x;
+            bdr.radius.bottom_right_y = m_css->get_borders().radius.bottom_right_y;
+        };
+        const auto use_top_radius = [&](bool use) {
+            if(!use)
+            {
+                return;
+            }
+            bdr.radius.top_left_x  = m_css->get_borders().radius.top_left_x;
+            bdr.radius.top_left_y  = m_css->get_borders().radius.top_left_y;
+            bdr.radius.top_right_x = m_css->get_borders().radius.top_right_x;
+            bdr.radius.top_right_y = m_css->get_borders().radius.top_right_y;
+        };
+        const auto use_bottom_radius = [&](bool use) {
+            if(!use)
+            {
+                return;
+            }
+            bdr.radius.bottom_left_x  = m_css->get_borders().radius.bottom_left_x;
+            bdr.radius.bottom_left_y  = m_css->get_borders().radius.bottom_left_y;
+            bdr.radius.bottom_right_x = m_css->get_borders().radius.bottom_right_x;
+            bdr.radius.bottom_right_y = m_css->get_borders().radius.bottom_right_y;
+        };
+
+        if(inline_box)
+        {
+            use_left_radius(first);
+            use_right_radius(last);
+        } else
+        {
+            use_top_radius(first);
+            use_bottom_radius(last);
+        }
+
+        // An inline box repeats its top and bottom borders on every line and an inline element has
+        // its left and right borders only on the first and last box. A block box split across
+        // columns keeps its left and right borders on every fragment and, with
+        // box-decoration-break: slice, its top and bottom borders only on the outer fragments.
+        if(!inline_box && ri->paint_borders())
+        {
+            // In the collapsing border model the table grid resolved the borders of this part.
+            const auto to_css_border = [](const border& used) {
+                css_border ret;
+                ret.width = css_length(used.width.value(), css_units_px);
+                ret.style = used.style;
+                ret.color = used.color;
+                return ret;
+            };
+            const borders& used = *ri->paint_borders();
+            bdr.left            = to_css_border(used.left);
+            bdr.right           = to_css_border(used.right);
+            if(first)
+            {
+                bdr.top = to_css_border(used.top);
+            }
+            if(last)
+            {
+                bdr.bottom = to_css_border(used.bottom);
+            }
+        } else if(paint_own_borders)
+        {
+            if(inline_box)
+            {
+                bdr.top    = m_css->get_borders().top;
+                bdr.bottom = m_css->get_borders().bottom;
+            } else
+            {
+                if(first)
+                {
+                    bdr.top = m_css->get_borders().top;
+                }
+                if(last)
+                {
+                    bdr.bottom = m_css->get_borders().bottom;
+                }
+            }
+            if(first || !inline_box)
+            {
+                bdr.left = m_css->get_borders().left;
+            }
+            if(last || !inline_box)
+            {
+                bdr.right = m_css->get_borders().right;
+            }
+        }
+
+        position shadow_box = box;
+        shadow_box.round();
+        border_radiuses shadow_radius = bdr.radius.calc_percents(box.width, box.height);
+        draw_box_shadows(hdc, shadow_box, shadow_radius, false, clip_chain);
+
+        if(bg)
+        {
+            int num_layers = bg->get_layers_number();
+            for(int i = num_layers - 1; i >= 0; i--)
+            {
+                background_layer layer;
+
+                if(!bg->get_layer(i, content_box, this, ri, layer, part_box))
+                {
+                    continue;
+                }
+
+                if(is_root() && (clip != nullptr))
+                {
+                    layer.clip_box   = *clip;
+                    layer.border_box = *clip;
+                }
+
+                layer.border_radius = bdr.radius.calc_percents(box.width, box.height);
+                if(part_box)
+                {
+                    // The part's background covers this cell only; a cell that spans outside
+                    // the part still shows it (CSS 2.1 17.5.1).
+                    layer.clip_box   = box;
+                    layer.border_box = box;
+                }
+
+                layer.border_box.round();
+                layer.clip_box.round();
+                layer.origin_box.round();
+
+                bg->draw_layer(hdc, i, layer, get_document()->container(), clip_chain);
+            }
+        }
+        position padding_box  = shadow_box;
+        padding_box          -= border_widths;
+        padding_box.round();
+        border_radiuses inner_radius  = shadow_radius;
+        inner_radius                 -= border_widths;
+        draw_box_shadows(hdc, padding_box, inner_radius, true, clip_chain);
+
+        if(bdr.is_visible())
+        {
+            borders b = bdr;
+            b.radius  = bdr.radius.calc_percents(box.width, box.height);
+            box.round();
+            get_document()->container()->draw_borders(hdc, b, box, false, clip_chain);
+        }
+        draw_outline(hdc, box, bdr.radius.calc_percents(box.width, box.height), inline_box ? first : true,
+                     inline_box ? last : true, clip_chain);
+    }
+
     void litehtml::html_tag::draw_background(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
                                              const clipping* clip_chain, const std::shared_ptr<render_item>& ri)
     {
@@ -1212,7 +1397,7 @@ namespace litehtml
 
         // A table part (column group, column, row group or row) positions its background in the
         // part's own box and paints it only over the cells it belongs to (CSS 2.1 17.5.1).
-        position part_box;
+        position   part_box;
         const bool has_part_box = ri->background_origin_box(part_box);
         if(has_part_box)
         {
@@ -1221,191 +1406,67 @@ namespace litehtml
         }
 
         auto inline_processed = ri->for_inline_boxes([&](const position& box_, bool first, bool last) {
-            const background* bg = get_background();
-
-            position content_box;
             position box  = box_;
             box.x        += x;
             box.y        += y;
-
-            const pixel_t reach      = box_shadow_reach(m_css->get_box_shadows());
-            position      reach_box  = box;
-            reach_box               += margins{reach, reach, reach, reach};
-
-            if(reach_box.does_intersect(clip))
-            {
-                content_box  = box;
-                content_box -= border_widths;
-                content_box -= ri->get_paddings();
-
-                css_borders bdr;
-
-                // set left borders radius for the first box
-                if(first)
-                {
-                    bdr.radius.bottom_left_x = m_css->get_borders().radius.bottom_left_x;
-                    bdr.radius.bottom_left_y = m_css->get_borders().radius.bottom_left_y;
-                    bdr.radius.top_left_x    = m_css->get_borders().radius.top_left_x;
-                    bdr.radius.top_left_y    = m_css->get_borders().radius.top_left_y;
-                }
-
-                // set right borders radius for the last box
-                if(last)
-                {
-                    bdr.radius.bottom_right_x = m_css->get_borders().radius.bottom_right_x;
-                    bdr.radius.bottom_right_y = m_css->get_borders().radius.bottom_right_y;
-                    bdr.radius.top_right_x    = m_css->get_borders().radius.top_right_x;
-                    bdr.radius.top_right_y    = m_css->get_borders().radius.top_right_y;
-                }
-
-                if(paint_own_borders)
-                {
-                    bdr.top    = m_css->get_borders().top;
-                    bdr.bottom = m_css->get_borders().bottom;
-                    if(first)
-                    {
-                        bdr.left = m_css->get_borders().left;
-                    }
-                    if(last)
-                    {
-                        bdr.right = m_css->get_borders().right;
-                    }
-                }
-
-                position shadow_box = box;
-                shadow_box.round();
-                border_radiuses shadow_radius = bdr.radius.calc_percents(box.width, box.height);
-                draw_box_shadows(hdc, shadow_box, shadow_radius, false, clip_chain);
-
-                if(bg)
-                {
-                    int num_layers = bg->get_layers_number();
-                    for(int i = num_layers - 1; i >= 0; i--)
-                    {
-                        background_layer layer;
-
-                        if(!bg->get_layer(i, content_box, this, ri, layer, has_part_box ? &part_box : nullptr))
-                        {
-                            continue;
-                        }
-
-                        layer.border_radius = bdr.radius.calc_percents(box.width, box.height);
-                        if(has_part_box)
-                        {
-                            // The part's background covers this cell only; a cell that spans outside
-                            // the part still shows it (CSS 2.1 17.5.1).
-                            layer.clip_box   = box;
-                            layer.border_box = box;
-                        }
-
-                        layer.border_box.round();
-                        layer.clip_box.round();
-                        layer.origin_box.round();
-
-                        bg->draw_layer(hdc, i, layer, get_document()->container(), clip_chain);
-                    }
-                }
-                position padding_box  = shadow_box;
-                padding_box          -= border_widths;
-                padding_box.round();
-                border_radiuses inner_radius  = shadow_radius;
-                inner_radius                 -= border_widths;
-                draw_box_shadows(hdc, padding_box, inner_radius, true, clip_chain);
-
-                if(bdr.is_visible())
-                {
-                    borders b = bdr;
-                    b.radius  = bdr.radius.calc_percents(box.width, box.height);
-                    box.round();
-                    get_document()->container()->draw_borders(hdc, b, box, false, clip_chain);
-                }
-                draw_outline(hdc, box, bdr.radius.calc_percents(box.width, box.height), first, last, clip_chain);
-            }
+            draw_background_box(hdc, box, first, last, /*inline_box=*/true, clip, clip_chain, ri, border_widths,
+                                paint_own_borders, has_part_box ? &part_box : nullptr);
             return true;
         });
 
         if(!inline_processed)
         {
-            position pos  = ri->pos();
-            pos.x        += x;
-            pos.y        += y;
+            position border_box  = ri->pos();
+            border_box.x        += x;
+            border_box.y        += y;
 
             // Table captions sit outside the table box; the table's own box is painted below the
             // top captions and above the bottom ones (CSS 2.1 17.4).
             const pixel_t v_offset = ri->get_draw_vertical_offset();
-            pos.y                 += v_offset;
-            pos.height            -= v_offset;
-            pos.height            -= ri->get_draw_vertical_bottom_offset();
+            border_box.y           += v_offset;
+            border_box.height      -= v_offset;
+            border_box.height      -= ri->get_draw_vertical_bottom_offset();
+            border_box             += ri->get_paddings();
+            border_box             += border_widths;
 
-            position border_box  = pos;
-            border_box          += ri->get_paddings();
-            border_box          += border_widths;
-
-            const pixel_t reach  = box_shadow_reach(m_css->get_box_shadows());
-            position      ink    = border_box;
-            ink                 += margins{reach, reach, reach, reach};
-
-            if(ink.does_intersect(clip) || is_root())
+            const position::vector& fragments = ri->fragment_boxes();
+            if(fragments.empty())
             {
-                position shadow_box = border_box;
-                shadow_box.round();
-                border_radiuses shadow_radius =
-                    m_css->get_borders().radius.calc_percents(shadow_box.width, shadow_box.height);
-                draw_box_shadows(hdc, shadow_box, shadow_radius, false, clip_chain);
-
-                const background* bg = get_background();
-                if(bg)
+                draw_background_box(hdc, border_box, true, true, /*inline_box=*/false, clip, clip_chain, ri,
+                                    border_widths, paint_own_borders, has_part_box ? &part_box : nullptr);
+            } else
+            {
+                // A box split across columns is painted once per fragment.
+                const pixel_t origin_x = ri->pos().x + x;
+                const pixel_t origin_y = ri->pos().y + y;
+                for(size_t i = 0; i < fragments.size(); i++)
                 {
-                    int num_layers = bg->get_layers_number();
-                    for(int i = num_layers - 1; i >= 0; i--)
+                    position box  = fragments[i];
+                    box.x        += origin_x;
+                    box.y        += origin_y;
+                    draw_background_box(hdc, box, i == 0, i + 1 == fragments.size(), /*inline_box=*/false, clip,
+                                        clip_chain, ri, border_widths, paint_own_borders,
+                                        has_part_box ? &part_box : nullptr);
+                }
+            }
+
+            // Column rules are painted above the background of the multi-column container and
+            // below its content. https://drafts.csswg.org/css-multicol-1/#column-gap
+            if(const position::vector* rules = ri->column_rule_boxes())
+            {
+                const css_border& rule = m_css->get_column_rule();
+                if(!rules->empty() && rule.style > border_style_hidden && rule.width.val() > 0 && rule.color.alpha != 0)
+                {
+                    borders rule_borders;
+                    rule_borders.left = border(rule);
+                    for(const auto& rule_box : *rules)
                     {
-                        background_layer layer;
-
-                        if(!bg->get_layer(i, pos, this, ri, layer))
-                        {
-                            continue;
-                        }
-
-                        if(is_root() && (clip != nullptr))
-                        {
-                            layer.clip_box   = *clip;
-                            layer.border_box = *clip;
-                        }
-
-                        layer.border_box.round();
-                        layer.clip_box.round();
-                        layer.origin_box.round();
-
-                        bg->draw_layer(hdc, i, layer, get_document()->container(), clip_chain);
+                        position box  = rule_box;
+                        box.x        += ri->pos().x + x;
+                        box.y        += ri->pos().y + y;
+                        get_document()->container()->draw_borders(hdc, rule_borders, box, false, clip_chain);
                     }
                 }
-
-                position padding_box  = shadow_box;
-                padding_box          -= border_widths;
-                padding_box.round();
-                border_radiuses inner_radius  = shadow_radius;
-                inner_radius                 -= border_widths;
-                draw_box_shadows(hdc, padding_box, inner_radius, true, clip_chain);
-
-                borders bdr;
-                if(ri->paint_borders())
-                {
-                    bdr = *ri->paint_borders();
-                } else if(paint_own_borders)
-                {
-                    bdr = m_css->get_borders();
-                }
-                if(bdr.is_visible())
-                {
-                    border_box.round();
-                    bdr.radius = m_css->get_borders().radius.calc_percents(border_box.width, border_box.height);
-                    get_document()->container()->draw_borders(hdc, bdr, border_box, is_root(), clip_chain);
-                }
-
-                border_box.round();
-                draw_outline(hdc, border_box,
-                             m_css->get_borders().radius.calc_percents(border_box.width, border_box.height), true, true,
-                             clip_chain);
             }
         }
     }

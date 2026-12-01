@@ -146,7 +146,11 @@ namespace litehtml
         _border_block_end_width_, _border_block_end_style_, _border_block_end_color_,
 
         // Interaction media features are appended here for the same reason.
-        _any_hover_, _pointer_, _any_pointer_, _coarse_, _fine_, )
+        _any_hover_, _pointer_, _any_pointer_, _coarse_, _fine_,
+
+        // Multi-column properties are appended here for the same reason.
+        _column_count_, _column_width_, _columns_, _column_fill_, _column_span_, _column_rule_, _column_rule_color_,
+        _column_rule_style_, _column_rule_width_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

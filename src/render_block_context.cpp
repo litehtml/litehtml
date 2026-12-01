@@ -312,3 +312,82 @@ void litehtml::render_item_block_context::apply_vertical_align(pixel_t baseline_
         }
     }
 }
+
+void litehtml::render_item_block_context::fragment_atoms(pixel_t x, pixel_t y, std::vector<fragment_atom>& atoms) const
+{
+    const size_t count = atoms.size();
+    for(const auto& el : m_children)
+    {
+        if(!el->is_fragment_flow_box())
+        {
+            continue;
+        }
+        el->fragment_atoms(x + el->pos().x, y + el->pos().y, atoms);
+    }
+    if(atoms.size() == count)
+    {
+        // Without in-flow content the box itself is the unbreakable atom.
+        push_self_fragment_atom(y, atoms);
+    }
+}
+
+bool litehtml::render_item_block_context::first_fragment_shift(const fragment_shifts& shifts,
+                                                               fragment_shift&        shift) const
+{
+    // A box without in-flow content is an atom of its own.
+    if(render_item::first_fragment_shift(shifts, shift))
+    {
+        return true;
+    }
+    for(const auto& el : m_children)
+    {
+        if(el->first_fragment_shift(shifts, shift))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool litehtml::render_item_block_context::last_fragment_shift(const fragment_shifts& shifts,
+                                                              fragment_shift&        shift) const
+{
+    if(render_item::last_fragment_shift(shifts, shift))
+    {
+        return true;
+    }
+    for(auto el = m_children.rbegin(); el != m_children.rend(); ++el)
+    {
+        if((*el)->last_fragment_shift(shifts, shift))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void litehtml::render_item_block_context::apply_fragment_shifts(const fragment_shifts& shifts,
+                                                                const fragment_shift&  parent_shift)
+{
+    fragment_shift own_shift = parent_shift;
+    first_fragment_shift(shifts, own_shift);
+    m_pos.x += own_shift.dx - parent_shift.dx;
+    m_pos.y += own_shift.dy - parent_shift.dy;
+    for(auto& el : m_children)
+    {
+        el->apply_fragment_shifts(shifts, own_shift);
+    }
+}
+
+void litehtml::render_item_block_context::clip_to_first_column(const fragment_shifts& shifts, pixel_t x, pixel_t y,
+                                                               pixel_t column_bottom)
+{
+    for(const auto& el : m_children)
+    {
+        if(el->is_fragment_flow_box())
+        {
+            el->clip_to_first_column(shifts, x + el->pos().x, y + el->pos().y, column_bottom);
+        }
+    }
+    render_item::clip_to_first_column(shifts, x, y, column_bottom);
+}

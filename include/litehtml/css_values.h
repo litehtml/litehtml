@@ -777,6 +777,29 @@ namespace litehtml
     };
 
     // ==========================================================
+    // CSS Property: column-fill
+    // ==========================================================
+    inline constexpr auto column_fill_strings = split_css_values<3>("auto;balance;balance-all");
+
+    enum column_fill
+    {
+        column_fill_auto,
+        column_fill_balance,
+        column_fill_balance_all,
+    };
+
+    // ==========================================================
+    // CSS Property: column-span
+    // ==========================================================
+    inline constexpr auto column_span_strings = split_css_values<2>("none;all");
+
+    enum column_span
+    {
+        column_span_none,
+        column_span_all,
+    };
+
+    // ==========================================================
     // CSS Property: text-decoration-line
     // ==========================================================
     inline constexpr auto style_text_decoration_line_strings =
