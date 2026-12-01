@@ -237,7 +237,8 @@ void litehtml::render_item_inline_context::fix_line_width(element_float flt, con
                 if(src_el()->css().get_text_indent().has_percentage() ||
                    pixel_t(src_el()->css().get_text_indent().val()) != 0_px)
                 {
-                    line_left += src_el()->css().get_text_indent().calc_percent(self_size.width);
+                    line_left += src_el()->css().get_text_indent().calc_percent(
+                        src_el()->tag() == _button_ ? self_size.render_width : self_size.width);
                 }
             }
 
@@ -295,7 +296,8 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const std::uniqu
         if(src_el()->css().get_text_indent().has_percentage() ||
            pixel_t(src_el()->css().get_text_indent().val()) != 0_px)
         {
-            text_indent = src_el()->css().get_text_indent().calc_percent(self_size.width);
+            text_indent = src_el()->css().get_text_indent().calc_percent(
+                src_el()->tag() == _button_ ? self_size.render_width : self_size.width);
         }
     }
 
@@ -411,7 +413,7 @@ void litehtml::render_item_inline_context::place_inline(std::unique_ptr<line_box
     m_line_boxes.back()->add_item(std::move(item));
 }
 
-void litehtml::render_item_inline_context::apply_vertical_align(pixel_t baseline_shift)
+void litehtml::render_item_inline_context::apply_vertical_align(vertical_align va, pixel_t baseline_shift)
 {
     if(m_line_boxes.empty())
     {
@@ -431,7 +433,7 @@ void litehtml::render_item_inline_context::apply_vertical_align(pixel_t baseline
 
         if(m_pos.height > content_height)
         {
-            switch(src_el()->css().get_vertical_align())
+            switch(va)
             {
             case va_middle:
                 add = (m_pos.height - content_height) / 2;
@@ -472,7 +474,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::get_first_baseline()
     {
         return *baseline;
     }
-    return height() - margin_bottom();
+    return src_el()->tag() == _button_ ? content_offset_top() + m_pos.height : height() - margin_bottom();
 }
 
 litehtml::pixel_t litehtml::render_item_inline_context::get_last_baseline()
@@ -485,7 +487,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::get_last_baseline()
         bl               = line->bottom() - line->baseline() + content_offset_top();
     } else
     {
-        bl = height();
+        bl = src_el()->tag() == _button_ ? content_offset_top() + m_pos.height : height();
     }
     return bl;
 }
@@ -500,6 +502,11 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
     // stay together.
     pixel_t min_run_width = 0_px;
     pixel_t cloned_width  = 0_px;
+
+    if(src_el()->tag() == _button_ && !css().get_text_indent().has_percentage())
+    {
+        line_max_width = min_run_width = css().get_text_indent().calc_percent(0_px);
+    }
 
     white_space ws = src_el()->css().get_white_space();
 

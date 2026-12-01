@@ -966,10 +966,10 @@ namespace litehtml
                                                                  children[index]->box_sizing_width());
                 context.render_width.value  = context.width.value;
                 context.size_mode          |= containing_block_context::size_mode_exact_width;
-            } else if(stretch_width && is_table && auto_width && !children[index]->src_el()->is_replaced())
+            } else if(stretch_width && (is_table || children[index]->src_el()->tag() == _button_) && auto_width &&
+                      !children[index]->src_el()->is_replaced())
             {
-                // A table with an auto width would shrink to fit its content. The grid item is the
-                // table wrapper box, so it has to be stretched to the area explicitly.
+                // Tables and buttons shrink to fit an auto width, so stretch them explicitly.
                 context.width.value        = std::max(0_px, area_width - children[index]->content_offset_width() +
                                                                  children[index]->box_sizing_width());
                 context.render_width.value = context.width.value;

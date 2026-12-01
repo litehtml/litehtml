@@ -699,12 +699,13 @@ litehtml implements `<form>`, `<input>` (button, checkbox, hidden, image, number
 search, submit and text), `<textarea>`, `<select>`, `<option>`, `<optgroup>`, `<label>`, `<fieldset>`,
 `<legend>` and `<button>`.
 
-A `<button>` whose content model is used (phrasing content such as `<img>`, `<span>`, `<strong>` or
-`<br>`) is a normal inline-block container: its children are laid out and drawn, the same way the
-user agent stylesheet centers them with `text-align: center`. A button with text only keeps the
-replaced control rendering, where the container draws the centered label passed through
-[draw_text](#draw_text). Interactive descendants are not allowed by the HTML specification, but a
-button tree that contains them is still laid out rather than rejected.
+A `<button>` lays out its text and child elements as normal content, with an independent formatting
+context and centered content by default. Flex/grid display uses the corresponding layout engine.
+The container receives ordinary [draw_text](#draw_text) calls for its text runs, not a flattened
+control label. An empty button displays no default Submit/Reset text; its `value` attribute is only
+used for submission. Button-like inputs retain their label-based rendering.
+Interactive descendants are not allowed by the HTML specification, but a button tree that
+contains them is still laid out rather than rejected.
 
 The callbacks below have default implementations, so existing containers keep working. A container
 that supports form controls should implement them. The control markers are drawn by the container

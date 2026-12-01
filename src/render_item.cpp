@@ -1397,10 +1397,16 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         // because calculate_containing_block_context() subtracts the paddings and the borders
         // from it for a border-box element.
         position pos = el->m_pos;
-        el->render(el->left(), el->top(),
-                   containing_block_size.new_width(el->m_pos.width + el->box_sizing_width(),
-                                                   containing_block_context::size_mode_exact_width),
-                   nullptr, true);
+        auto     context = containing_block_size.new_width(el->m_pos.width + el->box_sizing_width(),
+                                                           containing_block_context::size_mode_exact_width);
+        if(el->src_el()->centers_in_flow_content())
+        {
+            // Center content in the height resolved from opposing insets.
+            context.height     = {el->m_pos.height + el->box_sizing_height(),
+                                  containing_block_context::cbc_value_type_absolute};
+            context.size_mode |= containing_block_context::size_mode_exact_height;
+        }
+        el->render(el->left(), el->top(), context, nullptr, true);
         el->m_pos = pos;
     }
 
@@ -1642,7 +1648,13 @@ const litehtml::clipping* litehtml::render_item::make_children_clipping(pixel_t 
         src_el()->css().get_borders().radius.calc_percents(border_box.width, border_box.height);
 
     bdr_radius -= m_borders;
-    bdr_radius -= m_padding;
+    if(src_el()->tag() == _button_)
+    {
+        clip_box += m_padding;
+    } else
+    {
+        bdr_radius -= m_padding;
+    }
 
     own_clipping = clipping(clip_box, bdr_radius, cur_clipping);
     return &own_clipping;
@@ -1805,7 +1817,12 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_child_by_point(
     if(flag != draw_positioned && src_el()->css().get_display() != display_inline &&
        src_el()->css().get_overflow() > overflow_visible)
     {
-        if(!m_pos.is_point_inside(x, y))
+        auto clip_box = m_pos;
+        if(src_el()->tag() == _button_)
+        {
+            clip_box += m_padding;
+        }
+        if(!clip_box.is_point_inside(x, y))
         {
             return nullptr;
         }
@@ -2215,6 +2232,10 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
                 break;
             }
         }
+        if(item->src_el()->tag() == _button_)
+        {
+            pos += item->m_padding;
+        }
         return pos;
     };
 
@@ -2457,7 +2478,7 @@ litehtml::containing_block_context litehtml::render_item::calculate_containing_b
         is_one_of(src_el()->css().get_position(), element_position_absolute, element_position_fixed) &&
         !src_el()->css().get_offsets().left.is_predefined() && !src_el()->css().get_offsets().right.is_predefined();
     if(!abs_fills_width &&
-       (src_el()->is_float() || src_el()->is_inline_box() ||
+       (src_el()->is_float() || src_el()->is_inline_box() || src_el()->tag() == _button_ ||
         is_one_of(src_el()->css().get_position(), element_position_absolute, element_position_fixed)))
     {
         auto minimum = get_intrinsic_min_size().width;

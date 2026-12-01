@@ -133,6 +133,8 @@ namespace litehtml
         virtual bool is_placeholder_shown() const;
         // Kind of the form control (control_type::none for non-control elements).
         virtual control_type get_control_type() const;
+        // Center in-flow content in spare block height, independently of outer vertical-align.
+        virtual bool centers_in_flow_content() const { return false; }
         // Line height of the single line of text a form control paints vertically centred in its content
         // box. Zero for controls without such a line, which are aligned by their bottom margin edge.
         virtual pixel_t centered_text_line_height() const;
