@@ -10,6 +10,25 @@ namespace
 {
     using namespace litehtml;
 
+    pixel_t cloned_edge(const fragment_atom& atom, const render_item* root, bool start)
+    {
+        pixel_t edge = 0_px;
+        auto    item = atom.owner->shared_from_this();
+        if(dynamic_cast<render_item_inline_context*>(item.get()) == nullptr)
+        {
+            item = item->parent();
+        }
+        for(; item && item.get() != root; item = item->parent())
+        {
+            if(item->css().get_box_decoration_break() == box_decoration_break_clone)
+            {
+                edge +=
+                    start ? item->padding_top() + item->border_top() : item->padding_bottom() + item->border_bottom();
+            }
+        }
+        return edge;
+    }
+
     // Fills the columns with the atoms, starting a new column when an atom doesn't fit. An atom that
     // doesn't fit an empty column is placed anyway and overflows it, since it cannot be broken.
     class column_filler
@@ -18,17 +37,23 @@ namespace
         bool    m_empty       = true;
         pixel_t m_used        = 0_px;
         pixel_t m_prev_bottom = 0_px;
+        const render_item* m_root;
 
       public:
+        explicit column_filler(const render_item* root) :
+            m_root(root)
+        {
+        }
+
         // Returns the top of the atom in the column it is placed in.
         pixel_t place(const fragment_atom& atom, pixel_t column_height)
         {
             const pixel_t gap = std::max(0_px, atom.top - m_prev_bottom);
             pixel_t       top = m_used + gap;
-            if(!m_empty && top + (atom.bottom - atom.top) > column_height)
+            if(!m_empty && top + (atom.bottom - atom.top) + cloned_edge(atom, m_root, false) > column_height)
             {
                 ++m_columns;
-                top = 0_px;
+                top = cloned_edge(atom, m_root, true);
             }
             m_used        = top + (atom.bottom - atom.top);
             m_empty       = false;
@@ -43,9 +68,9 @@ namespace
     };
 
     // How many columns the atoms need when every column is `height` tall.
-    int count_columns(const std::vector<fragment_atom>& atoms, pixel_t height)
+    int count_columns(const std::vector<fragment_atom>& atoms, pixel_t height, const render_item* root)
     {
-        column_filler filler;
+        column_filler filler(root);
         for(const auto& atom : atoms)
         {
             filler.place(atom, height);
@@ -131,7 +156,7 @@ litehtml::pixel_t litehtml::render_item_multicol::calc_column_height(const std::
     while(lo < hi)
     {
         const pixel_t mid = pixel_t(std::floor((lo.value() + hi.value()) / 2.0f));
-        if(count_columns(atoms, mid) <= m_column_count)
+        if(count_columns(atoms, mid, this) <= m_column_count)
         {
             hi = mid;
         } else
@@ -152,7 +177,7 @@ int litehtml::render_item_multicol::distribute_atoms(const std::vector<fragment_
 {
     const pixel_t step = m_column_width + m_column_gap;
 
-    column_filler filler;
+    column_filler filler(this);
     for(const auto& atom : atoms)
     {
         const pixel_t new_top = filler.place(atom, column_height);
@@ -196,12 +221,44 @@ void litehtml::render_item_multicol::build_fragment_boxes(render_item& item, con
 
     if(last_col > first_col)
     {
+        const bool clone           = item.css().get_box_decoration_break() == box_decoration_break_clone;
+        pixel_t    ancestor_top    = 0_px;
+        pixel_t    ancestor_bottom = 0_px;
+        for(auto parent = item.parent(); parent && parent.get() != this; parent = parent->parent())
+        {
+            if(parent->css().get_box_decoration_break() == box_decoration_break_clone)
+            {
+                ancestor_top    += parent->padding_top() + parent->border_top();
+                ancestor_bottom += parent->padding_bottom() + parent->border_bottom();
+            }
+        }
+        std::vector<fragment_atom> item_atoms;
+        if(clone)
+        {
+            item.fragment_atoms(x, y, item_atoms);
+        }
         position::vector boxes;
         for(int col = first_col; col <= last_col; ++col)
         {
-            const pixel_t box_top = col == first_col ? new_y - border_top : top;
-            const pixel_t box_bottom =
-                col == last_col ? y + item.pos().height + last.dy + border_bottom : top + column_height;
+            const pixel_t box_top    = col == first_col ? new_y - border_top : top + ancestor_top;
+            pixel_t       box_bottom = col == last_col ? y + item.pos().height + last.dy + border_bottom
+                                                       : top + column_height - ancestor_bottom;
+            if(clone)
+            {
+                for(const auto& atom : item_atoms)
+                {
+                    const auto found = shifts.find(atom.owner);
+                    if(found != shifts.end() && atom.index < found->second.size())
+                    {
+                        const auto& shift = found->second[atom.index];
+                        if(column_of(shift.dx, step) == col)
+                        {
+                            box_bottom = std::max(box_bottom, atom.bottom + shift.dy + cloned_edge(atom, &item, false) +
+                                                                  border_bottom);
+                        }
+                    }
+                }
+            }
             position box(col * step + x - border_left - new_x, box_top - new_y,
                          item.pos().width + border_left + border_right, box_bottom - box_top);
             box.round();
@@ -273,7 +330,7 @@ litehtml::pixel_t litehtml::render_item_multicol::layout_columns(bool           
     {
         for(const auto& atom : atoms)
         {
-            const pixel_t bottom = shifts[atom.owner][atom.index].dy + atom.bottom;
+            const pixel_t bottom = shifts[atom.owner][atom.index].dy + atom.bottom + cloned_edge(atom, this, false);
             column_height        = std::max(column_height, bottom - top);
         }
     }

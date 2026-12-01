@@ -12,7 +12,7 @@ namespace litehtml
      * The content is laid out once in a single virtual column of the used column width and the
      * atomic pieces of that flow (line boxes and unbreakable boxes) are then distributed into the
      * real columns. Line breaking only depends on the inline size, which is the same in both
-     * layouts, so the result is the same as laying the content out column by column.
+     * layouts. Distribution also reserves cloned block-start/end decorations at column breaks.
      */
     class render_item_multicol : public render_item_block_context
     {

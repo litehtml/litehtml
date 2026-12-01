@@ -2740,5 +2740,11 @@ void litehtml::render_item::clip_to_first_column(const fragment_shifts& shifts, 
         return; // no content of its own, or the whole content is in one column
     }
     // The box is cut at the column it starts in; the rest of it is painted as further fragments.
-    m_pos.height = std::max(0_px, column_bottom - y);
+    if(css().get_box_decoration_break() == box_decoration_break_clone && !m_fragment_boxes.empty())
+    {
+        m_pos.height = std::max(0_px, m_fragment_boxes.front().bottom() - m_padding.bottom - m_borders.bottom);
+    } else
+    {
+        m_pos.height = std::max(0_px, column_bottom - y);
+    }
 }

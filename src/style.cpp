@@ -222,6 +222,7 @@ namespace litehtml
         {_caption_side_,           caption_side_strings                },
         {_container_type_,         container_type_strings              },
 
+        {_box_decoration_break_,   box_decoration_break_strings        },
         {_column_fill_,            column_fill_strings                 },
         {_column_span_,            column_span_strings                 },
         {_column_rule_style_,      border_style_strings                },
@@ -485,6 +486,7 @@ namespace litehtml
         case _clear_:
         case _appearance_:
         case _box_sizing_:
+        case _box_decoration_break_:
         case _overflow_:
 
         case _text_align_:
