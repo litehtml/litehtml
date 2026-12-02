@@ -628,6 +628,7 @@ namespace litehtml
             cb_context.quirks_height = cb_context.height;
             cb_context.render_width  = cb_context.width;
 
+            m_root_render->reset_translations();
             m_root_render->update_intrinsic_size();
             ++m_layout_generation;
 
@@ -635,12 +636,15 @@ namespace litehtml
             {
                 m_fixed_boxes.clear();
                 m_root_render->render_positioned(rt);
+                m_root_render->apply_translations(rt);
+                m_root_render->calc_bounds();
             } else
             {
                 ret = m_root_render->render(0_px, 0_px, cb_context, nullptr);
                 m_root_render->ensure_layout_tree();
                 m_fixed_boxes.clear();
                 m_root_render->render_positioned(rt);
+                m_root_render->apply_translations(rt);
                 m_size.width  = 0;
                 m_size.height = 0;
                 m_root_render->calc_document_size(m_size);
@@ -1556,6 +1560,7 @@ namespace litehtml
             return box;
         };
 
+        m_root_render->reset_translations();
         ++m_layout_generation;
         for(const auto& root : roots)
         {
@@ -1586,6 +1591,7 @@ namespace litehtml
         // Positioned descendants and fixed boxes may depend on the new layout of the subtrees.
         m_fixed_boxes.clear();
         m_root_render->render_positioned(render_all);
+        m_root_render->apply_translations(render_all);
         m_size = {};
         m_root_render->calc_document_size(m_size);
 

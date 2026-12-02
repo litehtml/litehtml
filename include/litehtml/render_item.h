@@ -64,6 +64,8 @@ namespace litehtml
         bool                   m_borders_overridden = false;
         std::optional<borders> m_paint_borders;
         position               m_pos;
+        // Applied only after layout; removed before any subsequent layout pass.
+        size m_translation;
         // Arguments of the last render(): the item can be laid out again in place without the
         // parent once its own box is known to be definite.
         containing_block_context m_cb_context;
@@ -117,6 +119,9 @@ namespace litehtml
                                         const std::shared_ptr<render_item>& stacking_parent, const position& viewport,
                                         render_type rt);
         void render_positioned_element(const std::shared_ptr<render_item>& el, const position& viewport);
+        void    reset_translations();
+        void    apply_translations(render_type rt);
+        int     stacking_z_index() const;
 
         containing_block_context calculate_containing_block_context(const containing_block_context& cb_context) const;
         void                     calc_cb_length(const css_length& len, pixel_t percent_base,
@@ -259,6 +264,9 @@ namespace litehtml
         {
             return m_pos;
         }
+
+        bool has_transform() const;
+        bool is_viewport_fixed() const;
 
         // Calculates the position of the element in the document
         // This position is relative to the x and y arguments
@@ -841,7 +849,8 @@ namespace litehtml
         }
         // Calculate the bounding box of the element, including its children.
         void calc_bounds();
-        void calc_document_size(litehtml::size& sz, pixel_t x = 0_px, pixel_t y = 0_px);
+        void calc_document_size(litehtml::size& sz, pixel_t x = 0_px, pixel_t y = 0_px,
+                                bool transformed_ancestor = false);
 
         /**
          * @brief Call func for all inline boxes
@@ -870,10 +879,12 @@ namespace litehtml
             return nullptr;
         }
         void draw_stacking_context(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, bool with_positioned,
-                                   const clipping* cur_clipping = nullptr, const clipping* abs_clipping = nullptr);
+                                   const clipping* cur_clipping = nullptr, const clipping* abs_clipping = nullptr,
+                                   const clipping* fixed_clipping = nullptr);
         virtual void draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, draw_flag flag, int zindex,
                                    const render_item* stacking_context = nullptr,
-                                   const clipping* cur_clipping = nullptr, const clipping* abs_clipping = nullptr);
+                                   const clipping* cur_clipping = nullptr, const clipping* abs_clipping = nullptr,
+                                   const clipping* fixed_clipping = nullptr);
         /**
          * @brief Builds the clipping region this box applies to its children (CSS 2.1 11.1.1).
          * @param x,y  drawing origin of the box

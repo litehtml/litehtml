@@ -477,6 +477,49 @@ namespace litehtml
 
         switch(name)
         {
+        case _transform_:
+            {
+                length_vector translations;
+                if(!is_one_of(ident, "none", "initial", "unset"))
+                {
+                    for(const auto& function : value)
+                    {
+                        if(function.type != CV_FUNCTION)
+                        {
+                            return;
+                        }
+                        const auto  function_name = lowcase(function.name());
+                        const auto& args          = function.value;
+                        css_length  x(0), y(0);
+                        if(function_name == "translate")
+                        {
+                            if(args.size() != 1 && (args.size() != 3 || args[1].type != COMMA))
+                            {
+                                return;
+                            }
+                            if(!x.from_token(args[0], f_length_percentage) ||
+                               (args.size() == 3 && !y.from_token(args[2], f_length_percentage)))
+                            {
+                                return;
+                            }
+                        } else if(function_name == "translatex" || function_name == "translatey")
+                        {
+                            if(args.size() != 1 ||
+                               !(function_name == "translatex" ? x : y).from_token(args[0], f_length_percentage))
+                            {
+                                return;
+                            }
+                        } else
+                        {
+                            return;
+                        }
+                        translations.push_back(x);
+                        translations.push_back(y);
+                    }
+                }
+                add_parsed_property(name, property_value(translations, important));
+                return;
+            }
             //  =============================  SINGLE KEYWORD  =============================
 
         case _display_:
