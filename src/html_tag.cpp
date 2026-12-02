@@ -536,6 +536,14 @@ namespace litehtml
             return select_no_match;
         }
 
+        // Generated boxes are not DOM elements and must not match ordinary selectors.
+        if(is_one_of(m_tag, __tag_before_, __tag_after_) &&
+           std::none_of(selector.m_attrs.begin(), selector.m_attrs.end(),
+                        [](const css_attribute_selector& attr) { return attr.type == select_pseudo_element; }))
+        {
+            return select_no_match;
+        }
+
         int res = select_match;
 
         for(const auto& attr : selector.m_attrs)
@@ -1755,7 +1763,8 @@ namespace litehtml
         int idx = 1;
         for(const auto& child : m_children)
         {
-            if(child->css().get_display() != display_inline_text)
+            if(child->css().get_display() != display_inline_text &&
+               !is_one_of(child->tag(), __tag_before_, __tag_after_))
             {
                 if((!of_type && selector_list.empty()) || (of_type && child->tag() == el->tag()) ||
                    child->select(selector_list))
@@ -1792,7 +1801,8 @@ namespace litehtml
         int idx = 1;
         for(auto child = m_children.rbegin(); child != m_children.rend(); child++)
         {
-            if((*child)->css().get_display() != display_inline_text)
+            if((*child)->css().get_display() != display_inline_text &&
+               !is_one_of((*child)->tag(), __tag_before_, __tag_after_))
             {
                 if((!of_type && selector_list.empty()) || (of_type && (*child)->tag() == el->tag()) ||
                    (*child)->select(selector_list))
@@ -1901,7 +1911,8 @@ namespace litehtml
         int child_count = 0;
         for(const auto& child : m_children)
         {
-            if(child->css().get_display() != display_inline_text)
+            if(child->css().get_display() != display_inline_text &&
+               !is_one_of(child->tag(), __tag_before_, __tag_after_))
             {
                 if(!of_type || (of_type && el->tag() == child->tag()))
                 {

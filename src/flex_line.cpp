@@ -501,7 +501,8 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
             cross_size      = std::max(cross_size, item->el->width());
         }
 
-        if(!fit_container)
+        // An auto-height column can still have free space supplied by min-height.
+        if(!fit_container || main_size + gap_size() < container_main_size)
         {
             distribute_free_space(container_main_size - gap_size());
         }

@@ -529,7 +529,9 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
                                 height.calc_percent(percentage_base.value) + el->render_offset_height());
         } else
         {
-            min_size = el->get_intrinsic_min_size().height;
+            // The content height at the used cross width accounts for grid rows, wrapping
+            // and collapsed margins, unlike the context-free intrinsic height estimate.
+            min_size = el->height();
         }
     } else if(intrinsic_max_height)
     {
