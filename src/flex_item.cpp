@@ -301,19 +301,8 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
         }
     } else
     {
-        if(el->css().get_flex_basis().has_percentage())
-        {
-            if(self_size.width.type == containing_block_context::cbc_value_type_absolute)
-            {
-                base_size = el->css().get_flex_basis().calc_percent(self_size.width) + el->render_offset_width();
-            } else
-            {
-                base_size = 0_px;
-            }
-        } else
-        {
-            base_size = el->css().get_flex_basis().val() + el->render_offset_width();
-        }
+        // Row layout already has a resolved inner width, including for auto/percentage CSS widths.
+        base_size = el->css().get_flex_basis().calc_percent(self_size.render_width) + el->render_offset_width();
     }
 
     scaled_flex_shrink_factor = (base_size - el->render_offset_width()) * pixel_t(shrink);
