@@ -257,8 +257,13 @@ void litehtml::render_item::update_intrinsic_size()
             } else
             {
                 // If width is defined and not percentage, then we can set the intrisict size to that value
-                m_intrinsic_max_size.width = m_intrinsic_min_size.width =
-                    std::max(w, box_sizing_width()) + render_offset_width();
+                m_intrinsic_max_size.width = std::max(w, box_sizing_width()) + render_offset_width();
+                // A cyclic percentage max-width keeps replaced elements compressible despite a specified width.
+                const auto& max_width = css().get_max_width();
+                if(!src_el()->is_replaced() || max_width.is_predefined() || !max_width.has_percentage())
+                {
+                    m_intrinsic_min_size.width = m_intrinsic_max_size.width;
+                }
             }
         } else if(!width.is_intrinsic_sizing() && css().get_overflow() > overflow_visible &&
                   !is_one_of(css().get_display(), display_table_cell, display_table))
