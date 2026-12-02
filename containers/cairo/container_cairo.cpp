@@ -1625,7 +1625,108 @@ void container_cairo::pop_mask(litehtml::uint_ptr hdc)
     cairo_pattern_destroy(content);
 }
 
-void container_cairo::transform_text(std::string& /*text*/, litehtml::text_transform /*tt*/) {}
+char32_t container_cairo::text_case_mapper::upper(char32_t ch) const
+{
+    return (ch >= 'a' && ch <= 'z') ? ch - 'a' + 'A' : ch;
+}
+
+char32_t container_cairo::text_case_mapper::lower(char32_t ch) const
+{
+    return (ch >= 'A' && ch <= 'Z') ? ch - 'A' + 'a' : ch;
+}
+
+std::string container_cairo::text_case_mapper::to_upper(const std::string& text) const
+{
+    std::string                   ret;
+    const litehtml::utf8_to_utf32 utf32(text);
+    for(const char32_t* ch = utf32; *ch; ch++)
+    {
+        litehtml::append_char(ret, upper(*ch));
+    }
+    return ret;
+}
+
+std::string container_cairo::text_case_mapper::to_lower(const std::string& text) const
+{
+    std::string                   ret;
+    const litehtml::utf8_to_utf32 utf32(text);
+    for(const char32_t* ch = utf32; *ch; ch++)
+    {
+        litehtml::append_char(ret, lower(*ch));
+    }
+    return ret;
+}
+
+std::string container_cairo::text_case_mapper::to_title(char32_t ch) const
+{
+    std::string ret;
+    litehtml::append_char(ret, upper(ch));
+    return ret;
+}
+
+bool container_cairo::text_case_mapper::is_word_char(char32_t ch) const
+{
+    if(ch < 0x80)
+    {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+    }
+    // Latin-1 punctuation/symbols (except ª µ º), × ÷, general and CJK punctuation separate words
+    if(ch <= 0xBF)
+    {
+        return ch == 0xAA || ch == 0xB5 || ch == 0xBA;
+    }
+    return ch != 0xD7 && ch != 0xF7 && (ch < 0x2000 || ch > 0x206F) && (ch < 0x3000 || ch > 0x303F);
+}
+
+void container_cairo::apply_text_transform(std::string& text, litehtml::text_transform tt,
+                                           const text_case_mapper& mapper)
+{
+    switch(tt)
+    {
+    case litehtml::text_transform_uppercase:
+        text = mapper.to_upper(text);
+        break;
+    case litehtml::text_transform_lowercase:
+        text = mapper.to_lower(text);
+        break;
+    case litehtml::text_transform_capitalize:
+        {
+            std::u32string str = static_cast<const char32_t*>(litehtml::utf8_to_utf32(text));
+            std::string    ret;
+            bool           in_word = false;
+            for(size_t i = 0; i < str.size(); i++)
+            {
+                char32_t ch = str[i];
+                if(mapper.is_word_char(ch))
+                {
+                    if(in_word)
+                    {
+                        litehtml::append_char(ret, ch);
+                    } else
+                    {
+                        ret     += mapper.to_title(ch);
+                        in_word  = true;
+                    }
+                } else
+                {
+                    // An apostrophe between letters does not start a new word: "don't" -> "Don't"
+                    in_word = in_word && (ch == '\'' || ch == 0x2019) && i + 1 < str.size() &&
+                              mapper.is_word_char(str[i + 1]);
+                    litehtml::append_char(ret, ch);
+                }
+            }
+            text = ret;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+void container_cairo::transform_text(std::string& text, litehtml::text_transform tt)
+{
+    apply_text_transform(text, tt, text_case_mapper{});
+}
 
 void container_cairo::apply_clip(cairo_t* cr, const litehtml::clipping* clip)
 {

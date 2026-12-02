@@ -77,6 +77,7 @@ namespace
         {
             ++submit_count;
         }
+        void transform_text(std::string& /*text*/, litehtml::text_transform /*tt*/) override {}
     };
 
     class test_notifier : public litebrowser::browser_notify_interface

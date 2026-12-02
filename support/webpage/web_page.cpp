@@ -1311,6 +1311,11 @@ double litebrowser::web_page::get_screen_dpi() const
     return m_html_host->get_dpi();
 }
 
+void litebrowser::web_page::transform_text(std::string& text, litehtml::text_transform tt)
+{
+    m_html_host->transform_text(text, tt);
+}
+
 int litebrowser::web_page::get_screen_width() const
 {
     return m_html_host->get_screen_width();

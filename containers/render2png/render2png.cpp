@@ -8,6 +8,7 @@
 #include <fontconfig/fontconfig.h>
 #include <sstream>
 #include <fstream>
+#include <locale>
 #include "cairo_images_cache.h"
 
 namespace fs = std::filesystem;
@@ -94,6 +95,55 @@ namespace html2png
         }
     };
 
+    // Case mapping based on the C.UTF-8 locale. The global locale is never changed, so the result does not depend
+    // on the environment the tests run in.
+    class wchar_case_mapper : public container_cairo::text_case_mapper
+    {
+        std::locale m_locale;
+
+        static std::locale make_locale()
+        {
+            try
+            {
+                return std::locale("C.UTF-8");
+            }
+            catch(const std::runtime_error&)
+            {
+                return std::locale::classic();
+            }
+        }
+
+        const std::ctype<wchar_t>& ctype() const
+        {
+            return std::use_facet<std::ctype<wchar_t>>(m_locale);
+        }
+
+      public:
+        wchar_case_mapper() :
+            m_locale(make_locale())
+        {
+        }
+
+        bool is_word_char(char32_t ch) const override
+        {
+            if(ch > WCHAR_MAX)
+            {
+                return text_case_mapper::is_word_char(ch);
+            }
+            return ctype().is(std::ctype_base::alnum, static_cast<wchar_t>(ch)) || text_case_mapper::is_word_char(ch);
+        }
+
+      protected:
+        char32_t upper(char32_t ch) const override
+        {
+            return ch > WCHAR_MAX ? ch : static_cast<char32_t>(ctype().toupper(static_cast<wchar_t>(ch)));
+        }
+        char32_t lower(char32_t ch) const override
+        {
+            return ch > WCHAR_MAX ? ch : static_cast<char32_t>(ctype().tolower(static_cast<wchar_t>(ch)));
+        }
+    };
+
     class container : public container_cairo_pango
     {
         std::string        m_base_path;
@@ -108,6 +158,12 @@ namespace html2png
         }
 
         void set_caption([[maybe_unused]] const char* caption) override {}
+
+        void transform_text(std::string& text, litehtml::text_transform tt) override
+        {
+            static const wchar_case_mapper mapper;
+            apply_text_transform(text, tt, mapper);
+        }
 
         std::string urlDecode(const std::string& SRC)
         {

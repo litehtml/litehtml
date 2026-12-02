@@ -59,7 +59,9 @@ any other libraries using libcurl.
 Implement all methods of both interfaces in [`html_host.h`](html_host.h):
 
 - `html_host_interface` supplies `get_viewport`, `get_render_width`, `get_dpi`,
-  `get_screen_width`, `get_screen_height` and `load_image`. `get_viewport`
+  `get_screen_width`, `get_screen_height`, `load_image` and `transform_text`
+  (CSS `text-transform`; `container_cairo::apply_text_transform` can do it
+  with a host-specific `text_case_mapper`). `get_viewport`
   includes the viewport origin in document coordinates as well as its size.
   Implement `open_url`, `update_cursor`, `scroll_to` and `redraw_boxes` to
   handle the corresponding application events. `get_cursor()` provides the

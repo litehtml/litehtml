@@ -148,7 +148,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `line-height` | ✅ | `normal` + number/length/% | ~89 |
 | `text-align` | ✅ | 4 | ~19 |
 | `text-indent` | ✅ | length/% | ~77 |
-| `text-transform` | ✅ | 4 | ~1 |
+| `text-transform` | ✅ | 4 | ~25 |
 | `white-space` | ✅ | 5 | ~97 |
 | `text-decoration` (+ longhands) | ✅ | see below | ~119 |
 | `text-emphasis` (+ longhands) | ❌ | — | 0 |
@@ -631,9 +631,16 @@ Tests: [css21/text-align-001.htm](https://github.com/litehtml/litehtml-tests/blo
 Tests: [css21/text-indent-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-indent-004.htm).
 
 #### `text-transform`
-✅ Supported — `none`, `capitalize`, `uppercase`, `lowercase`.
+✅ Supported — `none`, `capitalize`, `uppercase`, `lowercase`. Case mapping is done by the container
+(`document_container::transform_text`); `capitalize` does not capitalize a word that continues text of a preceding
+inline element. Language-sensitive and one-to-many mappings (e.g. `ß` → `SS`) depend on the container.
 
-Tests: [css21/text-transform-applies-to-013.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-applies-to-013.htm).
+Tests: [css21/text-transform-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-001.htm),
+[css21/text-transform-capitalize-003.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-capitalize-003.htm),
+[css21/text-transform-uppercase-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-uppercase-001.htm),
+[css21/text-transform-lowercase-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-lowercase-001.htm),
+[css21/text-transform-applies-to-013.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-applies-to-013.htm),
+[css21/c545-txttrans-000.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/c545-txttrans-000.htm).
 
 #### `white-space`
 ✅ Supported — `normal`, `nowrap`, `pre`, `pre-line`, `pre-wrap`.
