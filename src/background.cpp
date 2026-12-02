@@ -582,6 +582,30 @@ namespace litehtml
         {
             ret->radius.y =
                 static_cast<float>(m_image[idx].m_gradient.radial_radius_y.calc_percent(layer.origin_box.height));
+        } else if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
+        {
+            ret->radius.y = ret->radius.x;
+        }
+
+        // Degenerate ending shapes are rendered as if the zero radius were an arbitrarily small positive value
+        // https://www.w3.org/TR/css-images-3/#degenerate-radials
+        constexpr float min_radius = 0.01f;
+        if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
+        {
+            if(ret->radius.x <= 0)
+            {
+                ret->radius.x = ret->radius.y = min_radius;
+            }
+        } else
+        {
+            if(ret->radius.x <= 0)
+            {
+                ret->radius.x = min_radius;
+            }
+            if(ret->radius.y <= 0)
+            {
+                ret->radius.y = min_radius;
+            }
         }
 
         if(ret->prepare_color_points(ret->radius.x, m_image[idx].m_gradient.m_type, m_image[idx].m_gradient.m_colors))
