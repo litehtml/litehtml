@@ -545,9 +545,12 @@ litehtml::pixel_t litehtml::flex_line::calculate_items_position(pixel_t         
         break;
     case flex_justify_content_space_around:
     case flex_justify_content_space_evenly:
-        // If the leftover free-space is negative or there is only a single flex item on the line, this
-        // value is identical to center
-        if(items.size() == 1 || free_main_size < 0_px)
+        // The fallback alignment is "safe center" (CSS Box Alignment 3): if the leftover free-space is
+        // negative the items overflow and are aligned to the start; for a single flex item it is center.
+        if(free_main_size < 0_px)
+        {
+            justify_content = flex_justify_content_start;
+        } else if(items.size() == 1)
         {
             justify_content = flex_justify_content_center;
         }
