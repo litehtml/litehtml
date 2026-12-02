@@ -912,7 +912,8 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
 
 void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
                                                 draw_flag flag, int zindex, const render_item* stacking_context,
-                                                const clipping* cur_clipping, const clipping* abs_clipping)
+                                                const clipping* cur_clipping, const clipping* abs_clipping,
+                                                const clipping* fixed_clipping)
 {
     if(!m_grid)
     {
@@ -931,6 +932,7 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
     clipping        own_clipping;
     const clipping* child_clipping     = make_children_clipping(x, y, parent_clipping, own_clipping);
     const clipping* child_abs_clipping = children_abs_clipping(child_clipping, abs_clipping);
+    const clipping* child_fixed_clipping = has_transform() ? child_clipping : fixed_clipping;
 
     for(auto& caption : m_grid->captions())
     {
@@ -942,7 +944,8 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
         {
             caption->src_el()->draw(hdc, pos.x, pos.y, clip, parent_clipping, caption);
         }
-        caption->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, parent_clipping, abs_clipping);
+        caption->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, parent_clipping, abs_clipping,
+                               child_fixed_clipping);
     }
 
     if(flag == draw_block)
@@ -984,7 +987,7 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
                     cell->el->src_el()->draw(hdc, pos.x, pos.y, clip, child_clipping, cell->el);
                 }
                 cell->el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_clipping,
-                                        child_abs_clipping);
+                                        child_abs_clipping, child_fixed_clipping);
             }
         }
     }

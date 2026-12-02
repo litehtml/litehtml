@@ -1,4 +1,5 @@
 #include "litehtml/document.h"
+#include "litehtml/render_item.h"
 #include "grid_test_container.h"
 #include <algorithm>
 #include <cmath>
@@ -668,6 +669,87 @@ int main()
                         container.fills.end(),
                     "positioned descendant of an opacity table cell is still painted");
         ok &= check(container.opacity_pushes.empty(), "opacity on a table cell does not create a layer");
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}#parent{width:80px;height:48px;transform:translate(24px,8px)}"
+            "a{display:block;width:40px;height:20px;transform:translate(50%,50%)}"
+            "#fixed{position:fixed;left:32px;top:4px;width:20px;height:16px;transform:none}"
+            "#clip{overflow:hidden;width:60px;height:36px;transform:translate(24px,8px)}"
+            "#clipped{transform:translate(40px,24px)}</style>"
+            "<div id=parent><a id=child href=/child></a><a id=fixed href=/fixed></a></div>"
+            "<div id=clip><a id=clipped href=/clipped></a></div>",
+            &container);
+        const auto child = doc->root()->select_one("#child");
+        const auto fixed = doc->root()->select_one("#fixed");
+        for(const auto mode : {render_all, render_fixed_only, render_all, render_no_fixed, render_fixed_only})
+        {
+            doc->render(800, mode);
+            ok &= check(child->get_placement().x == 44_px && child->get_placement().y == 18_px,
+                        "translations use final box sizes and do not accumulate across render modes");
+            ok &= check(hover_id(doc, 46, 20) == "child", "translated descendants are hover targets");
+            if(mode != render_no_fixed)
+            {
+                ok &= check(fixed->get_placement().x == 56_px && fixed->get_placement().y == 12_px &&
+                                hover_id(doc, 58, 14) == "fixed",
+                            "transform-contained fixed boxes retain their translated coordinates");
+                click(doc, 58, 14);
+                ok &= check(container.clicked == "/fixed", "clicks use the translated fixed containing block");
+            }
+            ok &= check(hover_id(doc, 66, 82) == "clipped" && hover_id(doc, 90, 82) != "clipped",
+                        "translated hit targets respect their transformed ancestor's clipping");
+        }
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}#parent{width:80px;height:48px;transform:translate(24px,8px)}"
+            "#parent:hover{transform:translate(32px,12px)}"
+            "#child{display:block;width:40px;height:20px;transform:translate(50%,50%)}</style>"
+            "<div id=parent><a id=child href=/child></a></div>",
+            &container);
+        doc->render(800);
+        const auto child = doc->root()->select_one("#child");
+        hover_id(doc, 46, 20);
+        ok &= check(child->get_placement().x == 52_px && child->get_placement().y == 22_px,
+                    "hover changes recompute translations without reusing the previous visual offset");
+        doc->on_mouse_leave([](const position&) {});
+        ok &= check(child->get_placement().x == 44_px && child->get_placement().y == 18_px,
+                    "removing hover restores the original translated geometry");
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}#parent{width:80px;height:48px;transform:translate(24px,8px)}"
+            "#narrow{position:relative;overflow:hidden;width:8px;height:8px}"
+            "#fixed{position:fixed;left:32px;top:4px;width:20px;height:16px;background:#ff0000}</style>"
+            "<div id=parent><div id=narrow><a id=fixed href=/fixed></a></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills == std::vector<web_color>{web_color(255, 0, 0)} &&
+                        container.fill_clips.front().empty() && hover_id(doc, 58, 14) == "fixed",
+                    "fixed descendants ignore clipping between themselves and their transformed containing block");
+    }
+
+    for(const bool nested : {false, true})
+    {
+        click_container   container;
+        const std::string child = "<div style='width:200px;height:20px;transform:translateX(-50px)'></div>";
+        auto              doc   = document::createFromString(
+            "<style>body{margin:0}#scroll{width:100px;height:40px;overflow:auto}</style><div id=scroll>" +
+                (nested ? "<div style='width:80px;transform:translateX(0)'>" + child + "</div>" : child) + "</div>",
+            &container);
+        doc->render(800);
+        doc->root()->select_one("#scroll")->run_on_renderers([&](const std::shared_ptr<render_item>& item) {
+            ok &= check(item->h_scroll(1000_px) == (nested ? 50_px : 100_px),
+                        "scroll overflow retains the boundary's layout box and nested visual overflow");
+            return true;
+        });
     }
 
     return ok ? 0 : 1;

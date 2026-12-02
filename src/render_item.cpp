@@ -23,7 +23,7 @@ namespace
     // going through the generic draw traversal, so an opacity layer cannot wrap them. They must not
     // become stacking contexts either, or their positioned descendants would be unreachable in the
     // positioned pass.
-    bool supports_opacity_layer(const litehtml::css_properties& style)
+    bool supports_atomic_painting(const litehtml::css_properties& style)
     {
         return !litehtml::is_one_of(style.get_display(), litehtml::display_table_cell, litehtml::display_table_row,
                                     litehtml::display_table_row_group, litehtml::display_table_header_group,
@@ -40,7 +40,7 @@ namespace
     void draw_element_layer(const std::shared_ptr<litehtml::render_item>& el, litehtml::uint_ptr hdc,
                             litehtml::pixel_t x, litehtml::pixel_t y, const litehtml::position* clip,
                             const litehtml::clipping* draw_clipping, const litehtml::clipping* cur_clipping,
-                            const litehtml::clipping* abs_clipping)
+                            const litehtml::clipping* abs_clipping, const litehtml::clipping* fixed_clipping)
     {
         const float                   opacity   = el->src_el()->css().get_opacity();
         litehtml::document_container* container = el->src_el()->get_document()->container();
@@ -62,7 +62,8 @@ namespace
             container->push_mask(hdc, layers);
         }
         el->src_el()->draw(hdc, x, y, clip, draw_clipping, el);
-        el->draw_stacking_context(hdc, x, y, clip, el->creates_stacking_context(), cur_clipping, abs_clipping);
+        el->draw_stacking_context(hdc, x, y, clip, el->creates_stacking_context(), cur_clipping, abs_clipping,
+                                  fixed_clipping);
         if(masked)
         {
             container->pop_mask(hdc);
@@ -795,6 +796,84 @@ void litehtml::render_item::render_positioned(render_type rt)
     render_positioned_children(*this, shared_from_this(), view_port, rt);
 }
 
+bool litehtml::render_item::has_transform() const
+{
+    return !css().get_transform().empty() &&
+           !is_one_of(css().get_display(), display_inline, display_inline_text, display_none, display_contents) &&
+           supports_atomic_painting(css());
+}
+
+int litehtml::render_item::stacking_z_index() const
+{
+    if(has_transform() && css().get_position() == element_position_static && !is_flex_item() && !is_grid_item())
+    {
+        return 0;
+    }
+    return css().get_z_index();
+}
+
+bool litehtml::render_item::is_viewport_fixed() const
+{
+    if(css().get_position() != element_position_fixed)
+    {
+        return false;
+    }
+    for(auto ancestor = parent(); ancestor; ancestor = ancestor->parent())
+    {
+        if(ancestor->has_transform())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void litehtml::render_item::reset_translations()
+{
+    m_pos.x -= m_translation.width;
+    m_pos.y -= m_translation.height;
+    for(auto& fragment : m_fragment_boxes)
+    {
+        fragment.x -= m_translation.width;
+        fragment.y -= m_translation.height;
+    }
+    m_translation = {};
+    for(const auto& child : m_children)
+    {
+        child->reset_translations();
+    }
+}
+
+void litehtml::render_item::apply_translations(render_type rt)
+{
+    if(has_transform())
+    {
+        const auto& translations = css().get_transform();
+        for(size_t i = 0; i < translations.size(); i += 2)
+        {
+            m_translation.width  += translations[i].calc_percent(content_width());
+            m_translation.height += translations[i + 1].calc_percent(content_height());
+        }
+        m_pos.x += m_translation.width;
+        m_pos.y += m_translation.height;
+        for(auto& fragment : m_fragment_boxes)
+        {
+            fragment.x += m_translation.width;
+            fragment.y += m_translation.height;
+        }
+    }
+    for(const auto& child : m_children)
+    {
+        child->apply_translations(rt);
+    }
+    // Fixed boxes are registered only by passes that lay them out (see render_positioned_children).
+    if(rt != render_no_fixed && css().get_display() != display_none && is_viewport_fixed())
+    {
+        calc_bounds();
+        src_el()->get_document()->add_fixed_box(m_bounds);
+    }
+}
+
 void litehtml::render_item::render_positioned_children(render_item&                        containing_block,
                                                        const std::shared_ptr<render_item>& stacking_parent,
                                                        const position& view_port, render_type rt)
@@ -808,7 +887,19 @@ void litehtml::render_item::render_positioned_children(render_item&             
            ((el_position == element_position_absolute && rt != render_fixed_only) ||
             (el_position == element_position_fixed && rt != render_no_fixed)))
         {
-            containing_block.render_positioned_element(el, view_port);
+            auto* block = &containing_block;
+            if(el_position == element_position_fixed)
+            {
+                for(auto ancestor = el->parent(); ancestor; ancestor = ancestor->parent())
+                {
+                    if(ancestor->has_transform())
+                    {
+                        block = ancestor.get();
+                        break;
+                    }
+                }
+            }
+            block->render_positioned_element(el, view_port);
         }
         // https://drafts.csswg.org/css-color-4/#propdef-opacity: an element with opacity less than 1
         // is painted in the layer of positioned elements with stack level 0, even when it is not
@@ -823,18 +914,19 @@ void litehtml::render_item::render_positioned_children(render_item&             
             el->m_stacking_context.reset();
         }
 
-        el->render_positioned_children(el_position == element_position_static ? containing_block : *el,
+        el->render_positioned_children(el_position == element_position_static && !el->has_transform() ? containing_block
+                                                                                                      : *el,
                                        el->creates_stacking_context() ? el : stacking_parent, view_port, rt);
     }
 }
 
 void litehtml::render_item::render_positioned_element(const std::shared_ptr<render_item>& el, const position& view_port)
 {
-    const auto               el_position = el->css().get_position();
+    const bool               viewport_fixed = el->is_viewport_fixed();
     containing_block_context containing_block_size;
     position                 containing_block;
     std::optional<position>  grid_area;
-    if(el_position == element_position_fixed || (is_root() && !src_el()->is_positioned()))
+    if(viewport_fixed || (is_root() && !src_el()->is_positioned() && !has_transform()))
     {
         containing_block.width  = view_port.width;
         containing_block.height = view_port.height;
@@ -1386,7 +1478,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         need_render     = true;
     }
 
-    if(el_position != element_position_fixed)
+    if(!viewport_fixed)
     {
         el->m_pos.x -= el_static_offset_x;
         el->m_pos.y -= el_static_offset_y;
@@ -1418,16 +1510,11 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
     el->ensure_layout_tree();
     // Calculate element bounds
     el->calc_bounds();
-
-    if(el_position == element_position_fixed)
-    {
-        src_el()->get_document()->add_fixed_box(el->m_bounds);
-    }
 }
 
 bool litehtml::render_item::creates_stacking_context() const
 {
-    if(is_root())
+    if(is_root() || has_transform())
     {
         return true;
     }
@@ -1447,14 +1534,14 @@ bool litehtml::render_item::creates_stacking_context() const
     }
     // https://drafts.csswg.org/css-color-4/#propdef-opacity — opacity less than 1 creates a
     // stacking context painted atomically with that opacity. Table internal boxes are excluded
-    // because their painting does not go through the generic traversal (see supports_opacity_layer).
-    if(css.get_opacity() < 1.0f && supports_opacity_layer(css))
+    // because their painting does not go through the generic traversal (see supports_atomic_painting).
+    if(css.get_opacity() < 1.0f && supports_atomic_painting(css))
     {
         return true;
     }
     // https://drafts.csswg.org/css-masking-1/#propdef-mask-image — a non-none mask creates a
     // stacking context. Table internal boxes are excluded for the same reason as opacity.
-    if(!css.get_mask().is_empty() && supports_opacity_layer(css))
+    if(!css.get_mask().is_empty() && supports_atomic_painting(css))
     {
         return true;
     }
@@ -1471,7 +1558,7 @@ void litehtml::render_item::calc_bounds()
         {
             for(auto& el : m_children)
             {
-                if(el->src_el()->css().get_position() != element_position_fixed)
+                if(!el->is_viewport_fixed())
                 {
                     el->calc_bounds();
                     auto child_bounds  = el->m_bounds;
@@ -1484,7 +1571,7 @@ void litehtml::render_item::calc_bounds()
     }
 }
 
-void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x /*= 0*/, pixel_t y /*= 0*/)
+void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pixel_t y, bool transformed_ancestor)
 {
     m_bounds = {content_left(), content_top(), content_width(), content_height()};
 
@@ -1498,7 +1585,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x /*=
     auto inline_processed = for_inline_boxes(std::ref(add_inline_box));
 
     auto add_bounds = [this](const std::shared_ptr<render_item>& el) {
-        if(el->css().get_position() != element_position_fixed)
+        if(!el->is_viewport_fixed())
         {
             auto child_bounds  = el->m_bounds;
             child_bounds.x    += m_pos.x;
@@ -1511,10 +1598,17 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x /*=
     {
         if(is_visible())
         {
-            if(src_el()->css().get_position() != element_position_fixed)
+            if(!is_viewport_fixed())
             {
                 sz.width  = std::max(sz.width, x + right());
                 sz.height = std::max(sz.height, y + bottom());
+                // A transformed subtree propagates its visual overflow. Only the transform at
+                // that boundary also contributes its untransformed layout box to the scroll area.
+                if(!transformed_ancestor)
+                {
+                    sz.width  = std::max(sz.width, x + right() - m_translation.width);
+                    sz.height = std::max(sz.height, y + bottom() - m_translation.height);
+                }
             }
 
             if(is_one_of(src_el()->css().get_overflow(), overflow_scroll, overflow_auto))
@@ -1540,7 +1634,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x /*=
                 {
                     for(const auto& el : m_children)
                     {
-                        el->calc_document_size(sz, x + m_pos.x, y + m_pos.y);
+                        el->calc_document_size(sz, x + m_pos.x, y + m_pos.y, transformed_ancestor || has_transform());
                         add_bounds(el);
                     }
                 } else
@@ -1567,7 +1661,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x /*=
 
 void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
                                                   bool with_positioned, const clipping* cur_clipping,
-                                                  const clipping* abs_clipping)
+                                                  const clipping* abs_clipping, const clipping* fixed_clipping)
 {
     if(!is_visible())
     {
@@ -1579,14 +1673,15 @@ void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel
     {
         for(const auto& idx : m_stacking_contexts)
         {
-            z_indexes[idx->src_el()->css().get_z_index()];
+            z_indexes[idx->stacking_z_index()];
         }
 
         for(const auto& idx : z_indexes)
         {
             if(idx.first < 0)
             {
-                draw_children(hdc, x, y, clip, draw_positioned, idx.first, this, cur_clipping, abs_clipping);
+                draw_children(hdc, x, y, clip, draw_positioned, idx.first, this, cur_clipping, abs_clipping,
+                              fixed_clipping);
             }
         }
     }
@@ -1605,9 +1700,9 @@ void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel
 
     if(process)
     {
-        draw_children(hdc, x, y, clip, draw_block, 0, this, cur_clipping, abs_clipping);
-        draw_children(hdc, x, y, clip, draw_floats, 0, this, cur_clipping, abs_clipping);
-        draw_children(hdc, x, y, clip, draw_inlines, 0, this, cur_clipping, abs_clipping);
+        draw_children(hdc, x, y, clip, draw_block, 0, this, cur_clipping, abs_clipping, fixed_clipping);
+        draw_children(hdc, x, y, clip, draw_floats, 0, this, cur_clipping, abs_clipping, fixed_clipping);
+        draw_children(hdc, x, y, clip, draw_inlines, 0, this, cur_clipping, abs_clipping, fixed_clipping);
     }
 
     if(with_positioned)
@@ -1616,7 +1711,8 @@ void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel
         {
             if(z_index.first == 0)
             {
-                draw_children(hdc, x, y, clip, draw_positioned, z_index.first, this, cur_clipping, abs_clipping);
+                draw_children(hdc, x, y, clip, draw_positioned, z_index.first, this, cur_clipping, abs_clipping,
+                              fixed_clipping);
             }
         }
 
@@ -1624,7 +1720,8 @@ void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel
         {
             if(z_index.first > 0)
             {
-                draw_children(hdc, x, y, clip, draw_positioned, z_index.first, this, cur_clipping, abs_clipping);
+                draw_children(hdc, x, y, clip, draw_positioned, z_index.first, this, cur_clipping, abs_clipping,
+                              fixed_clipping);
             }
         }
     }
@@ -1670,12 +1767,13 @@ const litehtml::clipping* litehtml::render_item::children_abs_clipping(const cli
 {
     // Positioned elements are containing blocks for absolutely positioned descendants, so the
     // clipping chain restarts at them. In-flow (static/relative) elements inherit the chain.
-    return src_el()->css().get_position() != element_position_static ? children_clipping : abs_clipping;
+    return src_el()->css().get_position() != element_position_static || has_transform() ? children_clipping
+                                                                                        : abs_clipping;
 }
 
 void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, draw_flag flag,
                                           int zindex, const render_item* stacking_context, const clipping* cur_clipping,
-                                          const clipping* abs_clipping)
+                                          const clipping* abs_clipping, const clipping* fixed_clipping)
 {
     if(clip && flag != draw_positioned)
     {
@@ -1697,16 +1795,18 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
     // Positioned elements are containing blocks for absolutely positioned descendants, so the
     // clipping chain restarts at them. In-flow (static/relative) elements inherit the chain.
     const clipping* child_abs_clipping = children_abs_clipping(child_cur_clipping, abs_clipping);
+    const clipping* child_fixed_clipping = has_transform() ? child_cur_clipping : fixed_clipping;
 
     for(const auto& el : m_children)
     {
         if(el->is_visible())
         {
             const auto      child_position = el->src_el()->css().get_position();
-            const bool      child_fixed    = child_position == element_position_fixed;
+            const bool      child_fixed    = el->is_viewport_fixed();
             const clipping* draw_clipping =
-                child_fixed ? nullptr
-                            : (child_position == element_position_absolute ? child_abs_clipping : child_cur_clipping);
+                child_position == element_position_fixed
+                    ? (child_fixed ? nullptr : child_fixed_clipping)
+                    : (child_position == element_position_absolute ? child_abs_clipping : child_cur_clipping);
             const clipping* child_cur = child_fixed ? nullptr : draw_clipping;
             const clipping* child_abs = child_fixed ? nullptr : child_abs_clipping;
 
@@ -1719,15 +1819,16 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                     auto owner = el->m_stacking_context.lock();
                     if(owner.get() == stacking_context)
                     {
-                        if(el->src_el()->css().get_z_index() == zindex)
+                        if(el->stacking_z_index() == zindex)
                         {
-                            if(el->src_el()->css().get_position() == element_position_fixed)
+                            if(el->is_viewport_fixed())
                             {
                                 // Fixed elements position is always relative to the (0,0)
-                                draw_element_layer(el, hdc, 0_px, 0_px, clip, nullptr, nullptr, nullptr);
+                                draw_element_layer(el, hdc, 0_px, 0_px, clip, nullptr, nullptr, nullptr, nullptr);
                             } else
                             {
-                                draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs);
+                                draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs,
+                                                   child_fixed_clipping);
                             }
                             process = !el->creates_stacking_context();
                             recurse = !el->creates_stacking_context();
@@ -1752,7 +1853,8 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                 {
                     if(el->creates_stacking_context())
                     {
-                        draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs);
+                        draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs,
+                                           child_fixed_clipping);
                         process = false;
                     } else
                     {
@@ -1764,7 +1866,8 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                 if(el->src_el()->css().get_float() != float_none && !el->src_el()->is_positioned() &&
                    !el->is_stacked_member())
                 {
-                    draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs);
+                    draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs,
+                                       child_fixed_clipping);
                     process = false;
                 }
                 break;
@@ -1776,7 +1879,8 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                     {
                         // CSS 2.1 E.2 step 7.2.1: an atomic inline-level box paints its content as if
                         // it created a new stacking context, so all of it is painted in the inline pass.
-                        draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs);
+                        draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs,
+                                           child_fixed_clipping);
                         process = false;
                     } else
                     {
@@ -1794,16 +1898,16 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                 {
                     if(recurse)
                     {
-                        el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_cur,
-                                          child_abs);
+                        el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_cur, child_abs,
+                                          child_fixed_clipping);
                     }
                 } else
                 {
                     if(el->src_el()->css().get_float() == float_none && !el->src_el()->is_inline_box() &&
                        !el->src_el()->is_positioned() && !el->is_stacked_member() && !el->creates_stacking_context())
                     {
-                        el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_cur,
-                                          child_abs);
+                        el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_cur, child_abs,
+                                          child_fixed_clipping);
                     }
                 }
             }
@@ -1874,11 +1978,11 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_child_by_point(
                     auto owner = el->m_stacking_context.lock();
                     if(owner.get() == stacking_context)
                     {
-                        if(el->src_el()->css().get_z_index() == zindex)
+                        if(el->stacking_z_index() == zindex)
                         {
                             if(el->creates_stacking_context())
                             {
-                                if(el->src_el()->css().get_position() == element_position_fixed)
+                                if(el->is_viewport_fixed())
                                 {
                                     ret = el->get_element_by_point(client_x, client_y, client_x, client_y, client_x,
                                                                    client_y, check);
@@ -2095,7 +2199,7 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_element_by_point(
 
     for(const auto& i : m_stacking_contexts)
     {
-        z_indexes[i->src_el()->css().get_z_index()];
+        z_indexes[i->stacking_z_index()];
     }
 
     for(auto iter = z_indexes.rbegin(); iter != z_indexes.rend(); ++iter)
@@ -2166,7 +2270,7 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_element_by_point(
         }
     }
 
-    if(src_el()->css().get_position() == element_position_fixed)
+    if(is_viewport_fixed())
     {
         if(is_point_inside(client_x, client_y))
         {
@@ -2201,7 +2305,7 @@ bool litehtml::render_item::is_point_inside(pixel_t x, pixel_t y) const
 bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel_t client_x, pixel_t client_y) const
 {
     const auto self_position = src_el()->css().get_position();
-    if(self_position == element_position_fixed)
+    if(is_viewport_fixed())
     {
         return true;
     }
@@ -2211,7 +2315,7 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
     bool fixed_context = false;
     for(auto cur = parent(); cur; cur = cur->parent())
     {
-        if(cur->css().get_position() == element_position_fixed)
+        if(cur->is_viewport_fixed())
         {
             fixed_context = true;
             break;
@@ -2224,7 +2328,7 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
     // Document position of a box; the ancestors' scroll offsets are applied like in draw_children().
     const auto placement = [](const render_item* item) {
         position pos = item->m_pos;
-        if(item->css().get_position() == element_position_fixed)
+        if(item->is_viewport_fixed())
         {
             return pos;
         }
@@ -2232,7 +2336,7 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
         {
             pos.x += cur->m_pos.x - cur->get_scroll_left();
             pos.y += cur->m_pos.y - cur->get_scroll_top();
-            if(cur->css().get_position() == element_position_fixed)
+            if(cur->is_viewport_fixed())
             {
                 break;
             }
@@ -2246,11 +2350,11 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
 
     // An absolutely positioned element is not clipped by ancestors between itself and its containing
     // block; the containing block and every ancestor above it still apply.
-    bool apply = self_position != element_position_absolute;
+    bool apply = !is_one_of(self_position, element_position_absolute, element_position_fixed);
     for(auto cur = parent(); cur; cur = cur->parent())
     {
         const auto cur_position = cur->css().get_position();
-        if(cur_position != element_position_static)
+        if(cur->has_transform() || (self_position != element_position_fixed && cur_position != element_position_static))
         {
             apply = true;
         }
@@ -2261,7 +2365,7 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
                 return false;
             }
         }
-        if(cur_position == element_position_fixed)
+        if(cur->is_viewport_fixed())
         {
             break;
         }
@@ -2275,13 +2379,13 @@ void litehtml::render_item::get_rendering_boxes(const std::function<void(const p
     pixel_t add_x = 0_px;
     pixel_t add_y = 0_px;
 
-    if(src_el()->css().get_position() != element_position_fixed)
+    if(!is_viewport_fixed())
     {
         auto cur_el = parent();
 
         while(cur_el)
         {
-            if(cur_el->css().get_position() == element_position_fixed)
+            if(cur_el->is_viewport_fixed())
             {
                 position view_port;
                 src_el()->get_document()->container()->get_viewport(view_port);
@@ -2378,7 +2482,7 @@ void litehtml::render_item::dump(litehtml::dumper& cout)
 litehtml::position litehtml::render_item::get_placement() const
 {
     litehtml::position pos = m_pos;
-    if(css().get_position() == element_position_fixed)
+    if(is_viewport_fixed())
     {
         position view_port;
         src_el()->get_document()->container()->get_viewport(view_port);
@@ -2393,7 +2497,7 @@ litehtml::position litehtml::render_item::get_placement() const
         pos.x  += p.x;
         pos.y  += p.y;
 
-        if(cur_el->css().get_position() == element_position_fixed)
+        if(cur_el->is_viewport_fixed())
         {
             position view_port;
             src_el()->get_document()->container()->get_viewport(view_port);
@@ -2682,8 +2786,7 @@ std::tuple<litehtml::pixel_t, litehtml::pixel_t> litehtml::render_item::element_
     pixel_t offset_x = 0_px;
     pixel_t offset_y = 0_px;
     auto    cur_el   = el->parent();
-    auto    this_el  = el->css().get_position() != element_position_fixed ? shared_from_this()
-                                                                          : src_el()->get_document()->root_render();
+    auto    this_el  = !el->is_viewport_fixed() ? shared_from_this() : src_el()->get_document()->root_render();
     while(cur_el && cur_el != this_el)
     {
         offset_x += cur_el->m_pos.x;
@@ -2691,7 +2794,7 @@ std::tuple<litehtml::pixel_t, litehtml::pixel_t> litehtml::render_item::element_
         cur_el    = cur_el->parent();
     }
 
-    if(el->css().get_position() == element_position_fixed || (is_root() && !src_el()->is_positioned()))
+    if(el->is_viewport_fixed() || (is_root() && !src_el()->is_positioned() && !has_transform()))
     {
         offset_x += this_el->m_pos.x;
         offset_y += this_el->m_pos.y;

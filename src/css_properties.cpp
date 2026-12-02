@@ -329,6 +329,11 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_z_index = el->get_property<css_length>(_z_index_, false, _auto, offset(m_z_index));
     // The computed value of opacity is clamped to [0, 1]. https://drafts.csswg.org/css-color-4/#propdef-opacity
     m_opacity = std::clamp(el->get_property<float>(_opacity_, false, 1.0f, offset(m_opacity)), 0.0f, 1.0f);
+    m_transform = el->get_property<length_vector>(_transform_, false, {}, offset(m_transform));
+    for(auto& length : m_transform)
+    {
+        doc->cvt_units(length, m_font_metrics, 0_px);
+    }
     m_content = el->get_property<std::string>(_content_, false, "", offset(m_content));
     m_cursor  = el->get_property<std::string>(_cursor_, true, "auto", offset(m_cursor));
 
@@ -1049,6 +1054,11 @@ std::string litehtml::css_properties::layout_signature() const
     add_int("overflow", static_cast<int>(m_overflow));
     add_int("container_type", static_cast<int>(m_container_type));
     add("z_index", m_z_index.to_string());
+    add_int("transform_count", static_cast<int>(m_transform.size()));
+    for(const auto& length : m_transform)
+    {
+        add_length("transform", length);
+    }
 
     add_int("white_space", static_cast<int>(m_white_space));
     add_int("text_align", static_cast<int>(m_text_align));

@@ -126,6 +126,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `box-sizing` | ✅ | 2 | 1 |
 | `z-index` | ✅ | `auto` + integer | ~37 |
 | `opacity` | ✅ | number / percentage, computed value clamped to `[0,1]` | opacity tests |
+| `transform` | ⚠️ | `none`, 2D translation functions; see below | transform-translate tests |
 | `top` / `right` / `bottom` / `left` | ✅ | `auto` + length/% | — |
 | `overflow` | ⚠️ | 6 | ~30 |
 | `visibility` | ⚠️ | 3 | ~16 |
@@ -165,7 +166,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `appearance` | ❌ | 16 | 0 |
 
 Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`, `direction`,
-`unicode-bidi`, `text-shadow`, `transform`,
+`unicode-bidi`, `text-shadow`,
 `transition`, `animation`, `filter`, `clip-path`,
 `object-fit` … (everything else not listed above).
 
@@ -197,6 +198,28 @@ Tests: [flex/display-flex-001.htm](https://github.com/litehtml/litehtml-tests/bl
 Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-descendant-pr485.htm),
 [fixed-scroll-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-scroll-pr485.htm),
 [flex/abspos-autopos-htb-ltr.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/abspos-autopos-htb-ltr.htm).
+
+#### `transform`
+
+Partial support: `none` or a list of `translate(<length-percentage>[, <length-percentage>])`,
+`translateX(<length-percentage>)`, and `translateY(<length-percentage>)` functions.
+Percentages refer to the element's border-box width/height, excluding margins.
+Relative units, CSS math, and custom properties use the normal length-value machinery.
+Translation is applied after layout, preserving sibling positions while moving painting,
+clipping, hit targets, and descendants. A non-`none` translation, including zero,
+creates a stacking context and a containing block for absolute/fixed descendants.
+Non-replaced inline boxes are not transformable. Internal table boxes and captions
+are not supported by this implementation's atomic painting path; transform those
+by wrapping the whole table in a translated block instead.
+
+Rotation, scaling, skew, matrices, 3D functions, independent `translate`/`rotate`/`scale`
+properties, and `transform-box` selection are not supported. A list containing an
+unsupported or invalid function is ignored as a whole; supported functions in that
+list are not applied partially. `transform-origin` does not affect pure translation.
+
+Tests: `transform-search-icon.htm`, `transform-translate.htm`, and
+`transform-translate-context.htm` in the external rendering suite; translated hit
+testing and repeated/style-triggered layout are covered by `litehtml-stacking-tests`.
 
 #### `float`
 ✅ Supported — `none`, `left`, `right`.

@@ -152,7 +152,7 @@ namespace litehtml
         _column_count_, _column_width_, _columns_, _column_fill_, _column_span_, _column_rule_, _column_rule_color_,
         _column_rule_style_, _column_rule_width_,
 
-        _box_decoration_break_, )
+        _box_decoration_break_, _transform_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

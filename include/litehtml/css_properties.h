@@ -46,6 +46,8 @@ namespace litehtml
         box_sizing              m_box_sizing     = box_sizing_content_box;
         css_length              m_z_index        = 0;
         float                   m_opacity        = 1.0f;
+        // Alternating x/y translations; an empty list is transform:none.
+        length_vector           m_transform;
         vertical_align          m_vertical_align = va_baseline;
         element_float           m_float          = float_none;
         element_clear           m_clear          = clear_none;
@@ -193,6 +195,10 @@ namespace litehtml
         }
 
         float get_opacity() const;
+        const length_vector& get_transform() const
+        {
+            return m_transform;
+        }
         void  set_opacity(float mOpacity);
 
         vertical_align get_vertical_align() const;
