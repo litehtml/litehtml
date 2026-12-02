@@ -212,11 +212,14 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
             align_content = flex_align_content_flex_start;
         }
     }
-    if(align_content == flex_align_content_space_around)
+    if(align_content == flex_align_content_space_around || align_content == flex_align_content_space_evenly)
     {
-        // If the leftover free-space is negative or there is only a single flex line in the flex
-        // container, this value is identical to flex-start.
-        if(m_lines.size() <= 1 || free_cross_size < 0_px)
+        // The fallback alignment is "safe center" (CSS Box Alignment 3): if the leftover free-space is
+        // negative the lines overflow and are aligned to the start; for a single flex line it is center.
+        if(free_cross_size < 0_px)
+        {
+            align_content = flex_align_content_start;
+        } else if(m_lines.size() <= 1)
         {
             align_content = flex_align_content_center;
         }
@@ -275,6 +278,9 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         {
             line_pos = free_cross_size;
         }
+        break;
+    case flex_align_content_start:
+        line_pos = 0_px;
         break;
     case flex_align_content_end:
         line_pos = free_cross_size;
