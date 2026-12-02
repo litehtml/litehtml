@@ -212,10 +212,9 @@ void test_container::draw_list_marker(uint_ptr hdc, const list_marker& marker, c
 {
     auto& cvs = *(canvas*) hdc;
 
-    if(marker.image != "")
+    if(marker.image_id)
     {
-        string url = make_url(marker.image.c_str(), marker.baseurl);
-        auto&  img = images[url];
+        auto& img = images.at(*marker.image_id);
         if(img)
         {
             ::draw_image(cvs, marker.pos, img);
@@ -339,17 +338,21 @@ void test_container::get_media_features(media_features& media) const
     media.any_pointer = media_pointer_fine;
 }
 
-void test_container::load_image(const char* src, const char* baseurl, bool /*redraw_on_ready*/)
+uint_ptr test_container::load_image(const std::string& src, const std::string& baseurl, bool /*redraw_on_ready*/)
 {
-    string url  = make_url(src, baseurl);
-    images[url] = Bitmap(url);
+    const auto url         = make_url(src.c_str(), baseurl.c_str());
+    const auto reservation = image_ids.emplace(url, image_ids.size());
+    if(reservation.second)
+    {
+        images.emplace(reservation.first->second, Bitmap(url));
+    }
+    return reservation.first->second;
 }
 
-void test_container::get_image_size(const char* src, const char* baseurl, size& sz)
+void test_container::get_image_size(uint_ptr image_id, size& sz)
 {
-    string url = make_url(src, baseurl);
-    auto&  img = images[url];
-    sz         = {(pixel_t) img.width, (pixel_t) img.height};
+    auto& img = images.at(image_id);
+    sz        = {(pixel_t) img.width, (pixel_t) img.height};
 }
 
 void draw_image_pattern(canvas& cvs, const background_layer& bg, const Bitmap& img)
@@ -411,12 +414,10 @@ void draw_image_pattern(canvas& cvs, const background_layer& bg, const Bitmap& i
     cvs.restore();
 }
 
-void test_container::draw_image(uint_ptr hdc, const background_layer& bg, const string& src, const string& base_url,
-                                const clipping* /*clip*/)
+void test_container::draw_image(uint_ptr hdc, const background_layer& bg, uint_ptr image_id, const clipping* /*clip*/)
 {
-    auto&  cvs = *(canvas*) hdc;
-    string url = make_url(src.c_str(), base_url.c_str());
-    auto&  img = images[url];
+    auto& cvs = *(canvas*) hdc;
+    auto& img = images.at(image_id);
     if(!img)
     {
         return;

@@ -45,9 +45,12 @@ class grid_test_container : public litehtml::document_container
                               const litehtml::clipping*) override
     {
     }
-    void load_image(const char*, const char*, bool) override {}
-    void get_image_size(const char*, const char*, litehtml::size&) override {}
-    void draw_image(litehtml::uint_ptr, const litehtml::background_layer&, const std::string&, const std::string&,
+    litehtml::uint_ptr load_image(const std::string&, const std::string&, bool) override
+    {
+        return 0;
+    }
+    void get_image_size(litehtml::uint_ptr, litehtml::size&) override {}
+    void draw_image(litehtml::uint_ptr, const litehtml::background_layer&, litehtml::uint_ptr,
                     const litehtml::clipping*) override
     {
     }

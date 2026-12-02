@@ -356,9 +356,9 @@ void litebrowser::web_page::set_base_url(const char* base_url)
     }
 }
 
-cairo_surface_t* litebrowser::web_page::get_image(const std::string& url)
+cairo_surface_t* litebrowser::web_page::get_image(litehtml::uint_ptr image_id)
 {
-    return m_images.get_image(url);
+    return m_images.get_image(image_id);
 }
 
 void litebrowser::web_page::show_fragment(const std::string& fragment)
@@ -1107,8 +1107,7 @@ void litebrowser::web_page::on_image_downloaded(const std::shared_ptr<image_file
         auto ptr = m_html_host->load_image(data->path());
         if(ptr)
         {
-            m_images.add_image(data->url(), ptr);
-            if(data->redraw_only())
+            if(m_images.add_image(data->image_id(), ptr))
             {
                 m_notify->redraw();
             } else
@@ -1120,14 +1119,20 @@ void litebrowser::web_page::on_image_downloaded(const std::shared_ptr<image_file
     unlink(data->path().c_str());
 }
 
-void litebrowser::web_page::load_image(const char* src, const char* baseurl, bool redraw_on_ready)
+litehtml::uint_ptr litebrowser::web_page::load_image(const std::string& src, const std::string& baseurl,
+                                                     bool redraw_on_ready)
 {
     std::string url;
-    make_url(src, baseurl, url);
+    make_url(src.c_str(), baseurl.c_str(), url);
 
-    if(m_images.reserve(url))
+    const auto reservation = m_images.reserve(url, redraw_on_ready);
+    if(reservation.render_ready)
     {
-        auto data       = std::make_shared<image_file>(url, redraw_on_ready);
+        m_notify->render();
+    }
+    if(reservation.inserted)
+    {
+        auto data       = std::make_shared<image_file>(reservation.image_id);
         auto cb_on_data = [data](void* in_data, size_t len, size_t /*downloaded*/, size_t /*total*/) {
             data->on_data(in_data, len, 0, 0);
         };
@@ -1142,6 +1147,7 @@ void litebrowser::web_page::load_image(const char* src, const char* baseurl, boo
 
         http_request(url, cb_on_data, cb_on_finish);
     }
+    return reservation.image_id;
 }
 
 void litebrowser::web_page::http_request(
@@ -1242,9 +1248,8 @@ bool litebrowser::web_page::show_select_popup(const litehtml::element::ptr& el, 
 
 //////////////////////////////////////////////////////////
 
-litebrowser::image_file::image_file(std::string url, bool redraw_on_ready) :
-    m_url(std::move(url)),
-    m_redraw_on_ready(redraw_on_ready)
+litebrowser::image_file::image_file(litehtml::uint_ptr image_id) :
+    m_image_id(image_id)
 {
 }
 

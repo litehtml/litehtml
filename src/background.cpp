@@ -103,8 +103,7 @@ namespace litehtml
             if(image_layer)
             {
                 litehtml::size img_size;
-                el->get_document()->container()->get_image_size(image_layer->url.c_str(), image_layer->base_url.c_str(),
-                                                                img_size);
+                el->get_document()->container()->get_image_size(image_layer->image_id, img_size);
                 if(img_size.width != 0_px && img_size.height != 0_px)
                 {
                     litehtml::size img_new_sz    = img_size;
@@ -185,11 +184,10 @@ namespace litehtml
     {
         if(idx >= 0 && idx < static_cast<int>(m_image.size()))
         {
-            if(m_image[idx].type == image::type_url)
+            if(m_image[idx].type == image::type_url && m_image[idx].image_id)
             {
                 auto ret      = std::make_unique<background_layer::image>();
-                ret->url      = m_image[idx].url;
-                ret->base_url = m_baseurl;
+                ret->image_id = *m_image[idx].image_id;
                 return ret;
             }
         }
@@ -727,7 +725,7 @@ namespace litehtml
                 auto image_layer = get_image_layer(idx);
                 if(image_layer)
                 {
-                    container->draw_image(hdc, layer, image_layer->url, image_layer->base_url, clip);
+                    container->draw_image(hdc, layer, image_layer->image_id, clip);
                 }
             }
             break;

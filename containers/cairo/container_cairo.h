@@ -13,30 +13,30 @@ struct container_cairo_svg_image;
 class container_cairo : public litehtml::document_container
 {
   public:
-    container_cairo()          = default;
+    container_cairo() = default;
     virtual ~container_cairo();
 
     litehtml::pixel_t pt_to_px(float pt) const override;
     litehtml::pixel_t get_default_font_size() const override;
     const char*       get_default_font_name() const override;
-    void              get_image_size(const char* src, const char* baseurl, litehtml::size& sz) override;
-    void draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer, const std::string& url,
-                    const std::string& base_url, const litehtml::clipping* clip) override;
+    void              get_image_size(litehtml::uint_ptr image_id, litehtml::size& sz) override;
+    void draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer, litehtml::uint_ptr image_id,
+                    const litehtml::clipping* clip) override;
     litehtml::uint_ptr svg_load(const char* svg_code) override;
-    litehtml::size svg_size(litehtml::uint_ptr svg_id) override;
-    void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos,
-                  const litehtml::web_color& current_color, const litehtml::clipping* clip) override;
-    void draw_solid_fill(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
-                         const litehtml::web_color& color, const litehtml::clipping* clip) override;
-    void draw_linear_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
-                              const litehtml::background_layer::linear_gradient& gradient,
-                              const litehtml::clipping*                          clip) override;
-    void draw_radial_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
-                              const litehtml::background_layer::radial_gradient& gradient,
-                              const litehtml::clipping*                          clip) override;
-    void draw_conic_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
-                             const litehtml::background_layer::conic_gradient& gradient,
-                             const litehtml::clipping*                         clip) override;
+    litehtml::size     svg_size(litehtml::uint_ptr svg_id) override;
+    void               svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos,
+                                const litehtml::web_color& current_color, const litehtml::clipping* clip) override;
+    void               draw_solid_fill(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
+                                       const litehtml::web_color& color, const litehtml::clipping* clip) override;
+    void               draw_linear_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
+                                            const litehtml::background_layer::linear_gradient& gradient,
+                                            const litehtml::clipping*                          clip) override;
+    void               draw_radial_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
+                                            const litehtml::background_layer::radial_gradient& gradient,
+                                            const litehtml::clipping*                          clip) override;
+    void               draw_conic_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
+                                           const litehtml::background_layer::conic_gradient& gradient,
+                                           const litehtml::clipping*                         clip) override;
     void draw_borders(litehtml::uint_ptr hdc, const litehtml::borders& borders, const litehtml::position& draw_pos,
                       bool root, const litehtml::clipping* clip) override;
     void draw_box_shadow(litehtml::uint_ptr hdc, const litehtml::position& box, const litehtml::border_radiuses& radius,
@@ -60,10 +60,10 @@ class container_cairo : public litehtml::document_container
     void transform_text(std::string& text, litehtml::text_transform tt) override;
 
     virtual void             make_url(const char* url, const char* basepath, std::string& out);
-    virtual cairo_surface_t* get_image(const std::string& url) = 0;
-    virtual double           get_screen_dpi() const            = 0;
-    virtual int              get_screen_width() const          = 0;
-    virtual int              get_screen_height() const         = 0;
+    virtual cairo_surface_t* get_image(litehtml::uint_ptr image_id) = 0;
+    virtual double           get_screen_dpi() const                 = 0;
+    virtual int              get_screen_width() const               = 0;
+    virtual int              get_screen_height() const              = 0;
 
     void clear_images();
 

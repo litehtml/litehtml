@@ -13,11 +13,13 @@ class win32_container : public litehtml::document_container
     typedef std::map<std::wstring, uint_ptr> images_map;
 
   protected:
-    images_map             m_images;
-    HRGN                   m_hClipRgn;
-    std::set<std::wstring> m_installed_fonts;
-    HDC                    m_tmp_hdc;
-    CRITICAL_SECTION       m_img_sync;
+    images_map                       m_images;
+    std::map<std::wstring, uint_ptr> m_image_ids;
+    std::map<uint_ptr, std::wstring> m_image_urls;
+    HRGN                             m_hClipRgn;
+    std::set<std::wstring>           m_installed_fonts;
+    HDC                              m_tmp_hdc;
+    CRITICAL_SECTION                 m_img_sync;
 
   public:
     win32_container();
@@ -36,15 +38,15 @@ class win32_container : public litehtml::document_container
 
     litehtml::pixel_t pt_to_px(float pt) const override;
     void draw_list_marker(uint_ptr hdc, const litehtml::list_marker& marker, const litehtml::clipping* clip) override;
-    void load_image(const char* src, const char* baseurl, bool redraw_on_ready) override;
-    void get_image_size(const char* src, const char* baseurl, litehtml::size& sz) override;
-    void draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer, const std::string& url,
-                    const std::string& base_url, const litehtml::clipping* clip) override;
-    void draw_solid_fill(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
-                         const litehtml::web_color& color, const litehtml::clipping* clip) override;
-    void draw_linear_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
-                              const litehtml::background_layer::linear_gradient& gradient,
-                              const litehtml::clipping*                          clip) override
+    uint_ptr load_image(const std::string& src, const std::string& baseurl, bool redraw_on_ready) override;
+    void     get_image_size(uint_ptr image_id, litehtml::size& sz) override;
+    void     draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer, uint_ptr image_id,
+                        const litehtml::clipping* clip) override;
+    void     draw_solid_fill(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
+                             const litehtml::web_color& color, const litehtml::clipping* clip) override;
+    void     draw_linear_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
+                                  const litehtml::background_layer::linear_gradient& gradient,
+                                  const litehtml::clipping*                          clip) override
     {
         (void) hdc;
         (void) layer;

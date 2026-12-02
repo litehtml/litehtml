@@ -18,13 +18,12 @@ namespace litehtml
 {
     struct list_marker
     {
-        std::string     image;
-        const char*     baseurl;
-        list_style_type marker_type;
-        web_color       color;
-        position        pos;
-        int             index;
-        uint_ptr        font;
+        std::optional<uint_ptr> image_id;
+        list_style_type         marker_type;
+        web_color               color;
+        position                pos;
+        int                     index;
+        uint_ptr                font;
     };
 
     enum mouse_event
@@ -49,10 +48,11 @@ namespace litehtml
         virtual const char*        get_default_font_name() const                                                 = 0;
         virtual void               draw_list_marker(litehtml::uint_ptr hdc, const litehtml::list_marker& marker,
                                                     const litehtml::clipping* clip)                              = 0;
-        virtual void               load_image(const char* src, const char* baseurl, bool redraw_on_ready)        = 0;
-        virtual void               get_image_size(const char* src, const char* baseurl, litehtml::size& sz)      = 0;
-        virtual void draw_image(litehtml::uint_ptr hdc, const background_layer& layer, const std::string& url,
-                                const std::string& base_url, const litehtml::clipping* clip)                     = 0;
+        virtual litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl,
+                                              bool redraw_on_ready)                                              = 0;
+        virtual void               get_image_size(litehtml::uint_ptr image_id, litehtml::size& sz)               = 0;
+        virtual void draw_image(litehtml::uint_ptr hdc, const background_layer& layer, litehtml::uint_ptr image_id,
+                                const litehtml::clipping* clip)                                                  = 0;
         virtual void draw_solid_fill(litehtml::uint_ptr hdc, const background_layer& layer, const web_color& color,
                                      const litehtml::clipping* clip)                                             = 0;
         virtual void draw_linear_gradient(litehtml::uint_ptr hdc, const background_layer& layer,

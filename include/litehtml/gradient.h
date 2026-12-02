@@ -142,9 +142,10 @@ namespace litehtml
             type_url,
             type_gradient,
         };
-        type        type = type_none;
-        std::string url;
-        gradient    m_gradient;
+        type                    type = type_none;
+        std::string             url;
+        std::optional<uint_ptr> image_id;
+        gradient                m_gradient;
 
         bool is_empty() const
         {

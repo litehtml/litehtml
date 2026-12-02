@@ -325,21 +325,32 @@ void win32_container::make_url_utf8(const char* url, const char* basepath, wstri
     make_url(utf8_to_utf16(url).c_str(), utf8_to_utf16(basepath).c_str(), out);
 }
 
-void win32_container::load_image(const char* src, const char* baseurl, bool redraw_on_ready)
+win32_container::uint_ptr win32_container::load_image(const std::string& src, const std::string& baseurl,
+                                                      bool redraw_on_ready)
 {
     wstring url;
-    make_url_utf8(src, baseurl, url);
+    make_url_utf8(src.c_str(), baseurl.c_str(), url);
 
     lock_images_cache();
-    if(m_images.count(url) == 0)
+    const auto reservation = m_image_ids.emplace(url, m_image_ids.size());
+    const auto image_id    = reservation.first->second;
+    if(reservation.second)
+    {
+        m_image_urls.emplace(image_id, url);
+    }
+    if(m_images.emplace(url, 0).second)
     {
         unlock_images_cache();
         uint_ptr img = get_image(url.c_str(), redraw_on_ready);
-        add_image(url.c_str(), img);
+        if(img)
+        {
+            add_image(url.c_str(), img);
+        }
     } else
     {
         unlock_images_cache();
     }
+    return image_id;
 }
 
 void win32_container::add_image(LPCWSTR url, uint_ptr img)
@@ -349,16 +360,13 @@ void win32_container::add_image(LPCWSTR url, uint_ptr img)
     unlock_images_cache();
 }
 
-void win32_container::get_image_size(const char* src, const char* baseurl, litehtml::size& sz)
+void win32_container::get_image_size(uint_ptr image_id, litehtml::size& sz)
 {
-    wstring url;
-    make_url_utf8(src, baseurl, url);
-
     sz.width  = 0;
     sz.height = 0;
 
     lock_images_cache();
-    images_map::iterator img = m_images.find(url);
+    images_map::iterator img = m_images.find(m_image_urls.at(image_id));
     if(img != m_images.end() && img->second)
     {
         get_img_size(img->second, sz);
@@ -402,17 +410,14 @@ void win32_container::draw_solid_fill(uint_ptr _hdc, const background_layer& lay
     release_clip(hdc);
 }
 
-void win32_container::draw_image(uint_ptr _hdc, const background_layer& layer, const string& url,
-                                 const string& base_url, const litehtml::clipping* clip)
+void win32_container::draw_image(uint_ptr _hdc, const background_layer& layer, uint_ptr image_id,
+                                 const litehtml::clipping* clip)
 {
     HDC hdc = (HDC) _hdc;
     apply_clip(hdc, clip);
 
-    wstring wurl;
-    make_url_utf8(url.c_str(), base_url.c_str(), wurl);
-
     lock_images_cache();
-    images_map::iterator img = m_images.find(wurl);
+    images_map::iterator img = m_images.find(m_image_urls.at(image_id));
     if(img != m_images.end() && img->second)
     {
         draw_img_bg(hdc, img->second, layer);

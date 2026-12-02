@@ -340,12 +340,11 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
 
     if(src_el()->css().get_display() == display_list_item)
     {
-        std::string list_image = src_el()->css().get_list_style_image();
-        if(!list_image.empty())
+        const auto& image_id = src_el()->css().get_list_style_image_id();
+        if(image_id)
         {
-            size        sz;
-            std::string list_image_baseurl = src_el()->css().get_list_style_image_baseurl();
-            src_el()->get_document()->container()->get_image_size(list_image.c_str(), list_image_baseurl.c_str(), sz);
+            size sz;
+            src_el()->get_document()->container()->get_image_size(*image_id, sz);
             m_pos.height = std::max(m_pos.height, sz.height);
         }
     }

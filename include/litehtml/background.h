@@ -33,8 +33,7 @@ namespace litehtml
         class image
         {
           public:
-            std::string url;
-            std::string base_url;
+            uint_ptr image_id;
         };
 
         struct color_point

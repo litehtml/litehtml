@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <utility>
 
 namespace
@@ -63,13 +64,13 @@ namespace
             grid_test_container::get_viewport(viewport);
             viewport.width = viewport_width;
         }
-        void get_image_size(const char*, const char*, litehtml::size& size) override
+        void get_image_size(litehtml::uint_ptr, litehtml::size& size) override
         {
             ++image_size_calls;
             size = {10, 10};
         }
-        void draw_image(litehtml::uint_ptr, const litehtml::background_layer& layer, const std::string&,
-                        const std::string&, const litehtml::clipping*) override
+        void draw_image(litehtml::uint_ptr, const litehtml::background_layer& layer, litehtml::uint_ptr,
+                        const litehtml::clipping*) override
         {
             image_box = layer.origin_box;
         }
@@ -80,6 +81,145 @@ namespace
             stops = gradient.color_points;
         }
     };
+
+    class image_container : public grid_test_container
+    {
+      public:
+        std::map<std::pair<std::string, std::string>, litehtml::uint_ptr> images;
+        std::vector<litehtml::uint_ptr>                                   sized;
+        std::vector<litehtml::uint_ptr>                                   drawn;
+        std::vector<litehtml::uint_ptr>                                   markers;
+        std::vector<litehtml::uint_ptr>                                   masks;
+        std::string                                                       base      = "original";
+        int                                                               loads     = 0;
+        int                                                               gradients = 0;
+
+        litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl, bool) override
+        {
+            ++loads;
+            return images.emplace(std::make_pair(baseurl.empty() ? base : baseurl, src), images.size()).first->second;
+        }
+        void get_image_size(litehtml::uint_ptr image_id, litehtml::size& size) override
+        {
+            sized.push_back(image_id);
+            size = {20, 10};
+        }
+        void draw_image(litehtml::uint_ptr, const litehtml::background_layer&, litehtml::uint_ptr image_id,
+                        const litehtml::clipping*) override
+        {
+            drawn.push_back(image_id);
+        }
+        void draw_list_marker(litehtml::uint_ptr, const litehtml::list_marker& marker,
+                              const litehtml::clipping*) override
+        {
+            if(marker.image_id)
+            {
+                markers.push_back(*marker.image_id);
+            }
+        }
+        void push_mask(litehtml::uint_ptr, const std::vector<litehtml::mask_layer>& layers) override
+        {
+            for(const auto& layer : layers)
+            {
+                if(layer.source.image_id)
+                {
+                    masks.push_back(*layer.source.image_id);
+                }
+            }
+        }
+        void draw_linear_gradient(litehtml::uint_ptr, const litehtml::background_layer&,
+                                  const litehtml::background_layer::linear_gradient&,
+                                  const litehtml::clipping*) override
+        {
+            ++gradients;
+        }
+    };
+
+    bool image_id_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+        for(const std::string markup :
+            {"<img id=target src=shared>", "<input id=target type=image src=shared>",
+             R"(<div id=target style='width:40px;height:30px;background-image:url(shared),linear-gradient(red,blue)'></div>)",
+             "<ul style='list-style-image:url(shared)'><li id=target>item</li></ul>",
+             "<div id=target style='width:40px;height:30px;mask-image:url(shared),linear-gradient(red,blue)'></div>"})
+        {
+            image_container container;
+            const auto      doc =
+                document::createFromString("<!doctype html><style>body{margin:0}</style>" + markup, &container);
+            ok &= check(container.loads > 0 && container.images.size() == 1, "image sources load and deduplicate");
+            const auto load_count = container.loads;
+            container.base        = "changed-after-loading";
+            doc->render(800);
+            doc->draw(0, 0, 0, nullptr);
+            ok &= check(!container.sized.empty(), "each image path sizes the saved ID");
+            ok &= check(!container.drawn.empty() || !container.markers.empty() || !container.masks.empty(),
+                        "each image path passes its saved ID to painting");
+            for(const auto* ids : {&container.sized, &container.drawn, &container.markers, &container.masks})
+            {
+                ok &= check(std::all_of(ids->begin(), ids->end(), [](uint_ptr id) { return id == 0; }),
+                            "ID zero is forwarded without interpretation");
+            }
+            doc->render(400);
+            doc->draw(0, 0, 0, nullptr);
+            ok &= check(container.loads == load_count, "layout and paint reuse IDs without loading or resolving again");
+            if(markup.find("background-image") != std::string::npos)
+            {
+                ok &= check(container.gradients == 2, "image ID state preserves adjacent gradient layers");
+            }
+        }
+
+        image_container container;
+        const auto      doc    = document::createFromString("<img id=target src=first>", &container);
+        const auto      target = doc->root()->select_one("#target");
+        target->set_attr("src", "second");
+        target->parse_attributes();
+        target->compute_styles();
+        size intrinsic;
+        target->get_content_size(intrinsic, 800);
+        ok &= check(container.sized.back() == 1, "changing an image source replaces its saved ID");
+        target->set_attr("src", "");
+        target->parse_attributes();
+        target->compute_styles();
+        container.sized.clear();
+        target->get_content_size(intrinsic, 800);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.sized.empty() && container.drawn.empty() && intrinsic.width == 0_px &&
+                        intrinsic.height == 0_px,
+                    "removing a source clears the saved ID without treating zero as absence");
+
+        const auto styled = document::createFromString(
+            "<ul style='list-style-image:url(first)'><li id=item>item</li></ul>"
+            "<div id=box style='width:30px;height:20px;background-image:url(first);mask-image:url(first)'></div>",
+            &container);
+        const auto  box         = styled->root()->select_one("#box");
+        const auto  item        = styled->root()->select_one("#item");
+        const char* replacement = "width:30px;height:20px;background-image:url(second);"
+                                  "mask-image:url(second);list-style-image:url(second)";
+        box->set_attr("style", replacement);
+        item->set_attr("style", replacement);
+        box->compute_styles();
+        item->compute_styles();
+        styled->render(800);
+        styled->draw(0, 0, 0, nullptr);
+        ok &= check(container.drawn.back() == 1 && container.markers.back() == 1 && container.masks.back() == 1,
+                    "style changes replace background, inherited list and mask IDs");
+        const char* removal = "background-image:none;mask-image:none;list-style-image:none";
+        box->set_attr("style", removal);
+        item->set_attr("style", removal);
+        box->compute_styles();
+        item->compute_styles();
+        container.drawn.clear();
+        container.markers.clear();
+        container.masks.clear();
+        styled->render(800);
+        styled->draw(0, 0, 0, nullptr);
+        ok &= check(container.drawn.empty() && container.markers.empty() && container.masks.empty(),
+                    "removing image styles clears saved image IDs");
+        return ok;
+    }
 } // namespace
 
 int main()
@@ -553,5 +693,6 @@ int main()
         relatives->root_render()->render_positioned();
         ok &= check(changing_container.viewport_calls == 1, "positioned traversal reads the viewport once");
     }
+    ok &= image_id_tests();
     return ok ? 0 : 1;
 }

@@ -480,10 +480,11 @@ namespace litehtml
         html_tag::compute_styles(recursive);
         compute_placeholder_style();
 
+        m_image_id.reset();
         if(m_type == input_type::image && !m_src.empty())
         {
             const bool redraw_on_ready = !css().get_width().is_predefined() && !css().get_height().is_predefined();
-            get_document()->container()->load_image(m_src.c_str(), nullptr, redraw_on_ready);
+            m_image_id                 = get_document()->container()->load_image(m_src, {}, redraw_on_ready);
         }
     }
 
@@ -533,7 +534,10 @@ namespace litehtml
             sz.height = 13_px;
             break;
         case input_type::image:
-            get_document()->container()->get_image_size(m_src.c_str(), nullptr, sz);
+            if(m_image_id)
+            {
+                get_document()->container()->get_image_size(*m_image_id, sz);
+            }
             if(sz.width == 0_px || sz.height == 0_px)
             {
                 const auto font = css().get_font();
@@ -734,7 +738,7 @@ namespace litehtml
     void el_input::draw_image(uint_ptr hdc, const position& pos, const std::shared_ptr<render_item>& ri,
                               const clipping* clip_chain)
     {
-        if(pos.width <= 0_px || pos.height <= 0_px)
+        if(pos.width <= 0_px || pos.height <= 0_px || !m_image_id)
         {
             return;
         }
@@ -746,7 +750,7 @@ namespace litehtml
         layer.border_box += ri->get_borders();
         layer.repeat      = background_repeat_no_repeat;
         layer.border_radius = css().get_borders().radius.calc_percents(layer.border_box.width, layer.border_box.height);
-        get_document()->container()->draw_image(hdc, layer, m_src, {}, clip_chain);
+        get_document()->container()->draw_image(hdc, layer, *m_image_id, clip_chain);
     }
 
     void el_input::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,

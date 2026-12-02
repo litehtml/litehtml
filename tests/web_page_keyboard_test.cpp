@@ -7,6 +7,8 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -97,6 +99,113 @@ namespace
         }
     };
 
+    class image_test_host : public test_host
+    {
+      public:
+        std::promise<void>       decoding_started;
+        std::promise<void>       release_decoder;
+        std::shared_future<void> released = release_decoder.get_future().share();
+        std::atomic<int>         decodes{0};
+
+        cairo_surface_t* load_image(const std::string&) override
+        {
+            if(++decodes == 1)
+            {
+                decoding_started.set_value();
+            }
+            released.wait();
+            return cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 20, 10);
+        }
+    };
+
+    class image_test_notifier : public test_notifier
+    {
+      public:
+        std::mutex              mutex;
+        std::condition_variable changed;
+        int                     renders = 0;
+        int                     redraws = 0;
+
+        void render() override
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            ++renders;
+            changed.notify_all();
+        }
+        void redraw() override
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            ++redraws;
+            changed.notify_all();
+        }
+    };
+
+    bool image_id_tests()
+    {
+        bool               ok = true;
+        cairo_images_cache cache;
+        const auto         pending = cache.reserve("image", true);
+        ok                &= check(cache.get_image(pending.image_id) == nullptr, "pending IDs have no decoded surface");
+        const auto shared  = cache.reserve("image", false);
+        ok                &= check(shared.image_id == pending.image_id && !shared.inserted,
+                                   "repeated loads reserve one ID before decoding");
+        auto* surface      = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 20, 10);
+        ok &= check(!cache.add_image(pending.image_id, surface), "intrinsic-size callers promote completion to layout");
+        auto* referenced  = cache.get_image(shared.image_id);
+        ok               &= check(referenced == surface && cairo_surface_get_reference_count(surface) == 2,
+                                  "ID lookup returns an owned reference to the completed surface");
+        cairo_surface_destroy(referenced);
+        cache.add_image(pending.image_id, nullptr);
+        ok &= check(cache.get_image(shared.image_id) == nullptr && cache.reserve("image").image_id == pending.image_id,
+                    "failed resources retain their ID and null surfaces are safe");
+        const auto failed = cache.reserve("");
+        cache.add_image(failed.image_id, nullptr);
+        ok               &= check(failed.image_id != pending.image_id && cache.reserve("").image_id == failed.image_id,
+                                  "invalid URLs still receive a stable distinct ID");
+        const auto ready  = cache.reserve("ready");
+        cache.add_image(ready.image_id, cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1));
+        ok &= check(cache.reserve("ready", false).render_ready && !cache.reserve("ready", false).render_ready,
+                    "late intrinsic-size callers request layout once for an already-ready resource");
+
+        const auto image_path =
+            std::filesystem::temp_directory_path() / ("litehtml-webpage-image-" + std::to_string(getpid()) + ".data");
+        {
+            std::ofstream image(image_path);
+            image << "test image data";
+        }
+        auto       host       = std::make_shared<image_test_host>();
+        auto       notifier   = std::make_shared<image_test_notifier>();
+        auto       page       = std::make_shared<litebrowser::web_page>(host.get(), notifier, 1);
+        auto       decoding   = host->decoding_started.get_future();
+        const auto image_url  = "file://localhost" + image_path.string();
+        const auto first      = page->load_image(image_url, {}, true);
+        const bool started    = decoding.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+        ok                   &= check(started, "local image request reaches the decoder");
+        const auto again      = page->load_image(image_path.filename().string(),
+                                                 "file://localhost" + image_path.parent_path().string() + "/", false);
+        ok                   &= check(first == again, "equivalent resolved URLs reuse the pending webpage ID");
+        litehtml::size dimensions;
+        page->get_image_size(first, dimensions);
+        ok &= check(dimensions.width == 0_px && dimensions.height == 0_px, "pending webpage images report zero size");
+        host->release_decoder.set_value();
+        {
+            std::unique_lock<std::mutex> lock(notifier->mutex);
+            ok &= check(notifier->changed.wait_for(lock, std::chrono::seconds(10),
+                                                   [&] { return notifier->renders + notifier->redraws > 0; }),
+                        "image completion notifies the host");
+            ok &= check(notifier->renders == 1 && notifier->redraws == 0,
+                        "a shared intrinsic-size image completes with layout rather than redraw");
+        }
+        page->get_image_size(first, dimensions);
+        ok &= check(dimensions.width == 20_px && dimensions.height == 10_px,
+                    "decoding updates dimensions without changing the webpage ID");
+        ok &= check(page->load_image(image_url, {}, true) == first && host->decodes == 1,
+                    "ready images retain their ID and are not decoded again");
+        page->stop_loading();
+        std::filesystem::remove(image_path);
+        return ok;
+    }
+
     std::vector<int> selected_flags(const litehtml::element::ptr& el)
     {
         std::vector<int> flags;
@@ -142,7 +251,7 @@ int main()
         return 1;
     }
 
-    bool ok = true;
+    bool ok = image_id_tests();
 
     const auto html_path =
         std::filesystem::temp_directory_path() / ("litehtml-webpage-keyboard-" + std::to_string(getpid()) + ".html");

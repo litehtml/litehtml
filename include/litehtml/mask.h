@@ -27,7 +27,6 @@ namespace litehtml
         bool              no_clip = false;
         background_repeat repeat  = background_repeat_repeat;
         image             source;
-        std::string       base_url;
         mask_mode         mode      = mask_mode_match_source;
         mask_composite    composite = mask_composite_add;
     };

@@ -14,9 +14,9 @@ public:
     virtual pixel_t             get_default_font_size() const = 0;
     virtual const char*         get_default_font_name() const = 0;
     virtual void                draw_list_marker(litehtml::uint_ptr hdc, const litehtml::list_marker& marker, const litehtml::clipping* clip) = 0;
-    virtual void                load_image(const char* src, const char* baseurl, bool redraw_on_ready) = 0;
-    virtual void                get_image_size(const char* src, const char* baseurl, litehtml::size& sz) = 0;
-    virtual void                draw_image(litehtml::uint_ptr hdc, const background_layer& layer, const std::string& url, const std::string& base_url, const litehtml::clipping* clip) = 0;
+    virtual litehtml::uint_ptr   load_image(const std::string& src, const std::string& baseurl, bool redraw_on_ready) = 0;
+    virtual void                get_image_size(litehtml::uint_ptr image_id, litehtml::size& sz) = 0;
+    virtual void                draw_image(litehtml::uint_ptr hdc, const background_layer& layer, litehtml::uint_ptr image_id, const litehtml::clipping* clip) = 0;
     virtual litehtml::uint_ptr svg_load(const char* svg_code) { return 0; }
     virtual litehtml::size svg_size(litehtml::uint_ptr svg_id) { return {}; }
     virtual void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos, const litehtml::web_color& current_color, const litehtml::clipping* clip) {}
@@ -258,20 +258,41 @@ virtual void draw_list_marker(uint_ptr hdc, const litehtml::list_marker& marker,
 ```
 
 Draws the list marker. Use the parameter **marker** to find the marker type and position.
+`marker.image_id` is an `std::optional<uint_ptr>` containing the ID returned by
+[load_image](#load_image) for an image marker. An empty optional means no image;
+a contained value of 0 is still an image ID. Retrieve the image by ID, not by URL.
 
 ### load_image
 ```cpp
-virtual void load_image(const char* src, const char* baseurl, bool redraw_on_ready);
+virtual litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl, bool redraw_on_ready);
 ```
 
-You can preload image in this function. litehtml does not cache the images, so you have to create own images cache if you need it.
+Resolve **src** against **baseurl** (or the container's current base URL when
+**baseurl** is empty), reserve a container-owned image entry, and return its ID.
+Repeated loads of the same resolved URL must reuse the same ID. Always return an
+ID, even for invalid URLs, pending downloads, or failed decoding. litehtml stores
+and forwards IDs without interpreting their values, including 0.
+
+IDs must remain valid for the container's lifetime. Keep the entry's identity
+when its decoded image becomes available; do not use a pending or replaceable
+decoded-surface pointer as the ID. The container owns image resources; litehtml
+only retains IDs, not the image data.
+
+Loading may be synchronous or delayed. **redraw_on_ready** is true when a redraw
+is sufficient, and false when the image's intrinsic dimensions require a new
+layout. For shared asynchronous loads, re-layout takes precedence if any caller
+passes false. On completion, update the resource associated with the same ID and
+notify the host to render/redraw as appropriate.
 
 ### get_image_size
 ```cpp
-virtual void get_image_size(const char* src, const char* baseurl, litehtml::size& sz);
+virtual void get_image_size(litehtml::uint_ptr image_id, litehtml::size& sz);
 ```
 
-Fill the **sz** parameter with image width and height.
+Fill **sz** with the width and height of the image identified by **image_id**,
+the value previously returned by [load_image](#load_image). Do not resolve URLs
+again. For unavailable images, return zero dimensions or the container's
+placeholder dimensions; an ID itself does not indicate load success.
 
 ### svg_load
 ```cpp
@@ -357,10 +378,14 @@ public:
 
 ### draw_image
 ```cpp
-virtual void draw_image(litehtml::uint_ptr hdc, const background_layer& layer, const std::string& url, const std::string& base_url, const litehtml::clipping* clip);
+virtual void draw_image(litehtml::uint_ptr hdc, const background_layer& layer, litehtml::uint_ptr image_id, const litehtml::clipping* clip);
 ```
 
-Draw the image in this function. The parameter ```layer``` describes the image position and size. The ```url``` and ```base_url``` parameters are the image source.
+Draw the image identified by **image_id**, previously returned by
+[load_image](#load_image). The parameter **layer** describes its position and
+size. Retrieve the resource by ID without resolving its URL again; unavailable
+images may draw nothing or a placeholder. Apply **clip** as with other draw
+callbacks. This callback also paints `<input type="image">` images.
 
 
 ### draw_solid_fill
@@ -490,8 +515,12 @@ Called before drawing everything an element paints when its computed `mask-image
 * `clip_box` — mask painting area from `mask-clip`; ignored when `no_clip` is true.
 * `border_box` — border box of the masked element.
 * `repeat` — `mask-repeat` (`background_repeat_*` values).
-* `source` — `url` or gradient image, or `none` for a transparent layer.
-* `base_url` — base URL for a URL source.
+* `source` — URL image, gradient image, or `none` for a transparent layer.
+  For a URL image, `source.image_id` contains the saved opaque ID returned by
+  `load_image` (including a possible value of 0). Use it to retrieve the image;
+  an empty optional means no image was loaded. `source.url` is source metadata,
+  not a resource lookup key. A missing or failed mask image remains transparent
+  black.
 * `mode` — `mask_mode_alpha`, `mask_mode_luminance` or `mask_mode_match_source` (which is alpha for image sources).
 * `composite` — `mask_composite_add`, `mask_composite_subtract`, `mask_composite_intersect` or `mask_composite_exclude`.
 

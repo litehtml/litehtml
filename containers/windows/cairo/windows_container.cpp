@@ -176,9 +176,17 @@ std::string windows_container::resolve_color(const std::string& color) const
     return std::move(std::string());
 }
 
-cairo_surface_t* windows_container::get_image(const std::string& url)
+litehtml::uint_ptr windows_container::load_image(const std::string& src, const std::string& baseurl,
+                                                 bool redraw_on_ready)
 {
-    return nullptr;
+    std::string url;
+    make_url(src.c_str(), baseurl.c_str(), url);
+    return m_images.reserve(url, redraw_on_ready).image_id;
+}
+
+cairo_surface_t* windows_container::get_image(litehtml::uint_ptr image_id)
+{
+    return m_images.get_image(image_id);
 }
 
 double windows_container::get_screen_dpi() const
