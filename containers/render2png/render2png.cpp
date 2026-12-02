@@ -107,10 +107,6 @@ namespace html2png
         {
         }
 
-        void load_image([[maybe_unused]] const char* src, [[maybe_unused]] const char* baseurl,
-                        [[maybe_unused]] bool redraw_on_ready) override
-        {
-        }
         void set_caption([[maybe_unused]] const char* caption) override {}
 
         std::string urlDecode(const std::string& SRC)
@@ -133,17 +129,19 @@ namespace html2png
             }
             return (ret);
         }
-        cairo_surface_t* get_image(const std::string& _url) override
+        litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl,
+                                      bool /*redraw_on_ready*/) override
         {
-            std::string url = urlDecode(_url);
-            if(url.empty())
+            std::string path;
+            make_url(src.c_str(), baseurl.c_str(), path);
+            const auto reservation = m_images.reserve(path);
+            if(!reservation.inserted)
             {
-                return nullptr;
+                return reservation.image_id;
             }
-
-            cairo_surface_t* image_surface = m_images.get_image(url);
-
-            if(!image_surface)
+            const auto       url           = urlDecode(path);
+            cairo_surface_t* image_surface = nullptr;
+            if(!url.empty())
             {
                 auto pixbuf = gdk_pixbuf_new_from_file(url.c_str(), nullptr);
 
@@ -164,16 +162,19 @@ namespace html2png
                         gdk_cairo_set_source_pixbuf(cr, pixbuf, 0, 0);
                         cairo_paint(cr);
                         cairo_destroy(cr);
-                        m_images.add_image(url, image_surface);
-                        // add_image doesn't increase reference. We must do it manually
-                        image_surface = cairo_surface_reference(image_surface);
                     }
 
                     g_object_unref(pixbuf);
                 }
             }
 
-            return image_surface;
+            m_images.add_image(reservation.image_id, image_surface);
+            return reservation.image_id;
+        }
+
+        cairo_surface_t* get_image(litehtml::uint_ptr image_id) override
+        {
+            return m_images.get_image(image_id);
         }
 
         double get_screen_dpi() const override

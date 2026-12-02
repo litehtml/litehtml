@@ -331,28 +331,32 @@ void LiteHtmlView::draw_list_marker(litehtml::uint_ptr hdc, const litehtml::list
                                     const litehtml::clipping* clip)
 {
     std::cout << "draw_list_marker" << std::endl;
-    if(!marker.image.empty())
+    if(marker.image_id)
     {
         std::cout << "    image marker" << std::endl;
     }
 }
 
-void LiteHtmlView::load_image(const char* src, const char* baseurl, bool redraw_on_ready)
+litehtml::uint_ptr LiteHtmlView::load_image(const std::string& src, const std::string& baseurl, bool redraw_on_ready)
 {
     std::cout << "load_image" << std::endl;
 
     std::string url;
-    make_url(src, baseurl, url);
-    if(m_images.find(url.c_str()) == m_images.end())
+    make_url(src.c_str(), baseurl.c_str(), url);
+    const auto reservation = m_image_ids.emplace(url, m_image_ids.size());
+    const auto image_id    = reservation.first->second;
+    if(reservation.second)
     {
+        m_images.emplace(image_id, nullptr);
         BEntry entry(url.c_str(), true);
         if(entry.Exists())
         {
             std::cout << "    Loading bitmap from file" << std::endl;
-            BBitmap* img  = BTranslationUtils::GetBitmap(url.c_str());
-            m_images[url] = img;
+            BBitmap* img          = BTranslationUtils::GetBitmap(url.c_str());
+            m_images.at(image_id) = img;
         }
     }
+    return image_id;
 }
 
 void LiteHtmlView::make_url(const char* url, const char* basepath, std::string& out)
@@ -399,41 +403,32 @@ void LiteHtmlView::set_base_url(const char* base_url)
     //}
 }
 
-void LiteHtmlView::get_image_size(const char* src, const char* baseurl, litehtml::size& sz)
+void LiteHtmlView::get_image_size(litehtml::uint_ptr image_id, litehtml::size& sz)
 {
     std::cout << "get_image_size" << std::endl;
-    std::string url;
-    make_url(src, NULL, url);
-    const auto& miter(m_images.find(url.c_str()));
-    if(m_images.end() != miter)
+    sz        = {};
+    auto* img = m_images.at(image_id);
+    if(img)
     {
-        BBitmap* img  = (BBitmap*) miter->second;
-        BRect    size = img->Bounds();
-        sz.width      = size.Width();
-        sz.height     = size.Height();
+        BRect size = img->Bounds();
+        sz.width   = size.Width();
+        sz.height  = size.Height();
         std::cout << "    width: " << +sz.width << ", height: " << +sz.height << std::endl;
     }
 }
 
-void LiteHtmlView::draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer, const std::string& url,
-                              const std::string& base_url, const litehtml::clipping* clip)
+void LiteHtmlView::draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
+                              litehtml::uint_ptr image_id, const litehtml::clipping* clip)
 {
-    draw_image(hdc, url.c_str(), base_url.c_str(), layer.border_box);
+    draw_image(hdc, image_id, layer.border_box);
 }
 
-void LiteHtmlView::draw_image(litehtml::uint_ptr hdc, const char* src, const char* baseurl,
-                              const litehtml::position& pos)
+void LiteHtmlView::draw_image(litehtml::uint_ptr hdc, litehtml::uint_ptr image_id, const litehtml::position& pos)
 {
-    std::string url;
-    make_url(src, baseurl, url);
-    const auto& img = m_images.find(url.c_str());
-    if(img != m_images.end())
+    auto* img = m_images.at(image_id);
+    if(img)
     {
-        if(img->second)
-        {
-            DrawBitmap(img->second, BPoint(pos.x, pos.y)); // TODO support scaling
-            // draw_txdib(cr, img->second.get(), pos.x, pos.y, pos.width, pos.height);
-        }
+        DrawBitmap(img, BPoint(pos.x, pos.y)); // TODO support scaling
     }
 }
 

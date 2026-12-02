@@ -85,13 +85,12 @@ namespace litebrowser
 
     class image_file
     {
-        int         m_fd = -1;
-        std::string m_path;
-        std::string m_url;
-        bool        m_redraw_on_ready;
+        int                m_fd = -1;
+        std::string        m_path;
+        litehtml::uint_ptr m_image_id;
 
       public:
-        explicit image_file(std::string url, bool redraw_on_ready);
+        explicit image_file(litehtml::uint_ptr image_id);
         void on_data(void* data, size_t len, size_t downloaded, size_t total);
         void close() const
         {
@@ -107,15 +106,9 @@ namespace litebrowser
         }
 
         [[nodiscard]]
-        const std::string& url() const
+        litehtml::uint_ptr image_id() const
         {
-            return m_url;
-        }
-
-        [[nodiscard]]
-        bool redraw_only() const
-        {
-            return m_redraw_on_ready;
+            return m_image_id;
         }
     };
 
@@ -171,16 +164,17 @@ namespace litebrowser
         void open(const std::string& url, const std::string& fragment);
         void open_post(const std::string& url, const litehtml::form_data& data, const std::string& fragment);
 
-        void             get_viewport(litehtml::position& viewport) const override;
-        void             on_anchor_click(const char* url, const litehtml::element::ptr& el) override;
-        void             set_cursor(const char* cursor) override;
-        void             import_css(std::string& text, const std::string& url, std::string& baseurl) override;
-        void             set_caption(const char* caption) override;
-        void             set_base_url(const char* base_url) override;
-        cairo_surface_t* get_image(const std::string& url) override;
-        void             make_url(const char* url, const char* basepath, std::string& out) override;
-        void             load_image(const char* src, const char* baseurl, bool redraw_on_ready) override;
-        void             on_mouse_event(const litehtml::element::ptr& el, litehtml::mouse_event event) override;
+        void               get_viewport(litehtml::position& viewport) const override;
+        void               on_anchor_click(const char* url, const litehtml::element::ptr& el) override;
+        void               set_cursor(const char* cursor) override;
+        void               import_css(std::string& text, const std::string& url, std::string& baseurl) override;
+        void               set_caption(const char* caption) override;
+        void               set_base_url(const char* base_url) override;
+        cairo_surface_t*   get_image(litehtml::uint_ptr image_id) override;
+        void               make_url(const char* url, const char* basepath, std::string& out) override;
+        litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl,
+                                      bool redraw_on_ready) override;
+        void               on_mouse_event(const litehtml::element::ptr& el, litehtml::mouse_event event) override;
         void   on_focus_change(const litehtml::element::ptr& el, const char* element_id, litehtml::control_type type,
                                const litehtml::control_data& data) override;
         void   get_text_data(const litehtml::element::ptr& el, litehtml::text_control_data& data) override;

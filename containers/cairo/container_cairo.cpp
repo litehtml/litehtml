@@ -490,12 +490,9 @@ litehtml::pixel_t container_cairo::get_default_font_size() const
 void container_cairo::draw_list_marker(litehtml::uint_ptr hdc, const litehtml::list_marker& marker,
                                        const litehtml::clipping* clip)
 {
-    if(!marker.image.empty())
+    if(marker.image_id)
     {
-        std::string url;
-        make_url(marker.image.c_str(), marker.baseurl, url);
-
-        auto img = get_image(url);
+        auto img = get_image(*marker.image_id);
         if(img)
         {
             auto* cr = reinterpret_cast<cairo_t*>(hdc);
@@ -625,12 +622,9 @@ void container_cairo::draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtm
     cairo_restore(cr);
 }
 
-void container_cairo::get_image_size(const char* src, const char* baseurl, litehtml::size& sz)
+void container_cairo::get_image_size(litehtml::uint_ptr image_id, litehtml::size& sz)
 {
-    std::string url;
-    make_url(src, baseurl, url);
-
-    auto img = get_image(url);
+    auto img = get_image(image_id);
     if(img)
     {
         sz.width  = cairo_image_surface_get_width(img);
@@ -804,9 +798,9 @@ void container_cairo::clip_background_layer(cairo_t* cr, const litehtml::backgro
 }
 
 void container_cairo::draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
-                                 const std::string& url, const std::string& base_url, const litehtml::clipping* clip)
+                                 litehtml::uint_ptr image_id, const litehtml::clipping* clip)
 {
-    if(url.empty() || (layer.clip_box.width == 0_px && layer.clip_box.height == 0_px))
+    if(layer.clip_box.width == 0_px && layer.clip_box.height == 0_px)
     {
         return;
     }
@@ -817,10 +811,7 @@ void container_cairo::draw_image(litehtml::uint_ptr hdc, const litehtml::backgro
 
     clip_background_layer(cr, layer);
 
-    std::string img_url;
-    make_url(url.c_str(), base_url.c_str(), img_url);
-
-    auto* bgbmp = get_image(img_url);
+    auto* bgbmp = get_image(image_id);
     if(bgbmp)
     {
         int image_width  = litehtml::round_f(layer.origin_box.width);
@@ -1557,7 +1548,6 @@ cairo_surface_t* container_cairo::build_mask_surface(const mask_group_state& sta
 
         litehtml::background source;
         source.m_image.push_back(layer.source);
-        source.m_baseurl = layer.base_url;
         source.draw_layer(reinterpret_cast<litehtml::uint_ptr>(layer_cr), 0, bg_layer, this, nullptr);
 
         cairo_destroy(layer_cr);

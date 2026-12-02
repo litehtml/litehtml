@@ -68,7 +68,10 @@ excerpt, not a complete class:
 class app_container : public container_cairo
 {
 public:
-    cairo_surface_t* get_image(const std::string& url) override;
+    litehtml::uint_ptr load_image(const std::string& src,
+                                 const std::string& baseurl,
+                                 bool redraw_on_ready) override;
+    cairo_surface_t* get_image(litehtml::uint_ptr image_id) override;
     double get_screen_dpi() const override;
     int get_screen_width() const override;
     int get_screen_height() const override;
@@ -83,11 +86,16 @@ See the [`document_container` interface](../../include/litehtml/document_contain
 for the full list. To use Pango for the font callbacks, include
 `container_cairo_pango.h` and derive from `container_cairo_pango` instead.
 
-`get_image` must return a referenced Cairo image surface, or `nullptr` if the
-image is unavailable. The container destroys the returned reference after use;
+`load_image` resolves the source/base URL and returns a stable, container-owned
+ID even if the image is pending or unavailable. Repeated resolved URLs reuse
+the same ID. `get_image(image_id)` must return a referenced Cairo image surface,
+or `nullptr` if the image is unavailable. The container destroys the returned reference after use;
 retain a separate reference if your application caches the surface. The default
 `make_url` ignores the base path and copies the URL unchanged; override it if
 your application needs relative URL resolution.
+Resolution belongs in `load_image`, not sizing/drawing. The supplied
+[`cairo_images_cache`](cairo_images_cache.h) reserves stable IDs and supports
+ID-based lookup and completion, including null pending/failed resources.
 
 Once the host container is complete, create and lay out a document, then pass
 a valid Cairo context as the drawing handle:

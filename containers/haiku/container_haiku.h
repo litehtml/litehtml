@@ -43,8 +43,9 @@ class LiteHtmlView : public BView, public litehtml::document_container
     virtual litehtml::pixel_t  pt_to_px(float pt) const override;
     virtual litehtml::pixel_t  get_default_font_size() const override;
     virtual const char*        get_default_font_name() const override;
-    virtual void               load_image(const char* src, const char* baseurl, bool redraw_on_ready) override;
-    virtual void               get_image_size(const char* src, const char* baseurl, litehtml::size& sz) override;
+    virtual litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl,
+                                          bool redraw_on_ready) override;
+    virtual void               get_image_size(litehtml::uint_ptr image_id, litehtml::size& sz) override;
     virtual void draw_borders(litehtml::uint_ptr hdc, const litehtml::borders& borders,
                               const litehtml::position& draw_pos, bool root, const litehtml::clipping* clip) override;
     virtual void draw_list_marker(litehtml::uint_ptr hdc, const litehtml::list_marker& marker,
@@ -59,8 +60,8 @@ class LiteHtmlView : public BView, public litehtml::document_container
     // virtual void						get_language(litehtml::tstring& language, litehtml::tstring & culture) const
     // override;
     virtual void link(const std::shared_ptr<litehtml::document>& ptr, const litehtml::element::ptr& el) override;
-    virtual void draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer, const std::string& url,
-                            const std::string& base_url, const litehtml::clipping* clip) override;
+    virtual void draw_image(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
+                            litehtml::uint_ptr image_id, const litehtml::clipping* clip) override;
     virtual void draw_solid_fill(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
                                  const litehtml::web_color& color, const litehtml::clipping* clip) override;
 
@@ -97,14 +98,14 @@ class LiteHtmlView : public BView, public litehtml::document_container
 
   protected:
     void         make_url(const char* url, const char* basepath, std::string& out);
-    virtual void draw_image(litehtml::uint_ptr hdc, const char* src, const char* baseurl,
-                            const litehtml::position& pos);
+    virtual void draw_image(litehtml::uint_ptr hdc, litehtml::uint_ptr image_id, const litehtml::position& pos);
 
   private:
-    litehtml::document::ptr               m_html;
-    std::map<const std::string, BBitmap*> m_images;
-    std::string                           m_base_url;
-    std::string                           m_url;
+    litehtml::document::ptr                   m_html;
+    std::map<std::string, litehtml::uint_ptr> m_image_ids;
+    std::map<litehtml::uint_ptr, BBitmap*>    m_images;
+    std::string                               m_base_url;
+    std::string                               m_url;
 };
 
 #endif

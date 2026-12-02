@@ -61,16 +61,17 @@ namespace litehtml
         std::string dump_get_name() override;
 
       private:
-        input_type          m_type = input_type::text;
-        std::optional<bool> m_checked;
-        std::string         m_name;
-        std::string         m_value;
-        std::string         m_initial_value;
-        std::string         m_src;
-        std::string         m_alt;
-        std::string         m_placeholder;
-        text_control_data   m_text;
-        pixel_t             m_text_scroll = 0_px;
+        input_type              m_type = input_type::text;
+        std::optional<bool>     m_checked;
+        std::string             m_name;
+        std::string             m_value;
+        std::string             m_initial_value;
+        std::string             m_src;
+        std::optional<uint_ptr> m_image_id;
+        std::string             m_alt;
+        std::string             m_placeholder;
+        text_control_data       m_text;
+        pixel_t                 m_text_scroll = 0_px;
 
         style                     m_placeholder_style;
         std::unique_ptr<html_tag> m_placeholder_el;

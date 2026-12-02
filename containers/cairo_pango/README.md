@@ -53,7 +53,10 @@ excerpt, not a complete class:
 class app_container : public container_cairo_pango
 {
 public:
-    cairo_surface_t* get_image(const std::string& url) override;
+    litehtml::uint_ptr load_image(const std::string& src,
+                                 const std::string& baseurl,
+                                 bool redraw_on_ready) override;
+    cairo_surface_t* get_image(litehtml::uint_ptr image_id) override;
     double get_screen_dpi() const override;
     int get_screen_width() const override;
     int get_screen_height() const override;

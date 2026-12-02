@@ -1458,10 +1458,10 @@ namespace litehtml
             });
         }
         pixel_t inline_offset    = 0_px;
-        auto inline_processed = ri->for_inline_boxes([&](const position& box_, bool first, bool last) {
-            position box  = box_;
-            box.x        += x;
-            box.y        += y;
+        auto    inline_processed = ri->for_inline_boxes([&](const position& box_, bool first, bool last) {
+            position box       = box_;
+            box.x             += x;
+            box.y             += y;
             position unbroken  = box;
             unbroken.x        -= inline_offset;
             unbroken.width     = inline_width;
@@ -1480,7 +1480,7 @@ namespace litehtml
 
             // Table captions sit outside the table box; the table's own box is painted below the
             // top captions and above the bottom ones (CSS 2.1 17.4).
-            const pixel_t v_offset = ri->get_draw_vertical_offset();
+            const pixel_t v_offset  = ri->get_draw_vertical_offset();
             border_box.y           += v_offset;
             border_box.height      -= v_offset;
             border_box.height      -= ri->get_draw_vertical_bottom_offset();
@@ -1495,8 +1495,8 @@ namespace litehtml
             } else
             {
                 // A box split across columns is painted once per fragment.
-                const pixel_t origin_x = ri->pos().x + x;
-                const pixel_t origin_y = ri->pos().y + y;
+                const pixel_t origin_x     = ri->pos().x + x;
+                const pixel_t origin_y     = ri->pos().y + y;
                 pixel_t       total_height = 0_px;
                 for(const auto& fragment : fragments)
                 {
@@ -1505,9 +1505,9 @@ namespace litehtml
                 pixel_t offset = 0_px;
                 for(size_t i = 0; i < fragments.size(); i++)
                 {
-                    position box  = fragments[i];
-                    box.x        += origin_x;
-                    box.y        += origin_y;
+                    position box       = fragments[i];
+                    box.x             += origin_x;
+                    box.y             += origin_y;
                     position unbroken  = box;
                     unbroken.y        -= offset;
                     unbroken.height    = total_height;
@@ -1616,14 +1616,10 @@ namespace litehtml
         list_marker lm;
 
         size img_size;
-        if(css().get_list_style_image() != "")
+        lm.image_id = css().get_list_style_image_id();
+        if(lm.image_id)
         {
-            lm.image   = css().get_list_style_image();
-            lm.baseurl = css().get_list_style_image_baseurl().c_str();
-            get_document()->container()->get_image_size(lm.image.c_str(), lm.baseurl, img_size);
-        } else
-        {
-            lm.baseurl = nullptr;
+            get_document()->container()->get_image_size(*lm.image_id, img_size);
         }
 
         pixel_t ln_height = css().line_height().computed_value;

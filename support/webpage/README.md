@@ -195,13 +195,22 @@ document beyond the page's lifetime.
 
 ## Loading and lifetime
 
-- `load_image(path)` receives the path of a downloaded temporary file. Decode
+- The document callback `web_page::load_image(src, baseurl, redraw_on_ready)`
+  accepts string references, resolves the URL once per load call, and returns a
+  stable opaque image ID, including for pending or failed resources. Repeated
+  resolved URLs share an ID and one request. Size/draw operations retrieve the
+  resource using that ID without resolving URLs again.
+- `html_host_interface::load_image(path)` receives the path of a downloaded temporary file. Decode
   it during the call and return an owned Cairo surface reference, or `nullptr`
   on failure. The page takes ownership of that reference and removes the file
   after the call. Check the Cairo surface status before returning it.
 - `is_downloading()` reports whether the request pool has queued or active
   work; it is not a success indicator. Image completion can request either a
-  redraw or a new layout through the notifier.
+  redraw or a new layout through the notifier. If any caller sharing the image
+  needs intrinsic-size layout (`redraw_on_ready=false`), completion requests
+  `render()` rather than `redraw()`. A caller introducing that requirement after
+  the image is ready also requests layout. IDs remain valid for the page/container
+  lifetime; decoding updates resources without replacing IDs.
 - Call `stop_loading()` from an owner thread while the page, host and notifier
   are still valid, without holding locks needed by their callbacks. It cancels
   active requests and joins the workers; do not call it from a worker

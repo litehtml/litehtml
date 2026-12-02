@@ -10,7 +10,8 @@ namespace litehtml
 
     class el_image : public html_tag
     {
-        std::string m_src;
+        std::string             m_src;
+        std::optional<uint_ptr> m_image_id;
 
       public:
         el_image(const document::ptr& doc);

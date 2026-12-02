@@ -64,7 +64,6 @@ namespace litehtml
 
         layer.border_box = border_box;
         layer.source     = m_image[idx];
-        layer.base_url   = m_baseurl;
         layer.repeat     = static_cast<background_repeat>(list_value(m_repeat, idx, background_repeat_repeat));
         layer.mode       = static_cast<mask_mode>(list_value(m_mode, idx, mask_mode_match_source));
         layer.composite  = static_cast<mask_composite>(list_value(m_composite, idx, mask_composite_add));
@@ -86,11 +85,10 @@ namespace litehtml
 
         litehtml::size mask_size(layer.origin_box.width, layer.origin_box.height);
 
-        if(layer.source.type == image::type_url)
+        if(layer.source.type == image::type_url && layer.source.image_id)
         {
             litehtml::size image_size;
-            el->get_document()->container()->get_image_size(layer.source.url.c_str(), layer.base_url.c_str(),
-                                                            image_size);
+            el->get_document()->container()->get_image_size(*layer.source.image_id, image_size);
             if(image_size.width != 0_px && image_size.height != 0_px)
             {
                 litehtml::size image_size_scaled = image_size;

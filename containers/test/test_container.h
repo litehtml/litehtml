@@ -8,10 +8,11 @@ using namespace canvas_ity;
 class test_container : public document_container
 {
   public:
-    int                      width;
-    int                      height;
-    string                   basedir;
-    std::map<string, Bitmap> images;
+    int                             width;
+    int                             height;
+    string                          basedir;
+    std::map<std::string, uint_ptr> image_ids;
+    std::map<uint_ptr, Bitmap>      images;
 
     test_container(int width, int height, string basedir) :
         width(width),
@@ -30,21 +31,20 @@ class test_container : public document_container
     pixel_t     pt_to_px(float pt) const override;
     pixel_t     get_default_font_size() const override;
     const char* get_default_font_name() const override;
-    void        load_image(const char* src, const char* baseurl, bool redraw_on_ready) override;
-    void        get_image_size(const char* src, const char* baseurl, size& sz) override;
-    void        draw_image(uint_ptr hdc, const background_layer& layer, const string& url, const string& base_url,
-                           const clipping* clip) override;
-    void        draw_solid_fill(uint_ptr hdc, const background_layer& layer, const web_color& color,
-                                const clipping* clip) override;
-    void        draw_linear_gradient(uint_ptr hdc, const background_layer& layer,
-                                     const background_layer::linear_gradient& gradient, const clipping* clip) override;
-    void        draw_radial_gradient(uint_ptr hdc, const background_layer& layer,
-                                     const background_layer::radial_gradient& gradient, const clipping* clip) override;
-    void        draw_conic_gradient(uint_ptr hdc, const background_layer& layer,
-                                    const background_layer::conic_gradient& gradient, const clipping* clip) override;
-    void        draw_borders(uint_ptr hdc, const borders& borders, const position& draw_pos, bool root,
-                             const clipping* clip) override;
-    void        draw_list_marker(uint_ptr hdc, const list_marker& marker, const clipping* clip) override;
+    uint_ptr    load_image(const std::string& src, const std::string& baseurl, bool redraw_on_ready) override;
+    void        get_image_size(uint_ptr image_id, size& sz) override;
+    void draw_image(uint_ptr hdc, const background_layer& layer, uint_ptr image_id, const clipping* clip) override;
+    void draw_solid_fill(uint_ptr hdc, const background_layer& layer, const web_color& color,
+                         const clipping* clip) override;
+    void draw_linear_gradient(uint_ptr hdc, const background_layer& layer,
+                              const background_layer::linear_gradient& gradient, const clipping* clip) override;
+    void draw_radial_gradient(uint_ptr hdc, const background_layer& layer,
+                              const background_layer::radial_gradient& gradient, const clipping* clip) override;
+    void draw_conic_gradient(uint_ptr hdc, const background_layer& layer,
+                             const background_layer::conic_gradient& gradient, const clipping* clip) override;
+    void draw_borders(uint_ptr hdc, const borders& borders, const position& draw_pos, bool root,
+                      const clipping* clip) override;
+    void draw_list_marker(uint_ptr hdc, const list_marker& marker, const clipping* clip) override;
     void draw_combobox_marker(uint_ptr hdc, const position& pos, const web_color& color, const clipping* clip) override;
     void draw_checkbox_marker(uint_ptr hdc, const position& pos, const web_color& color, const clipping* clip) override;
     element::ptr create_element(const char* /*tag_name*/, const string_map& /*attributes*/,

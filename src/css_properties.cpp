@@ -363,11 +363,12 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
         el->get_property<int>(_list_style_position_, true, list_style_position_outside, offset(m_list_style_position)));
 
     m_list_style_image = el->get_property<std::string>(_list_style_image_, true, "", offset(m_list_style_image));
+    m_list_style_image_id.reset();
     if(!m_list_style_image.empty())
     {
         m_list_style_image_baseurl =
             el->get_property<std::string>(_list_style_image_baseurl_, true, "", offset(m_list_style_image_baseurl));
-        doc->container()->load_image(m_list_style_image.c_str(), m_list_style_image_baseurl.c_str(), true);
+        m_list_style_image_id = doc->container()->load_image(m_list_style_image, m_list_style_image_baseurl, true);
     }
 
     m_order = el->get_property<int>(_order_, false, 0, offset(m_order));
@@ -749,6 +750,7 @@ void litehtml::css_properties::compute_background(const html_tag* el, const docu
 
     for(auto& image : m_bg.m_image)
     {
+        image.image_id.reset();
         switch(image.type)
         {
 
@@ -757,7 +759,7 @@ void litehtml::css_properties::compute_background(const html_tag* el, const docu
         case image::type_url:
             if(!image.url.empty())
             {
-                doc->container()->load_image(image.url.c_str(), m_bg.m_baseurl.c_str(), true);
+                image.image_id = doc->container()->load_image(image.url, m_bg.m_baseurl, true);
             }
             break;
         case image::type_gradient:
@@ -809,6 +811,7 @@ void litehtml::css_properties::compute_mask(const html_tag* el, const document::
 
     for(auto& image : m_mask.m_image)
     {
+        image.image_id.reset();
         switch(image.type)
         {
         case image::type_none:
@@ -816,7 +819,7 @@ void litehtml::css_properties::compute_mask(const html_tag* el, const document::
         case image::type_url:
             if(!image.url.empty())
             {
-                doc->container()->load_image(image.url.c_str(), m_mask.m_baseurl.c_str(), true);
+                image.image_id = doc->container()->load_image(image.url, m_mask.m_baseurl, true);
             }
             break;
         case image::type_gradient:

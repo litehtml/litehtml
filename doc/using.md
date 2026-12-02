@@ -332,7 +332,25 @@ So, you have the position of the named anchor and now you can scroll your docume
 
 ## Images
 
-litehtml does not cache the images. So if you want to increase the performance, you have to create your own images cache. Also, you can implement the delayed images loading. Start image downloading in [document_container::load_image](document_container.md#load_image) function. If the image is not loaded return fake sizes and draw placeholder. When the image is loaded call ```litehtml::document::render```, and redraw the page.
+Image resources belong to the container. In
+[document_container::load_image](document_container.md#load_image), resolve the
+`const std::string& src` and `const std::string& baseurl` parameters and return
+a stable `uint_ptr` image ID. An empty base URL selects the container's current
+base URL. Repeated loads of the same resolved URL reuse the ID, even while
+loading or after failure. Always return an ID; litehtml treats every value,
+including 0, as opaque and retains it for later use.
+
+[get_image_size](document_container.md#get_image_size) and
+[draw_image](document_container.md#draw_image) receive that saved ID instead of
+source/base URLs. List markers and mask layers also carry saved IDs. Keep IDs
+valid for the container's lifetime, and look up the decoded resource by ID
+without re-resolving URLs during layout or drawing.
+
+For delayed loading, reserve the ID before starting the download. Until ready,
+report zero or placeholder dimensions and draw nothing or a placeholder. Update
+the same entry when decoding completes. If any caller passed
+`redraw_on_ready=false`, call `document::render` and redraw; otherwise a redraw
+is sufficient. The separate inline SVG callbacks retain their existing contract.
 
 ## Support for CSS media features
 
