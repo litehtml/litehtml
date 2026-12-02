@@ -221,6 +221,46 @@ double html_widget::get_dpi()
     return 96.0;
 }
 
+namespace
+{
+    // Full Unicode case mapping provided by GLib
+    class glib_case_mapper : public container_cairo::text_case_mapper
+    {
+        static std::string take_string(gchar* str)
+        {
+            std::string ret = str ? str : "";
+            g_free(str);
+            return ret;
+        }
+
+      public:
+        std::string to_upper(const std::string& text) const override
+        {
+            return take_string(g_utf8_strup(text.c_str(), static_cast<gssize>(text.size())));
+        }
+        std::string to_lower(const std::string& text) const override
+        {
+            return take_string(g_utf8_strdown(text.c_str(), static_cast<gssize>(text.size())));
+        }
+        std::string to_title(char32_t ch) const override
+        {
+            std::string ret;
+            litehtml::append_char(ret, g_unichar_totitle(ch));
+            return ret;
+        }
+        bool is_word_char(char32_t ch) const override
+        {
+            return g_unichar_isalnum(ch) || g_unichar_ismark(ch);
+        }
+    };
+} // namespace
+
+void html_widget::transform_text(std::string& text, litehtml::text_transform tt)
+{
+    static const glib_case_mapper mapper;
+    container_cairo::apply_text_transform(text, tt, mapper);
+}
+
 int html_widget::get_screen_width()
 {
     auto display = Gdk::Display::get_default();

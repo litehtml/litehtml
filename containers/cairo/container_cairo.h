@@ -13,6 +13,26 @@ struct container_cairo_svg_image;
 class container_cairo : public litehtml::document_container
 {
   public:
+    // Case mapping used by apply_text_transform(). The default implementation maps ASCII letters only; derived
+    // containers override it to provide Unicode-aware mapping.
+    class text_case_mapper
+    {
+      public:
+        virtual ~text_case_mapper() = default;
+
+        virtual std::string to_upper(const std::string& text) const;
+        virtual std::string to_lower(const std::string& text) const;
+        // Title-case form of the first letter of a word (may expand to several characters)
+        virtual std::string to_title(char32_t ch) const;
+        virtual bool        is_word_char(char32_t ch) const;
+
+      protected:
+        virtual char32_t upper(char32_t ch) const;
+        virtual char32_t lower(char32_t ch) const;
+    };
+
+    static void apply_text_transform(std::string& text, litehtml::text_transform tt, const text_case_mapper& mapper);
+
     container_cairo() = default;
     virtual ~container_cairo();
 

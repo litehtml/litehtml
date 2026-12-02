@@ -194,6 +194,7 @@ namespace litebrowser
         double get_screen_dpi() const override;
         int    get_screen_width() const override;
         int    get_screen_height() const override;
+        void   transform_text(std::string& text, litehtml::text_transform tt) override;
 
         void show_fragment(const std::string& fragment);
         void show_fragment_and_reset()

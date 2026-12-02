@@ -2,6 +2,8 @@
 #include "el_text.h"
 #include "render_item.h"
 #include "document_container.h"
+#include "utf8_strings.h"
+#include <algorithm>
 
 namespace
 {
@@ -16,6 +18,92 @@ namespace
         }();
         return css;
     }
+
+    // Same word separation rules as container_cairo::text_case_mapper::is_word_char()
+    bool is_word_char(char32_t ch)
+    {
+        if(ch < 0x80)
+        {
+            return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+        }
+        if(ch <= 0xBF)
+        {
+            return ch == 0xAA || ch == 0xB5 || ch == 0xBA;
+        }
+        return ch != 0xD7 && ch != 0xF7 && (ch < 0x2000 || ch > 0x206F) && (ch < 0x3000 || ch > 0x303F);
+    }
+
+    // Finds the last character rendered by el. Returns false if el renders no characters (the search must go on),
+    // otherwise sets ch to the character or to 0 if el breaks the inline flow.
+    bool last_char_in(const litehtml::element::ptr& el, char32_t& ch)
+    {
+        if(el->is_comment())
+        {
+            return false;
+        }
+        if(el->is_break())
+        {
+            ch = 0;
+            return true;
+        }
+        if(el->is_text())
+        {
+            std::string text;
+            el->get_text(text);
+            if(text.empty())
+            {
+                return false;
+            }
+            int idx = static_cast<int>(text.size());
+            litehtml::prev_utf8_char(text, idx);
+            ch = litehtml::read_utf8_char(text, idx);
+            return true;
+        }
+        const litehtml::style_display display = el->css().get_display();
+        if(display == litehtml::display_none)
+        {
+            return false;
+        }
+        if(display != litehtml::display_inline)
+        {
+            ch = 0;
+            return true;
+        }
+        const auto& children = el->children();
+        for(auto it = children.rbegin(); it != children.rend(); ++it)
+        {
+            if(last_char_in(*it, ch))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Returns the character that precedes el in the inline flow, or 0 at the start of a line box/block.
+    char32_t prev_char(litehtml::element::ptr el)
+    {
+        while(auto parent = el->parent())
+        {
+            const auto& children = parent->children();
+            auto        it       = std::find(children.begin(), children.end(), el);
+            while(it != children.begin())
+            {
+                --it;
+                char32_t ch = 0;
+                if(last_char_in(*it, ch))
+                {
+                    return ch;
+                }
+            }
+            if(parent->css().get_display() != litehtml::display_inline)
+            {
+                break;
+            }
+            el = parent;
+        }
+        return 0;
+    }
 } // namespace
 
 litehtml::el_text::el_text(const char* text, const document::ptr& doc) :
@@ -25,8 +113,7 @@ litehtml::el_text::el_text(const char* text, const document::ptr& doc) :
     {
         m_text = text;
     }
-    m_use_transformed = false;
-    m_draw_spaces     = true;
+    m_draw_spaces = true;
 }
 
 void litehtml::el_text::get_content_size(size& sz, pixel_t /*max_width*/)
@@ -70,12 +157,33 @@ void litehtml::el_text::compute_styles(bool /*recursive*/)
 
     if(m_css->get_text_transform() != text_transform_none)
     {
-        m_transformed_text = m_text;
-        m_use_transformed  = true;
-        get_document()->container()->transform_text(m_transformed_text, m_css->get_text_transform());
+        std::string transformed = m_text;
+        // A word may be split between several elements (e.g. "T<span>his</span>"). Its continuation must not be
+        // capitalized, so the leading part of the text that continues the previous word is kept as is.
+        std::string word_tail;
+        if(m_css->get_text_transform() == text_transform_capitalize && is_word_char(prev_char(shared_from_this())))
+        {
+            int idx = 0;
+            while(idx < static_cast<int>(m_text.size()))
+            {
+                int next = idx;
+                if(!is_word_char(read_utf8_char(m_text, next)))
+                {
+                    break;
+                }
+                idx = next;
+            }
+            word_tail   = m_text.substr(0, idx);
+            transformed = m_text.substr(idx);
+        }
+        if(!transformed.empty())
+        {
+            get_document()->container()->transform_text(transformed, m_css->get_text_transform());
+        }
+        m_transformed_text = word_tail + transformed;
     } else
     {
-        m_use_transformed = false;
+        m_transformed_text.reset();
     }
 
     element::ptr p = parent();
@@ -97,18 +205,15 @@ void litehtml::el_text::compute_styles(bool /*recursive*/)
     if(is_white_space())
     {
         m_transformed_text = " ";
-        m_use_transformed  = true;
     } else
     {
         if(m_text == "\t")
         {
             m_transformed_text = "    ";
-            m_use_transformed  = true;
         }
         if(m_text == "\n" || m_text == "\r")
         {
             m_transformed_text = "";
-            m_use_transformed  = true;
         }
     }
 
@@ -126,8 +231,7 @@ void litehtml::el_text::compute_styles(bool /*recursive*/)
     } else
     {
         m_size.height = fm.height;
-        m_size.width  = get_document()->container()->text_width(
-            m_use_transformed ? m_transformed_text.c_str() : m_text.c_str(), font);
+        m_size.width  = get_document()->container()->text_width(display_text().c_str(), font);
     }
     m_draw_spaces = fm.draw_spaces;
 }
@@ -156,8 +260,7 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
             if(font)
             {
                 web_color color = el_parent->css().get_color();
-                doc->container()->draw_text(hdc, m_use_transformed ? m_transformed_text.c_str() : m_text.c_str(), font,
-                                            color, pos, clip_chain);
+                doc->container()->draw_text(hdc, display_text().c_str(), font, color, pos, clip_chain);
             }
         }
     }

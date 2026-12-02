@@ -86,6 +86,12 @@ See the [`document_container` interface](../../include/litehtml/document_contain
 for the full list. To use Pango for the font callbacks, include
 `container_cairo_pango.h` and derive from `container_cairo_pango` instead.
 
+The default `transform_text` implements CSS `text-transform` with ASCII-only
+case mapping. For Unicode text, override it and call
+`container_cairo::apply_text_transform(text, tt, mapper)` with a class derived
+from `container_cairo::text_case_mapper` (for example, one based on GLib's
+`g_utf8_strup`/`g_utf8_strdown`, as `support/gtkmm4` does).
+
 `load_image` resolves the source/base URL and returns a stable, container-owned
 ID even if the image is pending or unavailable. Repeated resolved URLs reuse
 the same ID. `get_image(image_id)` must return a referenced Cairo image surface,
