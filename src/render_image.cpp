@@ -319,10 +319,13 @@ void litehtml::render_item_image::calc_intrinsic_size()
     // and inline layouts size a replaced element from its intrinsic size, so the paddings, the
     // borders and the margins have to be added; otherwise e.g. a padded submit button loses them.
     m_intrinsic_min_size.width = m_intrinsic_max_size.width = intrinsic_width + content_offset_width();
-    // Compressible replaced element: a percentage width contributes 0 to the min-content size
-    if(!css().get_width().is_predefined() && css().get_width().has_percentage())
+    // Cyclic percentage widths and max-widths make replaced content compressible, but its
+    // minimum width and outer offsets still contribute to ancestor automatic minimum sizes.
+    if((!width.is_predefined() && width.has_percentage()) ||
+       (!css().get_max_width().is_predefined() && css().get_max_width().has_percentage()))
     {
-        m_intrinsic_min_size.width = 0_px;
+        m_intrinsic_min_size.width =
+            bound(css().get_min_width(), box_sizing_width()).value_or(0_px) + content_offset_width();
     }
     m_intrinsic_min_size.height = m_intrinsic_max_size.height = sz.height + content_offset_height();
 }
