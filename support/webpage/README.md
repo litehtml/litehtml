@@ -200,7 +200,20 @@ document beyond the page's lifetime.
   stable opaque image ID, including for pending or failed resources. Repeated
   resolved URLs share an ID and one request. Size/draw operations retrieve the
   resource using that ID without resolving URLs again.
-- `html_host_interface::load_image(path)` receives the path of a downloaded temporary file. Decode
+- Image sources also accept [Data URLs](https://www.rfc-editor.org/rfc/rfc2397.html):
+  `data:[<mediatype>][;base64],<data>`. Percent-encoded and Base64 payloads
+  are decoded locally and synchronously, without entering the request pool,
+  using the same temporary-file host decoder and image cache. Optional MIME
+  metadata does not change the image formats supported by the host.
+  Decoding follows the [WHATWG Data URL processor](https://fetch.spec.whatwg.org/#data-url-processor):
+  percent escapes are decoded before Base64, literal `+` is preserved, Base64
+  allows ASCII whitespace and omitted padding, and URL fragments are excluded.
+  As in URL parsing, leading/trailing C0 controls and spaces and all tabs and
+  newlines are removed from the source first.
+  Malformed Data URLs and image-decoding failures retain a stable image ID
+  with no surface, like other failed image loads.
+- `html_host_interface::load_image(path)` receives the path of a temporary file
+  containing downloaded or locally decoded image bytes. Decode
   it during the call and return an owned Cairo surface reference, or `nullptr`
   on failure. The page takes ownership of that reference and removes the file
   after the call. Check the Cairo surface status before returning it.

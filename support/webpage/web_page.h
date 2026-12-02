@@ -88,16 +88,26 @@ namespace litebrowser
         int                m_fd = -1;
         std::string        m_path;
         litehtml::uint_ptr m_image_id;
+        bool               m_failed = false;
 
       public:
         explicit image_file(litehtml::uint_ptr image_id);
         void on_data(void* data, size_t len, size_t downloaded, size_t total);
-        void close() const
+        void close()
         {
-            if(m_fd > 0)
+            if(m_fd >= 0)
             {
-                ::close(m_fd);
+                if(::close(m_fd) != 0)
+                {
+                    m_failed = true;
+                }
+                m_fd = -1;
             }
+        }
+        [[nodiscard]]
+        bool valid() const
+        {
+            return !m_failed && !m_path.empty();
         }
         [[nodiscard]]
         const std::string& path() const

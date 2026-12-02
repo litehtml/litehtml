@@ -14,6 +14,7 @@
 #include <fstream>
 #include <future>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <vector>
@@ -140,6 +141,149 @@ namespace
         }
     };
 
+    class data_image_test_host : public test_host
+    {
+      public:
+        int         decodes = 0;
+        bool        png     = false;
+        std::string bytes;
+        std::string path;
+
+        cairo_surface_t* load_image(const std::string& filename) override
+        {
+            ++decodes;
+            path = filename;
+            std::ifstream input(filename, std::ios::binary);
+            bytes.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+            auto* surface = png ? cairo_image_surface_create_from_png(filename.c_str())
+                                : cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
+            if(cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS)
+            {
+                cairo_surface_destroy(surface);
+                return nullptr;
+            }
+            return surface;
+        }
+    };
+
+    class data_image_test_notifier : public test_notifier
+    {
+      public:
+        int              renders = 0;
+        int              redraws = 0;
+        std::atomic<int> updates{0};
+
+        void render() override
+        {
+            ++renders;
+        }
+        void redraw() override
+        {
+            ++redraws;
+        }
+        void update_state() override
+        {
+            ++updates;
+        }
+    };
+
+    bool data_image_tests()
+    {
+        bool ok       = true;
+        auto host     = std::make_shared<data_image_test_host>();
+        auto notifier = std::make_shared<data_image_test_notifier>();
+        auto page     = std::make_shared<litebrowser::web_page>(host.get(), notifier, 1);
+
+        const std::string png_base64 =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+        const std::string png_percent = "%89%50%4E%47%0D%0A%1A%0A%00%00%00%0D%49%48%44%52%00%00%00%01%00%00%00%01"
+                                        "%08%02%00%00%00%90%77%53%DE%00%00%00%0C%49%44%41%54%78%9C%63%F8%CF%C0%00"
+                                        "%00%03%01%01%00%C9%FE%92%EF%00%00%00%00%49%45%4E%44%AE%42%60%82";
+        host->png                     = true;
+        const auto first = page->load_image("data:image/png;base64," + png_base64, "https://example.invalid/", true);
+        litehtml::size dimensions;
+        page->get_image_size(first, dimensions);
+        ok                   &= check(dimensions.width == 1_px && dimensions.height == 1_px,
+                                      "Base64 Data URLs decode a real PNG synchronously");
+        const auto png_bytes  = host->bytes;
+        ok                   &= check(!host->path.empty() && !std::filesystem::exists(host->path),
+                                      "Data URL temporary files are removed after decoding");
+        const auto again      = page->load_image("data:image/png;base64," + png_base64, "/different/base/", false);
+        ok &= check(first == again && host->decodes == 1 && notifier->redraws == 1 && notifier->renders == 1,
+                    "Data URLs share IDs across bases and promote ready images to layout once");
+        page->load_image("data:image/png;base64," + png_base64, {}, false);
+        ok &= check(notifier->renders == 1, "repeated intrinsic-size loads do not request layout again");
+        const auto percent = page->load_image("data:image/png," + png_percent, {}, false);
+        page->get_image_size(percent, dimensions);
+        ok &= check(dimensions.width == 1_px && dimensions.height == 1_px && host->bytes == png_bytes &&
+                        notifier->renders == 2,
+                    "percent-encoded PNG bytes and intrinsic-size completion match Base64 loading");
+
+        host->png = false;
+        struct decode_case
+        {
+            const char* url;
+            std::string bytes;
+        };
+        const std::vector<decode_case> cases = {
+            {"DATA:;BASE64,SGVsbG8=", "Hello"},
+            {"data:image/unknown;charset=UTF-8; base64  ,SGVs%62G8%3D", "Hello"},
+            {"data:;base64,SGVsbG8", "Hello"},
+            {"data:;base64, S G%09V%0As%0Db%0CG8= ", "Hello"},
+            {"data:;base64,AAECA/7/", std::string("\0\1\2\3\xfe\xff", 6)},
+            {"data:;base64,%2Bw%3D%3D", std::string("\xfb", 1)},
+            {"data:;base64,+w==", std::string("\xfb", 1)},
+            {"data:;base64,TQ==#not-base64", "M"},
+            {"data:,%00%01%aF+", std::string("\0\1\xaf+", 4)},
+            {"data:,a+b,c?d%23e#fragment", "a+b,c?d#e"},
+            {"data:;charset=UTF-8,%25%2G%1%", "%%2G%1%"},
+            {"data:image/png;base64=value,SGVsbG8=", "SGVsbG8="},
+            {"data:image/png;base64;other=value,SGVsbG8=", "SGVsbG8="},
+            {" \x01" "data:;base64,\n  SGVs\r\nbG8=\t\x1f ", "Hello"},
+            {"data:,a\tb\nc\rd e", "abcd e"},
+        };
+        for(const auto& item : cases)
+        {
+            const int before = host->decodes;
+            page->load_image(item.url, "file:///ignored/", true);
+            ok &= check(host->decodes == before + 1 && host->bytes == item.bytes,
+                        "Data URL payload matches the specification's exact bytes");
+            ok &= check(!std::filesystem::exists(host->path), "decoded Data URL temporary file is cleaned up");
+        }
+
+        const char* invalid[]     = {"data:image/png;base64", "data:image/png#fragment,ignored",
+                                     "data:;base64,A",        "data:;base64,A===",
+                                     "data:;base64,AA=",      "data:;base64,AA===",
+                                     "data:;base64,AA=A",     "data:;base64,AAAA!",
+                                     "data:;base64,-_==",     "data:;base64,%FF",
+                                     "data:;base64,AA%Q0"};
+        const int   before        = host->decodes;
+        const int   notifications = notifier->renders + notifier->redraws;
+        for(const auto* url : invalid)
+        {
+            const auto id  = page->load_image(url, {}, true);
+            ok            &= check(page->get_image(id) == nullptr, "malformed Data URLs retain a failed image ID");
+            ok &= check(page->load_image(url, {}, false) == id, "malformed Data URLs retain their cached ID");
+        }
+        ok &= check(host->decodes == before && notifier->renders + notifier->redraws == notifications,
+                    "malformed Data URLs do not reach the image decoder or notify success");
+
+        host->png             = true;
+        const auto bad_image  = page->load_image("data:image/png,not-a-png", {}, true);
+        ok                   &= check(page->get_image(bad_image) == nullptr && !std::filesystem::exists(host->path),
+                                      "invalid image content fails decoding and removes its temporary file");
+        const auto empty      = page->load_image("data:,", {}, false);
+        ok &= check(page->get_image(empty) == nullptr && host->bytes.empty() && !std::filesystem::exists(host->path),
+                    "empty Data URLs reach the decoder and clean up on failure");
+        const int failed_decodes = host->decodes;
+        ok &= check(page->load_image("data:image/png,not-a-png", {}, false) == bad_image &&
+                        host->decodes == failed_decodes && notifier->renders + notifier->redraws == notifications,
+                    "failed image decodes remain cached without successful completion notifications");
+        ok &= check(!page->is_downloading() && notifier->updates == 0, "Data URL loading never enqueues network work");
+        page->stop_loading();
+        return ok;
+    }
+
     bool image_id_tests()
     {
         bool               ok = true;
@@ -251,7 +395,8 @@ int main()
         return 1;
     }
 
-    bool ok = image_id_tests();
+    bool ok  = data_image_tests();
+    ok      &= image_id_tests();
 
     const auto html_path =
         std::filesystem::temp_directory_path() / ("litehtml-webpage-keyboard-" + std::to_string(getpid()) + ".html");
