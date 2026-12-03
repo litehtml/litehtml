@@ -603,21 +603,24 @@ litehtml calls this function to load stylesheet. You have to download CSS file r
 
 Every drawing function receives a ```const litehtml::clipping* clip``` argument instead of the
 former ```set_clip```/```del_clip``` pair. It is a non-owning, stack allocated one-way linked list of
-clipping regions; every node contains the clipping rectangle and the border radiuses that have to be
-applied:
+clipping regions. Each node describes a rounded rectangle or an unrounded band that clips only one
+axis. Use the current drawing bounds on an unclipped axis:
 
 ```cpp
 class clipping
 {
 public:
-    using apply_func_t = std::function<void(const position&, const border_radiuses&)>;
+    using apply_func_t = std::function<void(const clipping&)>;
 
     clipping() = default;
-    explicit clipping(const position& pos, const border_radiuses& bdr_radius, const clipping* parent = nullptr) noexcept;
+    explicit clipping(const position& pos, const border_radiuses& bdr_radius, const clipping* parent = nullptr,
+                      bool clip_x = true, bool clip_y = true) noexcept;
 
     const position&        pos() const noexcept;
     const border_radiuses& radius() const noexcept;
     const clipping*        parent() const noexcept;
+    bool                   clips_x() const noexcept;
+    bool                   clips_y() const noexcept;
 
     // Calls func for every clipping region, innermost first.
     void apply(const apply_func_t& func) const;
@@ -631,8 +634,18 @@ of the draw call. A typical implementation clips the Cairo context with every no
 ```cpp
 void container::apply_clip(cairo_t* cr, const litehtml::clipping* clip)
 {
-    litehtml::clipping::apply(clip, [cr, this](const litehtml::position& pos, const litehtml::border_radiuses& radius) {
-        rounded_rectangle(cr, pos, radius);
+    litehtml::clipping::apply(clip, [cr, this](const litehtml::clipping& region) {
+        const auto& pos = region.pos();
+        if (region.clips_x() && region.clips_y()) {
+            rounded_rectangle(cr, pos, region.radius());
+        } else {
+            double left, top, right, bottom;
+            cairo_clip_extents(cr, &left, &top, &right, &bottom);
+            cairo_new_path(cr);
+            cairo_rectangle(cr, region.clips_x() ? pos.x.value() : left, region.clips_y() ? pos.y.value() : top,
+                            region.clips_x() ? pos.width.value() : right - left,
+                            region.clips_y() ? pos.height.value() : bottom - top);
+        }
         cairo_clip(cr);
     });
 }

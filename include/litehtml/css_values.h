@@ -437,7 +437,7 @@ namespace litehtml
     // ==========================================================
     // CSS Property: overflow
     // ==========================================================
-    inline constexpr auto overflow_strings = split_css_values<6>("visible;hidden;scroll;auto;no-display;no-content");
+    inline constexpr auto overflow_strings = split_css_values<5>("visible;hidden;scroll;auto;clip");
 
     enum overflow
     {
@@ -445,9 +445,13 @@ namespace litehtml
         overflow_hidden,
         overflow_scroll,
         overflow_auto,
-        overflow_no_display,
-        overflow_no_content
+        overflow_clip
     };
+
+    constexpr bool is_scrollable_overflow(overflow value)
+    {
+        return value == overflow_hidden || value == overflow_scroll || value == overflow_auto;
+    }
 
     // ==========================================================
     // CSS Property: background-size

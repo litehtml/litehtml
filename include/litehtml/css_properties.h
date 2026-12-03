@@ -39,7 +39,8 @@ namespace litehtml
         element_position        m_el_position    = element_position_static;
         css_direction           m_direction      = css_direction_ltr;
         text_align              m_text_align     = text_align_left;
-        overflow                m_overflow       = overflow_visible;
+        overflow                m_overflow_x     = overflow_visible;
+        overflow                m_overflow_y     = overflow_visible;
         white_space             m_white_space    = white_space_normal;
         style_display           m_display        = display_inline;
         visibility              m_visibility     = visibility_visible;
@@ -171,8 +172,8 @@ namespace litehtml
         text_align get_text_align() const;
         void       set_text_align(text_align mTextAlign);
 
-        overflow get_overflow() const;
-        void     set_overflow(overflow mOverflow);
+        overflow get_overflow_x() const;
+        overflow get_overflow_y() const;
 
         white_space get_white_space() const;
         void        set_white_space(white_space mWhiteSpace);
@@ -451,14 +452,14 @@ namespace litehtml
         m_text_align = mTextAlign;
     }
 
-    inline overflow css_properties::get_overflow() const
+    inline overflow css_properties::get_overflow_x() const
     {
-        return m_overflow;
+        return m_overflow_x;
     }
 
-    inline void css_properties::set_overflow(overflow mOverflow)
+    inline overflow css_properties::get_overflow_y() const
     {
-        m_overflow = mOverflow;
+        return m_overflow_y;
     }
 
     inline white_space css_properties::get_white_space() const

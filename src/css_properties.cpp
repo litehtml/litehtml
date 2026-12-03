@@ -28,7 +28,16 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
         static_cast<appearance>(el->get_property<int>(_appearance_, false, appearance_none, offset(m_appearance)));
     m_box_sizing = static_cast<box_sizing>(
         el->get_property<int>(_box_sizing_, false, box_sizing_content_box, offset(m_box_sizing)));
-    m_overflow = static_cast<overflow>(el->get_property<int>(_overflow_, false, overflow_visible, offset(m_overflow)));
+    const auto overflow_x =
+        static_cast<overflow>(el->get_property<int>(_overflow_x_, false, overflow_visible, offset(m_overflow_x)));
+    const auto overflow_y =
+        static_cast<overflow>(el->get_property<int>(_overflow_y_, false, overflow_visible, offset(m_overflow_y)));
+    const auto compute_overflow = [](overflow value, overflow other) {
+        // A clip axis stays non-scrollable even when the other axis scrolls.
+        return value == overflow_visible && is_scrollable_overflow(other) ? overflow_auto : value;
+    };
+    m_overflow_x = compute_overflow(overflow_x, overflow_y);
+    m_overflow_y = compute_overflow(overflow_y, overflow_x);
     m_text_align =
         static_cast<text_align>(el->get_property<int>(_text_align_, true, text_align_left, offset(m_text_align)));
     m_vertical_align = static_cast<vertical_align>(
@@ -982,7 +991,8 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("direction", css_values(css_direction_strings).value_by_index(m_direction));
     ret.emplace_back("text_align", css_values(text_align_strings).value_by_index(m_text_align));
     ret.emplace_back("font_size", m_font_size.to_string());
-    ret.emplace_back("overflow", css_values(overflow_strings).value_by_index(m_overflow));
+    ret.emplace_back("overflow-x", css_values(overflow_strings).value_by_index(m_overflow_x));
+    ret.emplace_back("overflow-y", css_values(overflow_strings).value_by_index(m_overflow_y));
     ret.emplace_back("white_space", css_values(white_space_strings).value_by_index(m_white_space));
     ret.emplace_back("visibility", css_values(visibility_strings).value_by_index(m_visibility));
     ret.emplace_back("appearance", css_values(appearance_strings).value_by_index(m_appearance));
@@ -1055,7 +1065,8 @@ std::string litehtml::css_properties::layout_signature() const
     add_int("float", static_cast<int>(m_float));
     add_int("clear", static_cast<int>(m_clear));
     add_int("box_sizing", static_cast<int>(m_box_sizing));
-    add_int("overflow", static_cast<int>(m_overflow));
+    add_int("overflow_x", static_cast<int>(m_overflow_x));
+    add_int("overflow_y", static_cast<int>(m_overflow_y));
     add_int("container_type", static_cast<int>(m_container_type));
     add("z_index", m_z_index.to_string());
     add_int("transform_count", static_cast<int>(m_transform.size()));

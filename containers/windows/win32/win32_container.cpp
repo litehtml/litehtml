@@ -443,9 +443,17 @@ void win32_container::apply_clip(HDC hdc, const litehtml::clipping* clip)
     POINT ptView = {0, 0};
     GetWindowOrgEx(hdc, &ptView);
 
-    litehtml::clipping::apply(clip, [&](const litehtml::position& pos, const litehtml::border_radiuses&) {
-        HRGN rgn =
-            CreateRectRgn(pos.left() - ptView.x, pos.top() - ptView.y, pos.right() - ptView.x, pos.bottom() - ptView.y);
+    litehtml::clipping::apply(clip, [&](const litehtml::clipping& region) {
+        const auto& pos    = region.pos();
+        RECT        bounds = {};
+        if((!region.clips_x() || !region.clips_y()) && GetClipBox(hdc, &bounds) == ERROR)
+        {
+            OutputDebugStringA("litehtml: GetClipBox failed while applying overflow clipping\n");
+        }
+        HRGN rgn = CreateRectRgn((region.clips_x() ? static_cast<int>(pos.left()) : bounds.left) - ptView.x,
+                                 (region.clips_y() ? static_cast<int>(pos.top()) : bounds.top) - ptView.y,
+                                 (region.clips_x() ? static_cast<int>(pos.right()) : bounds.right) - ptView.x,
+                                 (region.clips_y() ? static_cast<int>(pos.bottom()) : bounds.bottom) - ptView.y);
         if(m_hClipRgn)
         {
             CombineRgn(m_hClipRgn, m_hClipRgn, rgn, RGN_AND);

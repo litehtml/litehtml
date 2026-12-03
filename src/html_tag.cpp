@@ -338,22 +338,7 @@ namespace litehtml
            (m_css->get_list_style_type() != list_style_type_none || m_css->get_list_style_image() != ""))
         {
             clipping marker_clipping;
-            if(m_css->get_overflow() > overflow_visible)
-            {
-                position border_box  = pos;
-                border_box          += ri->get_paddings();
-                border_box          += ri->get_borders();
-
-                border_radiuses bdr_radius =
-                    m_css->get_borders().radius.calc_percents(border_box.width, border_box.height);
-
-                bdr_radius -= ri->get_borders();
-                bdr_radius -= ri->get_paddings();
-
-                marker_clipping = clipping(pos, bdr_radius, clip_chain);
-                clip_chain      = &marker_clipping;
-            }
-
+            clip_chain = ri->make_children_clipping(x, y, clip_chain, marker_clipping);
             draw_list_marker(hdc, pos, clip_chain, ri);
         }
     }

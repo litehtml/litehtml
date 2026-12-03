@@ -139,7 +139,9 @@ Note, the ```x``` and ```y``` parameters are screen relative. The ```clip``` par
 
 ## Scrolling of the internal elements
 
-The content of a block can be scrolled when element has CSS property ```overflow: auto``` or ```overflow: scroll```. To make this possible call ```document::on_scroll``` function:
+`document::on_scroll` scrolls a block in each axis whose computed overflow is `auto` or `scroll`.
+The existing `element::h_scroll` and `element::v_scroll` functions also allow programmatic scrolling
+on a `hidden` axis. Neither path scrolls a `visible` or `clip` axis.
 ```cpp
 std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
 ```

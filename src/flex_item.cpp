@@ -240,6 +240,9 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
     if(!el->css().get_min_width().is_auto_or_none())
     {
         min_size = width_value(el->css().get_min_width()) + el->render_offset_width();
+    } else if(is_scrollable_overflow(el->css().get_overflow_x()))
+    {
+        min_size = el->content_offset_width();
     } else if(width.is_auto_or_none())
     {
         min_size = el->get_intrinsic_min_size().width;
@@ -519,6 +522,10 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
     if(intrinsic_min_height)
     {
         min_size = intrinsic_height;
+    } else if(!is_table && el->css().get_min_height().is_auto_or_none() &&
+              is_scrollable_overflow(el->css().get_overflow_y()))
+    {
+        min_size = el->content_offset_height();
     } else if(el->css().get_min_height().is_predefined())
     {
         if(!height_is_auto)
