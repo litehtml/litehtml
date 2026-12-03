@@ -1730,8 +1730,20 @@ void container_cairo::transform_text(std::string& text, litehtml::text_transform
 
 void container_cairo::apply_clip(cairo_t* cr, const litehtml::clipping* clip)
 {
-    litehtml::clipping::apply(clip, [cr, this](const litehtml::position& pos, const litehtml::border_radiuses& radius) {
-        rounded_rectangle(cr, pos, radius);
+    litehtml::clipping::apply(clip, [cr, this](const litehtml::clipping& region) {
+        const auto& pos = region.pos();
+        if(region.clips_x() && region.clips_y())
+        {
+            rounded_rectangle(cr, pos, region.radius());
+        } else
+        {
+            double left, top, right, bottom;
+            cairo_clip_extents(cr, &left, &top, &right, &bottom);
+            cairo_new_path(cr);
+            cairo_rectangle(cr, region.clips_x() ? pos.x.value() : left, region.clips_y() ? pos.y.value() : top,
+                            region.clips_x() ? pos.width.value() : right - left,
+                            region.clips_y() ? pos.height.value() : bottom - top);
+        }
         cairo_clip(cr);
     });
 }

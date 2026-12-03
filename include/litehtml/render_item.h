@@ -263,12 +263,16 @@ namespace litehtml
 
         bool is_h_scrollable(const pixel_t dx) const
         {
-            return m_scroll_view ? m_scroll_view->is_h_scrollable(dx) : false;
+            const auto overflow_x = css().get_overflow_x();
+            return m_scroll_view && is_visible() && is_one_of(overflow_x, overflow_auto, overflow_scroll) &&
+                   m_scroll_view->is_h_scrollable(dx);
         }
 
         virtual bool is_v_scrollable(const pixel_t dy) const
         {
-            return m_scroll_view ? m_scroll_view->is_v_scrollable(dy) : false;
+            const auto overflow_y = css().get_overflow_y();
+            return m_scroll_view && is_visible() && is_one_of(overflow_y, overflow_auto, overflow_scroll) &&
+                   m_scroll_view->is_v_scrollable(dy);
         }
 
         std::list<std::shared_ptr<render_item>>& children()
@@ -727,16 +731,14 @@ namespace litehtml
         {
             return !src_el()->is_block_formatting_context() && m_borders.top == 0_px && m_padding.top == 0_px &&
                    m_element->in_normal_flow() && m_element->css().get_float() == float_none && m_margins.top >= 0_px &&
-                   !is_flex_item() && !is_grid_item() && !is_root() &&
-                   !is_one_of(css().get_overflow(), overflow_hidden, overflow_scroll, overflow_auto);
+                   !is_flex_item() && !is_grid_item() && !is_root();
         }
 
         bool collapse_bottom_margin() const
         {
             return !src_el()->is_block_formatting_context() && m_borders.bottom == 0_px && m_padding.bottom == 0_px &&
                    m_element->in_normal_flow() && m_element->css().get_float() == float_none &&
-                   m_margins.bottom >= 0_px && !is_flex_item() && !is_grid_item() && !is_root() &&
-                   !is_one_of(css().get_overflow(), overflow_hidden, overflow_scroll, overflow_auto);
+                   m_margins.bottom >= 0_px && !is_flex_item() && !is_grid_item() && !is_root();
         }
 
         bool is_visible() const
@@ -911,8 +913,37 @@ namespace litehtml
                                    const render_item* stacking_context = nullptr,
                                    const clipping* cur_clipping = nullptr, const clipping* abs_clipping = nullptr,
                                    const clipping* fixed_clipping = nullptr);
+        bool uses_element_overflow() const
+        {
+            // The host manages the viewport; the root is not an element scrollport.
+            return !is_root() && css().get_display() != display_inline;
+        }
+        bool clips_overflow_x() const
+        {
+            return uses_element_overflow() && css().get_overflow_x() != overflow_visible;
+        }
+        bool clips_overflow_y() const
+        {
+            return uses_element_overflow() && css().get_overflow_y() != overflow_visible;
+        }
+        bool uses_overflow_scroll_view() const
+        {
+            return uses_element_overflow() && !src_el()->is_replaced() &&
+                   (is_scrollable_overflow(css().get_overflow_x()) || is_scrollable_overflow(css().get_overflow_y()));
+        }
+        position overflow_clip_box() const
+        {
+            auto box  = m_pos;
+            box      += m_padding;
+            return box;
+        }
+        bool inside_overflow_clip(const position& box, pixel_t x, pixel_t y) const
+        {
+            return (!clips_overflow_x() || (x >= box.left() && x < box.right())) &&
+                   (!clips_overflow_y() || (y >= box.top() && y < box.bottom()));
+        }
         /**
-         * @brief Builds the clipping region this box applies to its children (CSS 2.1 11.1.1).
+         * @brief Builds the clipping region this box applies to its children (CSS Overflow 3).
          * @param x,y  drawing origin of the box
          * @param cur_clipping the clipping chain of the ancestors
          * @param own_clipping storage for the created region; it must outlive the returned pointer

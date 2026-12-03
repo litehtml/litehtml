@@ -38,8 +38,8 @@ namespace
             fills.push_back(color);
             fill_depths.push_back(opacity_depth);
             fill_clips.emplace_back();
-            litehtml::clipping::apply(clip, [this](const litehtml::position& pos, const litehtml::border_radiuses&) {
-                fill_clips.back().push_back(pos);
+            litehtml::clipping::apply(clip, [this](const litehtml::clipping& region) {
+                fill_clips.back().push_back(region.pos());
             });
         }
         void push_opacity(litehtml::uint_ptr, float opacity) override
@@ -854,6 +854,77 @@ int main()
         doc->render(200);
         ok &= check(scroll && scroll->h_scroll(-1000_px) == -40_px,
                     "RTL overflow remains scrollable after narrowing again");
+    }
+
+    for(const bool clip_x : {false, true})
+    {
+        click_container container;
+        const auto doc = document::createFromString(
+            std::string("<!doctype html><style>body{margin:0}#clip{width:40px;height:40px;padding:8px;"
+                        "border:4px solid transparent;position:relative;overflow:") +
+                (clip_x ? "clip visible" : "visible clip") +
+                "}a{position:absolute;top:0;left:0;width:90px;height:80px}</style>"
+                "<div id=clip><a id=link href=/link></a></div>",
+            &container);
+        doc->render(64);
+        ok &= check(doc->width() == (clip_x ? 64_px : 94_px) && doc->height() == (clip_x ? 84_px : 64_px),
+                    "only the visible axis contributes descendant overflow to the document size");
+        ok &= check(hover_id(doc, 59, 59) == "link" && hover_id(doc, 60, 60) != "link",
+                    "overflow clips the positioned descendant at the end of the padding box");
+        ok &= check((hover_id(doc, 70, 10) == "link") == !clip_x &&
+                        (hover_id(doc, 10, 70) == "link") == clip_x,
+                    "a positioned descendant remains a hit target only in the open axis");
+        const auto box = doc->root()->select_one("#clip");
+        ok &= check(box && box->h_scroll(20_px) == 0_px && box->v_scroll(20_px) == 0_px,
+                    "clip and visible cannot be scrolled programmatically");
+    }
+
+    for(const bool horizontal : {false, true})
+    {
+        click_container container;
+        const auto doc = document::createFromString(
+            std::string("<!doctype html><style>body{margin:0}#scroll{width:50px;height:50px;overflow:") +
+                (horizontal ? "overlay clip" : "clip auto") +
+                "}#child{width:90px;height:100px;overflow:inherit}</style><div id=scroll><div id=child></div></div>",
+            &container);
+        doc->render(800);
+        const auto scroll = doc->root()->select_one("#scroll");
+        const auto child  = doc->root()->select_one("#child");
+        const auto wheel  = doc->on_scroll(100, 100, 5, 5, 5, 5);
+        ok &= check(child && child->css().get_overflow_x() == (horizontal ? overflow_auto : overflow_clip) &&
+                        child->css().get_overflow_y() == (horizontal ? overflow_clip : overflow_auto),
+                    "the inherited scrollable axis computes to auto and the other axis stays clip");
+        ok &= check(wheel.size() == 1 && wheel.front().dx == (horizontal ? 40_px : 0_px) &&
+                        wheel.front().dy == (horizontal ? 0_px : 50_px),
+                    "the wheel only scrolls the auto axis");
+        ok &= check(scroll && (horizontal ? scroll->v_scroll(100_px) : scroll->h_scroll(100_px)) == 0_px,
+                    "the clip axis cannot scroll programmatically even when the other axis scrolls");
+    }
+
+    {
+        click_container container;
+        const auto doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#scroll{width:50px;height:50px;overflow:auto hidden}"
+            "#scroll:hover{overflow-y:clip}#child{width:90px;height:100px}</style>"
+            "<div id=scroll><div id=child></div></div>",
+            &container);
+        doc->render(800);
+        const auto scroll = doc->root()->select_one("#scroll");
+        const auto wheel  = doc->on_scroll(10, 100, 5, 5, 5, 5);
+        ok &= check(wheel.size() == 1 && wheel.front().dx == 10_px && wheel.front().dy == 0_px,
+                    "the hidden axis cannot be scrolled with the wheel");
+        if(scroll)
+        {
+            ok &= check(scroll->v_scroll(100_px) == 50_px, "the hidden axis is programmatically scrollable");
+            hover_id(doc, 5, 5);
+            const auto render = scroll->get_render_item();
+            ok &= check(render && render->get_scroll_left() == 10_px && render->get_scroll_top() == 0_px &&
+                            scroll->v_scroll(20_px) == 0_px,
+                        "changing one axis from hidden to clip clears only that axis's scroll offset");
+        } else
+        {
+            ok &= check(false, "the mixed auto/hidden scroller exists");
+        }
     }
 
     return ok ? 0 : 1;

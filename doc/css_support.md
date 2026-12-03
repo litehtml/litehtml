@@ -129,7 +129,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `opacity` | ✅ | number / percentage, computed value clamped to `[0,1]` | opacity tests |
 | `transform` | ⚠️ | `none`, 2D translation functions; see below | transform-translate tests |
 | `top` / `right` / `bottom` / `left` | ✅ | `auto` + length/% | — |
-| `overflow` | ⚠️ | 6 | ~30 |
+| `overflow`, `overflow-x`, `overflow-y` | ⚠️ | 5 keywords + `overlay` alias | ~30 |
 | `visibility` | ⚠️ | 3 | ~16 |
 | `vertical-align` | ✅ | 8 | ~52 |
 | `background` (+ longhands) | ⚠️ | see below | ~500 |
@@ -340,17 +340,23 @@ Tests: [css21/z-index-001.htm](https://github.com/litehtml/litehtml-tests/blob/m
 ✅ Supported — `auto` | `<length-percentage>` (offsets for positioned elements). Covered by the
 `position`/`abspos` tests above.
 
-#### `overflow`
-⚠️ Partial — `visible`, `hidden`, `scroll`, `auto`, `no-display`, `no-content`.
+#### `overflow`, `overflow-x`, `overflow-y`
+⚠️ Partial — `visible`, `hidden`, `clip`, `scroll`, and `auto` (`overlay` is an alias for `auto`).
 
-- `hidden`, `scroll`, `auto` clip the content (verified: `visible` overflows, the others clip).
-  This includes tables: cells, rows and the column/row group and row backgrounds a table paints are
-  clipped by the table box, while captions (which sit outside the table box) are not.
-- `scroll`/`auto` do **not** draw scrollbars — scrolling is delegated to the container.
-- `no-display`/`no-content` are parsed but treated as a plain clip (their special semantics are
-  not implemented).
+- `overflow` sets `overflow-x` then `overflow-y`. A single value sets both.
+  If either axis is `hidden`, `scroll`, or `auto`, a `visible` value on the other axis computes to
+  `auto`. Following the [CSS Overflow editor's draft](https://drafts.csswg.org/css-overflow-3/#overflow-control),
+  `clip` stays non-scrollable when paired with a scrollable value.
+- `clip` does not allow scrolling or establish a formatting context. Paired with `visible`, it
+  clips only one axis, without rounding the clip. When applied to a table, overflow clips cells,
+  rows, and part backgrounds, but not captions.
+- `scroll` and `auto` allow wheel scrolling; `hidden` allows programmatic scrolling only.
+  Litehtml does not paint element scrollbars, and the root is not an element scrollport.
+  Root/body propagation to the viewport,
+  `overflow-clip-margin`, and logical overflow longhands are not implemented.
 
-Tests: [css21/overflow-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/overflow-001.htm),
+Tests: `overflow-axes.htm`, `overflow-axes-wheel.htm`,
+[css21/overflow-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/overflow-001.htm),
 [css21/table-layout-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-layout-002.htm),
 [flex/flexbox-overflow-horiz-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-overflow-horiz-001.htm).
 

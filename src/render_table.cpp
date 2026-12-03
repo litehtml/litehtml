@@ -963,6 +963,9 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
                                child_fixed_clipping);
     }
 
+    pos.x -= get_scroll_left();
+    pos.y -= get_scroll_top();
+
     if(flag == draw_block)
     {
         // CSS 2.1 17.5.1: the table, column group, column, row group and row backgrounds are painted in
@@ -1092,34 +1095,22 @@ std::shared_ptr<litehtml::element> litehtml::render_item_table::get_child_by_poi
         return nullptr;
     }
 
-    if(flag != draw_positioned && src_el()->css().get_overflow() > overflow_visible)
-    {
-        if(!m_pos.is_point_inside(x, y))
-        {
-            return nullptr;
-        }
-    }
-
     if(flag != draw_positioned)
     {
-        auto bounds  = m_bounds;
-        bounds.x    -= get_scroll_left();
-        bounds.y    -= get_scroll_top();
-        if(!bounds.is_point_inside(x, y))
+        auto scrolled_bounds  = m_bounds;
+        scrolled_bounds.x    -= get_scroll_left();
+        scrolled_bounds.y    -= get_scroll_top();
+        if(!scrolled_bounds.is_point_inside(x, y) && !m_bounds.is_point_inside(x, y))
         {
             return nullptr;
         }
     }
-
-    position el_pos = m_pos;
-    el_pos.x        = x - el_pos.x + get_scroll_left();
-    el_pos.y        = y - el_pos.y + get_scroll_top();
 
     element::ptr ret = nullptr;
 
-    auto try_child = [&](const std::shared_ptr<render_item>& child) {
-        element::ptr found = child->get_child_by_point(el_pos.x, el_pos.y, client_x, client_y, doc_x, doc_y, flag,
-                                                       zindex, check, stacking_context);
+    auto try_child = [&](const std::shared_ptr<render_item>& child, pixel_t child_x, pixel_t child_y) {
+        element::ptr found = child->get_child_by_point(child_x, child_y, client_x, client_y, doc_x, doc_y, flag, zindex,
+                                                       check, stacking_context);
         if(found)
         {
             if(!check)
@@ -1137,7 +1128,7 @@ std::shared_ptr<litehtml::element> litehtml::render_item_table::get_child_by_poi
                 });
             }
         }
-        if(!ret && flag == draw_block && child->is_point_inside(el_pos.x, el_pos.y))
+        if(!ret && flag == draw_block && child->is_point_inside(child_x, child_y))
         {
             if(!check || check(child))
             {
@@ -1146,15 +1137,20 @@ std::shared_ptr<litehtml::element> litehtml::render_item_table::get_child_by_poi
         }
     };
 
-    for(int row = m_grid->rows_count() - 1; row >= 0 && !ret; row--)
+    const pixel_t local_x = x - m_pos.x;
+    const pixel_t local_y = y - m_pos.y;
+    if(flag == draw_positioned || inside_overflow_clip(overflow_clip_box(), x, y))
     {
-        const bool row_visible = m_grid->row(row).el_row->is_visible();
-        for(int col = m_grid->cols_count() - 1; col >= 0 && !ret; col--)
+        for(int row = m_grid->rows_count() - 1; row >= 0 && !ret; row--)
         {
-            table_cell* cell = m_grid->cell(col, row);
-            if(cell->el && row_visible && cell->el->is_visible())
+            const bool row_visible = m_grid->row(row).el_row->is_visible();
+            for(int col = m_grid->cols_count() - 1; col >= 0 && !ret; col--)
             {
-                try_child(cell->el);
+                table_cell* cell = m_grid->cell(col, row);
+                if(cell->el && row_visible && cell->el->is_visible())
+                {
+                    try_child(cell->el, local_x + get_scroll_left(), local_y + get_scroll_top());
+                }
             }
         }
     }
@@ -1163,7 +1159,7 @@ std::shared_ptr<litehtml::element> litehtml::render_item_table::get_child_by_poi
     {
         if((*caption)->is_visible())
         {
-            try_child(*caption);
+            try_child(*caption, local_x, local_y);
         }
     }
 

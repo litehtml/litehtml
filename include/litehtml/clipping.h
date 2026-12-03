@@ -17,16 +17,20 @@ namespace litehtml
         position        m_pos{};
         border_radiuses m_bdr_radius{};
         const clipping* m_parent = nullptr;
+        bool            m_clip_x = true;
+        bool            m_clip_y = true;
 
       public:
-        using apply_func_t = std::function<void(const position&, const border_radiuses&)>;
+        using apply_func_t = std::function<void(const clipping&)>;
 
         clipping() = default;
-        explicit clipping(const position& pos, const border_radiuses& bdr_radius,
-                          const clipping* parent = nullptr) noexcept :
+        explicit clipping(const position& pos, const border_radiuses& bdr_radius, const clipping* parent = nullptr,
+                          bool clip_x = true, bool clip_y = true) noexcept :
             m_pos(pos),
             m_bdr_radius(bdr_radius),
-            m_parent(parent)
+            m_parent(parent),
+            m_clip_x(clip_x),
+            m_clip_y(clip_y)
         {
         }
 
@@ -42,13 +46,21 @@ namespace litehtml
         {
             return m_parent;
         }
+        bool clips_x() const noexcept
+        {
+            return m_clip_x;
+        }
+        bool clips_y() const noexcept
+        {
+            return m_clip_y;
+        }
 
         // Calls func for every clipping region, innermost first.
         void apply(const apply_func_t& func) const
         {
             for(auto current = this; current; current = current->m_parent)
             {
-                func(current->m_pos, current->m_bdr_radius);
+                func(*current);
             }
         }
 

@@ -266,7 +266,7 @@ void litehtml::render_item::update_intrinsic_size()
                     m_intrinsic_min_size.width = m_intrinsic_max_size.width;
                 }
             }
-        } else if(!width.is_intrinsic_sizing() && css().get_overflow() > overflow_visible &&
+        } else if(!width.is_intrinsic_sizing() && is_scrollable_overflow(css().get_overflow_x()) &&
                   !is_one_of(css().get_display(), display_table_cell, display_table))
         {
             m_intrinsic_min_size.width = content_offset_width();
@@ -1568,7 +1568,7 @@ void litehtml::render_item::calc_bounds()
     {
         m_bounds = {content_left(), content_top(), content_width(), content_height()};
 
-        if(src_el()->css().get_overflow() == overflow_visible)
+        if(!clips_overflow_x() || !clips_overflow_y())
         {
             for(auto& el : m_children)
             {
@@ -1589,6 +1589,11 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                                                pixel_t* min_x)
 {
     m_bounds = {content_left(), content_top(), content_width(), content_height()};
+    const bool scroll_container = uses_overflow_scroll_view();
+    if(!scroll_container)
+    {
+        m_scroll_view.reset();
+    }
 
     auto add_inline_box = [this, &sz, &x, &y, min_x](const position& box, bool, bool) {
         sz.width  = std::max(sz.width, x + box.x + box.width);
@@ -1615,9 +1620,9 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
 
     if(!inline_processed)
     {
-        if(is_visible())
+        if(is_visible() || scroll_container)
         {
-            if(!is_viewport_fixed())
+            if(is_visible() && !is_viewport_fixed())
             {
                 // Negative margins cannot exclude the border box from an element's scrollable overflow.
                 const pixel_t overflow_left  = std::min(left(), content_left());
@@ -1641,7 +1646,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                 }
             }
 
-            if(is_one_of(src_el()->css().get_overflow(), overflow_scroll, overflow_auto))
+            if(scroll_container)
             {
                 size child_size;
                 pixel_t child_min_x = 0_px;
@@ -1649,6 +1654,15 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                 {
                     el->calc_document_size(child_size, 0_px, 0_px, false, &child_min_x);
                     add_bounds(el);
+                }
+                if(!is_scrollable_overflow(css().get_overflow_x()))
+                {
+                    child_size.width = 0_px;
+                    child_min_x      = 0_px;
+                }
+                if(!is_scrollable_overflow(css().get_overflow_y()))
+                {
+                    child_size.height = 0_px;
                 }
                 bool scrolls_left = css().get_direction() == css_direction_rtl;
                 if(is_one_of(css().get_display(), display_flex, display_inline_flex))
@@ -1670,15 +1684,26 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                 }
             } else
             {
-                // All children of tables and blocks with style other than "overflow: visible" are inside element.
-                // We can skip calculating the size of children
-                if(src_el()->css().get_overflow() == overflow_visible && src_el()->css().get_display() != display_table)
+                const bool clip_x = clips_overflow_x();
+                const bool clip_y = clips_overflow_y();
+                if(clip_x != clip_y || (!clip_x && css().get_display() != display_table))
                 {
+                    // A single-axis clip traps descendant overflow only in that axis.
+                    size  child_size;
+                    auto& contribution = clip_x || clip_y ? child_size : sz;
                     for(const auto& el : m_children)
                     {
-                        el->calc_document_size(sz, x + m_pos.x, y + m_pos.y, transformed_ancestor || has_transform(),
-                                               min_x);
+                        el->calc_document_size(contribution, x + m_pos.x, y + m_pos.y,
+                                               transformed_ancestor || has_transform(), clip_x ? nullptr : min_x);
                         add_bounds(el);
+                    }
+                    if(clip_x)
+                    {
+                        sz.height = std::max(sz.height, child_size.height);
+                    }
+                    if(clip_y)
+                    {
+                        sz.width = std::max(sz.width, child_size.width);
                     }
                 } else
                 {
@@ -1774,34 +1799,27 @@ const litehtml::clipping* litehtml::render_item::make_children_clipping(pixel_t 
                                                                         const clipping* cur_clipping,
                                                                         clipping&       own_clipping) const
 {
-    // TODO: Process overflow for inline elements
-    const bool own_clip =
-        src_el()->css().get_overflow() > overflow_visible && src_el()->css().get_display() != display_inline;
-    if(!own_clip)
+    const bool clip_x = clips_overflow_x();
+    const bool clip_y = clips_overflow_y();
+    if(!clip_x && !clip_y)
     {
         return cur_clipping;
     }
 
-    position clip_box    = m_pos;
-    clip_box.x          += x;
-    clip_box.y          += y;
-    position border_box  = clip_box;
-    border_box          += m_padding;
-    border_box          += m_borders;
+    position clip_box  = overflow_clip_box();
+    clip_box.x        += x;
+    clip_box.y        += y;
 
-    border_radiuses bdr_radius =
-        src_el()->css().get_borders().radius.calc_percents(border_box.width, border_box.height);
-
-    bdr_radius -= m_borders;
-    if(src_el()->tag() == _button_)
+    border_radiuses bdr_radius{};
+    if(clip_x && clip_y)
     {
-        clip_box += m_padding;
-    } else
-    {
-        bdr_radius -= m_padding;
+        position border_box  = clip_box;
+        border_box          += m_borders;
+        bdr_radius           = css().get_borders().radius.calc_percents(border_box.width, border_box.height);
+        bdr_radius          -= m_borders;
     }
 
-    own_clipping = clipping(clip_box, bdr_radius, cur_clipping);
+    own_clipping = clipping(clip_box, bdr_radius, cur_clipping, clip_x, clip_y);
     return &own_clipping;
 }
 
@@ -1966,18 +1984,9 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_child_by_point(
     // optimization. Positioned descendants are only clipped up to their containing block; is_point_visible()
     // validates the candidates instead. overflow does not apply to display:inline, and it has no m_pos box,
     // so clipping here would hide its children from hit testing.
-    if(flag != draw_positioned && src_el()->css().get_display() != display_inline &&
-       src_el()->css().get_overflow() > overflow_visible)
+    if(flag != draw_positioned && !inside_overflow_clip(overflow_clip_box(), x, y))
     {
-        auto clip_box = m_pos;
-        if(src_el()->tag() == _button_)
-        {
-            clip_box += m_padding;
-        }
-        if(!clip_box.is_point_inside(x, y))
-        {
-            return nullptr;
-        }
+        return nullptr;
     }
 
     if(flag != draw_positioned)
@@ -2370,7 +2379,7 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
 
     // Document position of a box; the ancestors' scroll offsets are applied like in draw_children().
     const auto placement = [](const render_item* item) {
-        position pos = item->m_pos;
+        position pos = item->overflow_clip_box();
         if(item->is_viewport_fixed())
         {
             return pos;
@@ -2383,10 +2392,6 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
             {
                 break;
             }
-        }
-        if(item->src_el()->tag() == _button_)
-        {
-            pos += item->m_padding;
         }
         return pos;
     };
@@ -2401,9 +2406,9 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
         {
             apply = true;
         }
-        if(apply && cur->css().get_display() != display_inline && cur->css().get_overflow() > overflow_visible)
+        if(apply && (cur->clips_overflow_x() || cur->clips_overflow_y()))
         {
-            if(!placement(cur.get()).is_point_inside(x, y))
+            if(!cur->inside_overflow_clip(placement(cur.get()), x, y))
             {
                 return false;
             }

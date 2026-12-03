@@ -1391,8 +1391,7 @@ namespace litehtml
                 const auto restore_scroll_views = [&](const auto&                         self,
                                                       const std::shared_ptr<render_item>& item) -> void {
                     auto saved = scroll_views.find(item->src_el());
-                    if(saved != scroll_views.end() &&
-                       is_one_of(item->css().get_overflow(), overflow_scroll, overflow_auto))
+                    if(saved != scroll_views.end() && item->uses_overflow_scroll_view())
                     {
                         item->m_scroll_view = saved->second;
                     }

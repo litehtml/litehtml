@@ -93,8 +93,15 @@ namespace litehtml
 
         void add_contribution(std::vector<track_state>& tracks, int first, int last, pixel_t contribution, pixel_t gap,
                               pixel_t available, bool definite, bool max_content_only = false,
-                              bool max_intrinsic = false)
+                              bool max_intrinsic = false, bool skip_automatic_minimum = false)
         {
+            const auto eligible = [&](const grid_track_size& definition) {
+                const auto type = definition.min.type;
+                return (type != grid_breadth_type::length || (definition.min.length.has_percentage() && !definite)) &&
+                       (!max_content_only || type == grid_breadth_type::max_content) &&
+                       (!max_intrinsic || definition.max.type != grid_breadth_type::min_content) &&
+                       (!skip_automatic_minimum || type != grid_breadth_type::automatic);
+            };
             for(int iteration = first; iteration < last; ++iteration)
             {
                 pixel_t current  = gap * std::max(0, last - first - 1);
@@ -103,17 +110,12 @@ namespace litehtml
                 {
                     auto& track     = tracks[static_cast<size_t>(index)];
                     current        += track.size;
-                    auto type       = track.definition.min.type;
-                    bool intrinsic  = type != grid_breadth_type::length ||
-                                      (track.definition.min.length.has_percentage() && !definite);
-                    bool eligible   = intrinsic && (!max_content_only || type == grid_breadth_type::max_content) &&
-                                      (!max_intrinsic || track.definition.max.type != grid_breadth_type::min_content);
-                    bool capped = type == grid_breadth_type::automatic &&
+                    bool capped = track.definition.min.type == grid_breadth_type::automatic &&
                                   (track.definition.max.type == grid_breadth_type::length ||
                                    (max_intrinsic && track.definition.max.type == grid_breadth_type::fit_content)) &&
                                   (!track.definition.max.length.has_percentage() || definite) &&
                                   track.size >= breadth_length(track.definition.max, available, definite);
-                    if(eligible && !capped)
+                    if(eligible(track.definition) && !capped)
                     {
                         ++growable;
                     }
@@ -127,10 +129,7 @@ namespace litehtml
                 {
                     auto& track     = tracks[static_cast<size_t>(index)];
                     auto  type      = track.definition.min.type;
-                    bool  intrinsic = type != grid_breadth_type::length ||
-                                      (track.definition.min.length.has_percentage() && !definite);
-                    if(!intrinsic || (max_content_only && type != grid_breadth_type::max_content) ||
-                       (max_intrinsic && track.definition.max.type == grid_breadth_type::min_content))
+                    if(!eligible(track.definition))
                     {
                         continue;
                     }
@@ -821,7 +820,18 @@ namespace litehtml
                 }
             }
             const auto contribution = std::max(item->height(), automatic_minimum);
-            add_contribution(rows, first, last, contribution, row_gap, height, definite_height);
+            const auto& item_css     = item->css();
+            if(is_scrollable_overflow(item_css.get_overflow_y()) && item_css.get_height().is_auto_or_none() &&
+               item_css.get_min_height().is_auto_or_none() &&
+               !is_one_of(item_css.get_display(), display_table, display_inline_table))
+            {
+                // The automatic minimum does not include scrollable content, but intrinsic tracks still see it.
+                add_contribution(rows, first, last, item->content_offset_height(), row_gap, height, definite_height);
+                add_contribution(rows, first, last, contribution, row_gap, height, definite_height, false, false, true);
+            } else
+            {
+                add_contribution(rows, first, last, contribution, row_gap, height, definite_height);
+            }
             add_max_contribution(rows, first, last, contribution, row_gap, height, definite_height, false);
         };
         for(size_t index = 0; index < children.size(); ++index)
@@ -833,7 +843,7 @@ namespace litehtml
             pixel_t automatic_minimum = 0_px;
             if(intrinsic_height_constraint && children[index]->css().get_height().has_percentage() &&
                children[index]->css().get_min_height().is_auto_or_none() &&
-               children[index]->css().get_overflow() == overflow_visible)
+               !is_scrollable_overflow(children[index]->css().get_overflow_y()))
             {
                 formatting_context measure_ctx = *fmt_ctx;
                 children[index]->render(

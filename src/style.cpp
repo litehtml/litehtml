@@ -190,7 +190,6 @@ namespace litehtml
         {_position_,               element_position_strings            },
         {_float_,                  element_float_strings               },
         {_clear_,                  element_clear_strings               },
-        {_overflow_,               overflow_strings                    },
         {_appearance_,             appearance_strings                  },
         {_box_sizing_,             box_sizing_strings                  },
         {_direction_,              css_direction_strings               },
@@ -297,6 +296,7 @@ namespace litehtml
         {_grid_column_,     {_grid_column_start_, _grid_column_end_}                                                  },
         {_grid_row_,        {_grid_row_start_, _grid_row_end_}                                                        },
         {_gap_,             {_row_gap_, _column_gap_}                                                                 },
+        {_overflow_,        {_overflow_x_, _overflow_y_}                                                              },
 
         {_text_decoration_,
          {_text_decoration_color_, _text_decoration_line_, _text_decoration_style_, _text_decoration_thickness_}      },
@@ -489,7 +489,7 @@ namespace litehtml
         if(has_var(value))
         {
             if(is_one_of(name, _grid_, _grid_template_, _grid_area_, _grid_column_, _grid_row_, _gap_, _columns_,
-                         _column_rule_))
+                         _column_rule_, _overflow_))
             {
                 property_value pending(value, important, true);
                 pending.m_var_shorthand = name;
@@ -527,6 +527,33 @@ namespace litehtml
 
         switch(name)
         {
+        case _overflow_:
+        case _overflow_x_:
+        case _overflow_y_:
+            {
+                if(value.size() > (name == _overflow_ ? 2U : 1U))
+                {
+                    break;
+                }
+                const auto parse_overflow = [](const std::string& keyword) -> std::optional<int> {
+                    return keyword == "overlay" ? std::optional<int>{overflow_auto}
+                                                : css_values(overflow_strings).value_index(keyword);
+                };
+                const auto first = is_one_of(ident, "initial", "unset")
+                                       ? std::optional<int>{overflow_visible}
+                                       : parse_overflow(value.front().ident());
+                const auto second = value.size() == 2 ? parse_overflow(value[1].ident()) : first;
+                if(first && second)
+                {
+                    add_parsed_property(name == _overflow_ ? _overflow_x_ : name, property_value(*first, important));
+                    if(name == _overflow_)
+                    {
+                        add_parsed_property(_overflow_y_, property_value(*second, important));
+                    }
+                }
+                break;
+            }
+
         case _transform_:
             {
                 length_vector translations;
@@ -580,7 +607,6 @@ namespace litehtml
         case _appearance_:
         case _box_sizing_:
         case _box_decoration_break_:
-        case _overflow_:
         case _direction_:
 
         case _text_align_:
