@@ -24,7 +24,7 @@ namespace litehtml
                   const std::shared_ptr<render_item>& ri) override;
         void get_content_size(size& sz, pixel_t max_width) override;
 
-        void        set_svg_source(std::string source);
+        void        set_svg_source(std::string source) override;
         std::string dump_get_name() override;
 
         std::shared_ptr<render_item> create_render_item(const std::shared_ptr<render_item>& parent_ri) override;

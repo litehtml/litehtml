@@ -5,7 +5,6 @@
 #include "flex_item.h"
 #include "flex_line.h"
 #include "types.h"
-#include "render_block_context.h"
 
 bool litehtml::flex_item::can_reuse_layout() const
 {
@@ -13,7 +12,7 @@ bool litehtml::flex_item::can_reuse_layout() const
     return el->css().get_height().is_auto_or_none() && el->src_el()->is_block_formatting_context() &&
            !el->src_el()->is_replaced() && el->src_el()->get_document()->mode() == no_quirks_mode &&
            !is_one_of(el->css().get_display(), display_table, display_inline_table, display_table_cell) &&
-           !(dynamic_cast<const render_item_block_context*>(el.get()) && el->collapse_bottom_margin());
+           !el->height_affects_margin_collapse();
 }
 
 void litehtml::flex_item::render(pixel_t x, pixel_t y, const containing_block_context& size,

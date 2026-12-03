@@ -9,6 +9,38 @@ To use litehtml, you need some easy steps:
 
 The first step to integrate litehtml into your application is implementing abstract class [litehtml::document_container](document_container.md). This class draws the HTML elements and performs some actions depended on the platform.
 
+## Custom element and renderer behavior
+
+The engine dispatches specialized behavior through virtual functions rather than
+runtime downcasts. A custom element returned by `document_container::create_element`
+can implement the relevant hooks in [element.h](../include/litehtml/element.h):
+
+- `append_form_fields(fields, submitted)`, `reset()`, and `is_submit_control()`
+  participate in form collection and reset. The form skips disabled controls;
+  submit controls append their fields only when `submitted` is true.
+- `submit_form(submitter)` returns whether submission was handled. The default
+  returns false; `el_form` delegates to its existing `submit()` method.
+- `uncheck_radio(name)` clears a matching checked radio and reports whether it
+  changed.
+- `get_option_data()` returns an optional option description; `set_selected()`
+  changes selection, which `is_checked()` reports. No description means the
+  element is not an option, regardless of its tag name.
+  `get_option_group_label()` defaults to the `label` attribute.
+- `get_custom_property()` and `get_quotes()` supply inherited values.
+  `set_svg_source()` receives parsed SVG markup, and `resolve_quotes()` updates
+  generated quote content and nesting depth.
+
+Ordinary elements retain unsupported/no-op defaults. Existing built-in control
+helpers such as `create_form_field()`, `form_fields()`, and `el_form::submit()`
+remain available.
+
+Custom renderers can override the subgrid, margin-collapse, and line-fragmentation
+hooks in [render_item.h](../include/litehtml/render_item.h). `set_grid_axes()`
+receives a synchronous axis factory; do not retain it after the call.
+
+These virtual interfaces change class vtables. Rebuild the library and downstream
+consumers together; they are not binary-compatible with earlier builds.
+
 ## Loading HTML page
 
 To load HTML page you have to call **litehtml::document::createFromString** function. This function creates the litehtml::document object from the HTML string. The HTML string must be in UTF-8 encoding. The function has the following signature:

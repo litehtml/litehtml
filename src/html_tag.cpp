@@ -378,7 +378,7 @@ namespace litehtml
                 return true;
             }
         }
-        if(auto _parent = dynamic_cast<html_tag*>(parent().get()))
+        if(auto _parent = parent())
         {
             return _parent->get_custom_property(name, result);
         }
@@ -395,7 +395,7 @@ namespace litehtml
             }
             // `inherit`, or a declaration that is invalid at computed-value time, takes the parent's value.
         }
-        if(auto parent_tag = dynamic_cast<const html_tag*>(parent().get()))
+        if(auto parent_tag = parent())
         {
             return parent_tag->get_quotes();
         }

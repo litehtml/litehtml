@@ -32,6 +32,11 @@ namespace litehtml
     {
     }
 
+    std::string element::get_option_group_label() const
+    {
+        return get_attr("label", "");
+    }
+
     position element::get_placement() const
     {
         position pos;

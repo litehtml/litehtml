@@ -42,6 +42,13 @@ namespace litehtml
     // The shift of every atom, keyed by the item that owns it.
     using fragment_shifts = std::unordered_map<const render_item*, std::vector<fragment_shift>>;
 
+    struct grid_inherited_axis
+    {
+        std::vector<pixel_t> sizes;
+        grid_track_list      names;
+        pixel_t              gap = 0_px;
+    };
+
     class render_item : public std::enable_shared_from_this<render_item>
     {
         friend class document;
@@ -144,6 +151,21 @@ namespace litehtml
         explicit render_item(std::shared_ptr<element> src_el);
 
         virtual ~render_item() = default;
+
+        virtual bool is_subgrid(bool /*columns*/) const
+        {
+            return false;
+        }
+        // Grid renderers invoke the factory synchronously for both axes; other renderers do not build them.
+        virtual void set_grid_axes(const std::function<grid_inherited_axis(bool)>& /*make_axis*/) {}
+        virtual const std::vector<grid_area>* subgrid_row_areas() const
+        {
+            return nullptr;
+        }
+        virtual bool height_affects_margin_collapse() const
+        {
+            return false;
+        }
 
         pixel_t get_scroll_left() const
         {
@@ -774,6 +796,10 @@ namespace litehtml
         virtual std::shared_ptr<render_item> clone() = 0;
 
         // ---- Multi-column fragmentation -------------------------------------------------------
+        virtual bool fragments_into_lines() const
+        {
+            return false;
+        }
         // https://drafts.csswg.org/css-multicol-1/
         // Whether the box contributes to the block flow that a multi-column container fills its
         // columns with. Out-of-flow boxes don't take space in the flow.

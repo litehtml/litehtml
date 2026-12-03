@@ -124,6 +124,81 @@ namespace
         }
     };
 
+    class custom_submit_control : public litehtml::html_tag
+    {
+      public:
+        using html_tag::html_tag;
+        bool reset_called = false;
+
+        bool is_submit_control() const override
+        {
+            return true;
+        }
+        void reset() override
+        {
+            reset_called = true;
+        }
+        void append_form_fields(std::vector<litehtml::form_field>& fields, bool submitted) override
+        {
+            if(submitted)
+            {
+                fields.push_back({get_attr("name", ""), "custom"});
+            }
+        }
+    };
+
+    class custom_option : public litehtml::html_tag
+    {
+        bool m_selected = false;
+
+      public:
+        using html_tag::html_tag;
+        bool is_checked() const override
+        {
+            return m_selected;
+        }
+        void set_selected(bool selected) override
+        {
+            m_selected = selected;
+        }
+        std::optional<litehtml::select_option_data> get_option_data() const override
+        {
+            litehtml::select_option_data data;
+            data.value = get_attr("value", "");
+            get_text(data.label);
+            data.selected = m_selected;
+            data.disabled = is_disabled();
+            return data;
+        }
+    };
+
+    class extension_container : public controls_container
+    {
+      public:
+        std::shared_ptr<custom_submit_control> submit_control;
+        litehtml::element::ptr                 create_element(const char* tag, const litehtml::string_map& attrs,
+                                                              const litehtml::document::ptr& doc) override
+        {
+            if(attrs.count("data-plain") != 0)
+            {
+                return std::make_shared<litehtml::html_tag>(doc);
+            }
+            if(attrs.count("data-custom") != 0)
+            {
+                if(std::string(tag) == "input")
+                {
+                    submit_control = std::make_shared<custom_submit_control>(doc);
+                    return submit_control;
+                }
+                if(std::string(tag) == "option")
+                {
+                    return std::make_shared<custom_option>(doc);
+                }
+            }
+            return nullptr;
+        }
+    };
+
     bool matches(const litehtml::element::ptr& el, const char* selector)
     {
         return el->select(selector) != litehtml::select_no_match;
@@ -188,6 +263,72 @@ int main()
 {
     using namespace litehtml;
     bool ok = true;
+
+    {
+        extension_container container;
+        const auto          doc =
+            document::createFromString("<form id=f><input data-custom name=custom><input data-plain name=ignored>"
+                                       "<button id=explicit name=native value=button>Submit</button></form>"
+                                       "<form id=plain data-plain></form>",
+                                       &container);
+        const auto form  = doc->root()->select_one("#f");
+        ok              &= check(doc->submit_form(form) && container.submits.size() == 1,
+                                 "a custom submit control should participate in implicit form submission");
+        if(!container.submits.empty())
+        {
+            ok &= check(container.submits.back().fields.size() == 1 &&
+                            field_value(container.submits.back(), "custom") == "custom",
+                        "virtual form fields should include the custom implicit submitter and skip plain inputs");
+        }
+        container.clear();
+        ok &= check(doc->submit_form(form, doc->root()->select_one("#explicit")) && container.submits.size() == 1,
+                    "explicit submission should still succeed with a custom default submitter");
+        if(!container.submits.empty())
+        {
+            ok &= check(!has_field(container.submits.back(), "custom") &&
+                            field_value(container.submits.back(), "native") == "button",
+                        "only the actual submitter should append submit fields");
+        }
+        form->reset();
+        ok &= check(container.submit_control && container.submit_control->reset_called,
+                    "form reset should dispatch to custom controls");
+        container.clear();
+        ok &= check(!doc->submit_form(nullptr) && !doc->submit_form(doc->root()->select_one("#plain")) &&
+                        container.submits.empty(),
+                    "null and plain elements named form must not report successful submission");
+    }
+
+    {
+        extension_container container;
+        const auto          doc = document::createFromString(
+            "<select id=s name=choice><optgroup label=Group data-plain>"
+            "<option value=native>Native</option><option data-custom value=custom>Custom</option>"
+            "<option data-plain value=ignored>Ignored</option></optgroup></select>",
+            &container);
+        const auto select = doc->root()->select_one("#s");
+        auto       data   = std::get<select_control_data>(select->get_control_data());
+        const bool valid_options =
+            data.groups.size() == 1 && data.groups[0].label == "Group" && data.groups[0].options.size() == 2;
+        ok &= check(valid_options, "custom options should supply data while plain options are ignored");
+        if(valid_options)
+        {
+            ok &= check(data.groups[0].options[0].selected && !data.groups[0].options[1].selected &&
+                            data.groups[0].options[1].value == "custom" &&
+                            data.groups[0].options[1].label == "Custom" && data.groups[0].options[1].index == 1,
+                        "option dispatch should preserve default selection, labels, values, and indexing");
+            data.groups[0].options[0].selected = false;
+            data.groups[0].options[1].selected = true;
+            ok &= check(select->update_focused(data), "custom option selection should update through virtual dispatch");
+            std::vector<form_field> fields;
+            select->append_form_fields(fields, false);
+            ok &= check(fields.size() == 1 && fields[0].name == "choice" && fields[0].value == "custom",
+                        "a selected custom option should supply its form value");
+            select->reset();
+            data  = std::get<select_control_data>(select->get_control_data());
+            ok   &= check(data.groups[0].options[0].selected && !data.groups[0].options[1].selected,
+                          "reset should restore the first dropdown option through virtual selection");
+        }
+    }
 
     // Element mapping.
     {

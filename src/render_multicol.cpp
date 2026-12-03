@@ -1,7 +1,6 @@
 #include "render_multicol.h"
 
 #include "html_tag.h"
-#include "render_inline_context.h"
 #include "types.h"
 #include <algorithm>
 #include <cmath>
@@ -14,7 +13,7 @@ namespace
     {
         pixel_t edge = 0_px;
         auto    item = atom.owner->shared_from_this();
-        if(dynamic_cast<render_item_inline_context*>(item.get()) == nullptr)
+        if(!item->fragments_into_lines())
         {
             item = item->parent();
         }
@@ -269,7 +268,7 @@ void litehtml::render_item_multicol::build_fragment_boxes(render_item& item, con
 
     // Lines of an inline formatting context are the atoms themselves; only block level boxes have
     // fragmented descendants.
-    if(dynamic_cast<render_item_inline_context*>(&item) != nullptr)
+    if(item.fragments_into_lines())
     {
         return;
     }

@@ -18,6 +18,11 @@ namespace litehtml
                                 formatting_context* fmt_ctx) override;
 
       public:
+        bool height_affects_margin_collapse() const override
+        {
+            return collapse_bottom_margin();
+        }
+
         explicit render_item_block_context(std::shared_ptr<element> src_el) :
             render_item_block(std::move(src_el))
         {

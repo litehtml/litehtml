@@ -1,5 +1,6 @@
 #include "litehtml/css_parser.h"
 #include "litehtml/document.h"
+#include "litehtml/html_tag.h"
 #include "litehtml/render_item.h"
 #include "litehtml/style.h"
 #include "grid_test_container.h"
@@ -134,6 +135,82 @@ namespace
             ++gradients;
         }
     };
+
+    class inherited_values : public litehtml::element
+    {
+      public:
+        using element::element;
+        bool get_custom_property(litehtml::string_id name, litehtml::css_token_vector& result) const override
+        {
+            if(name != litehtml::_id("--custom"))
+            {
+                return false;
+            }
+            result = {litehtml::css_token(litehtml::IDENT, "inherited")};
+            return true;
+        }
+        litehtml::css_quotes get_quotes() const override
+        {
+            return litehtml::css_quotes::from_strings({"[", "]"});
+        }
+    };
+
+    class custom_svg : public litehtml::html_tag
+    {
+      public:
+        using html_tag::html_tag;
+        std::string source;
+        void        set_svg_source(std::string text) override
+        {
+            source = std::move(text);
+        }
+    };
+
+    class svg_container : public grid_test_container
+    {
+      public:
+        std::shared_ptr<custom_svg> svg;
+        litehtml::element::ptr      create_element(const char*                    tag, const litehtml::string_map&,
+                                                   const litehtml::document::ptr& doc) override
+        {
+            if(std::string(tag) == "svg")
+            {
+                svg = std::make_shared<custom_svg>(doc);
+                return svg;
+            }
+            return nullptr;
+        }
+    };
+
+    bool element_dispatch_tests()
+    {
+        using namespace litehtml;
+        grid_test_container container;
+        const auto          doc    = std::make_shared<document>(&container);
+        const auto          source = std::make_shared<inherited_values>(doc);
+        const auto          child  = std::make_shared<html_tag>(doc);
+        child->parent(source);
+        css_token_vector tokens;
+        bool ok  = check(child->get_custom_property(_id("--custom"), tokens) && tokens.size() == 1 &&
+                             tokens[0].str() == "inherited" && !child->get_custom_property(_id("--missing"), tokens),
+                         "custom properties should inherit through virtual access on a non-html-tag parent");
+        ok      &= check(child->get_quotes() == css_quotes::from_strings({"[", "]"}),
+                         "quotes should inherit through virtual access on a non-html-tag parent");
+        const auto plain = std::make_shared<element>(doc);
+        child->parent(plain);
+        ok &= check(!child->get_custom_property(_id("--custom"), tokens) && child->get_quotes() == css_quotes{},
+                    "a plain element parent should retain missing-property and initial-quotes behavior");
+        child->parent(nullptr);
+        ok &= check(!child->get_custom_property(_id("--custom"), tokens) && child->get_quotes() == css_quotes{},
+                    "a root tag should retain missing-property and initial-quotes behavior");
+
+        svg_container     svg_host;
+        const std::string markup  = "<svg viewBox='0 0 10 10'><rect width='10' height='10'/></svg>";
+        const auto        svg_doc = document::createFromString(markup, &svg_host);
+        ok &= check(svg_doc && svg_host.svg && svg_host.svg->source == markup,
+                    "a container-provided SVG should receive its exact source through virtual dispatch");
+        return ok;
+    }
 
     bool image_id_tests()
     {
@@ -694,5 +771,6 @@ int main()
         ok &= check(changing_container.viewport_calls == 1, "positioned traversal reads the viewport once");
     }
     ok &= image_id_tests();
+    ok &= element_dispatch_tests();
     return ok ? 0 : 1;
 }

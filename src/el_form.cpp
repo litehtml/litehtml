@@ -1,10 +1,6 @@
 #include "el_form.h"
 #include "document.h"
 #include "document_container.h"
-#include "el_button.h"
-#include "el_input.h"
-#include "el_select.h"
-#include "el_textarea.h"
 #include "html.h"
 
 namespace litehtml
@@ -56,34 +52,7 @@ namespace litehtml
             {
                 continue;
             }
-            if(auto* input = dynamic_cast<el_input*>(el.get()))
-            {
-                if(const auto field = input->create_form_field(submit_el.get() == el.get()))
-                {
-                    data.fields.push_back(*field);
-                }
-            } else if(auto* textarea = dynamic_cast<el_textarea*>(el.get()))
-            {
-                if(const auto field = textarea->create_form_field())
-                {
-                    data.fields.push_back(*field);
-                }
-            } else if(auto* select = dynamic_cast<el_select*>(el.get()))
-            {
-                for(auto& field : select->form_fields())
-                {
-                    data.fields.push_back(field);
-                }
-            } else if(auto* button = dynamic_cast<el_button*>(el.get()))
-            {
-                if(submit_el && submit_el == el)
-                {
-                    if(const auto field = button->create_form_field())
-                    {
-                        data.fields.push_back(*field);
-                    }
-                }
-            }
+            el->append_form_fields(data.fields, submit_el == el);
         }
 
         if(auto* container = get_document()->container())
@@ -92,22 +61,19 @@ namespace litehtml
         }
     }
 
+    bool el_form::submit_form(const element::ptr& submitter)
+    {
+        submit(submitter);
+        return true;
+    }
+
     void el_form::reset()
     {
         std::vector<element::ptr> controls;
         collect_controls(shared_from_this(), controls);
         for(const auto& el : controls)
         {
-            if(auto* input = dynamic_cast<el_input*>(el.get()))
-            {
-                input->reset();
-            } else if(auto* textarea = dynamic_cast<el_textarea*>(el.get()))
-            {
-                textarea->reset();
-            } else if(auto* select = dynamic_cast<el_select*>(el.get()))
-            {
-                select->reset();
-            }
+            el->reset();
         }
         get_document()->request_redraw();
     }
@@ -136,18 +102,9 @@ namespace litehtml
             {
                 continue;
             }
-            if(auto* input = dynamic_cast<el_input*>(el.get()))
+            if(el->is_submit_control())
             {
-                if(input->is_submit_control())
-                {
-                    return el;
-                }
-            } else if(auto* button = dynamic_cast<el_button*>(el.get()))
-            {
-                if(button->is_submit_control())
-                {
-                    return el;
-                }
+                return el;
             }
         }
         return nullptr;

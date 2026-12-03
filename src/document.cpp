@@ -390,12 +390,9 @@ namespace litehtml
                     {
                         parseTextNode = false;
                     }
-                    if(source && node->v.element.tag == GUMBO_TAG_SVG)
+                    if(ret && source && node->v.element.tag == GUMBO_TAG_SVG)
                     {
-                        if(auto svg = std::dynamic_pointer_cast<el_svg>(ret))
-                        {
-                            svg->set_svg_source(get_source_text(node, *source));
-                        }
+                        ret->set_svg_source(get_source_text(node, *source));
                     }
                     if(ret)
                     {
@@ -1137,12 +1134,7 @@ namespace litehtml
 
     bool document::submit_form(const std::shared_ptr<element>& form, const std::shared_ptr<element>& submitter)
     {
-        if(auto form_el = std::dynamic_pointer_cast<el_form>(form))
-        {
-            form_el->submit(submitter);
-            return true;
-        }
-        return false;
+        return form && form->submit_form(submitter);
     }
 
     bool document::submit_focused_form(const std::function<void(const position&)>& redraw_box)
@@ -1352,14 +1344,11 @@ namespace litehtml
         }
         if(el->tag() == __tag_before_ || el->tag() == __tag_after_)
         {
-            if(auto* pseudo = dynamic_cast<el_before_after_base*>(el))
+            if(el->resolve_quotes(quote_depth))
             {
-                if(pseudo->resolve_quotes(quote_depth))
-                {
-                    // The regenerated text nodes need their computed styles before the render tree is built.
-                    pseudo->compute_styles();
-                    regenerated = true;
-                }
+                // The regenerated text nodes need their computed styles before the render tree is built.
+                el->compute_styles();
+                regenerated = true;
             }
         }
         for(const auto& child : el->children())

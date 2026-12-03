@@ -2,7 +2,6 @@
 #include "control_text_layout.h"
 #include "document.h"
 #include "document_container.h"
-#include "el_form.h"
 #include "html.h"
 #include "html_microsyntaxes.h"
 #include "render_control.h"
@@ -236,6 +235,24 @@ namespace litehtml
         set_pseudo_class(_checked_, checked);
     }
 
+    bool el_input::uncheck_radio(const std::string& name)
+    {
+        if(m_type != input_type::radio || m_name != name || !is_checked())
+        {
+            return false;
+        }
+        set_checked(false);
+        return true;
+    }
+
+    void el_input::append_form_fields(std::vector<form_field>& fields, bool submitted)
+    {
+        if(const auto field = create_form_field(submitted))
+        {
+            fields.push_back(*field);
+        }
+    }
+
     bool el_input::select_radio()
     {
         bool         changed = false;
@@ -248,14 +265,9 @@ namespace litehtml
         const auto uncheck = [&](const auto& self, const element::ptr& parent) -> void {
             for(const auto& child : parent->children())
             {
-                if(auto* input = dynamic_cast<el_input*>(child.get()))
+                if(child.get() != this && child->uncheck_radio(m_name))
                 {
-                    if(child.get() != this && input->m_type == input_type::radio && input->m_name == m_name &&
-                       input->is_checked())
-                    {
-                        input->set_checked(false);
-                        changed = true;
-                    }
+                    changed = true;
                 }
                 self(self, child);
             }
@@ -350,10 +362,7 @@ namespace litehtml
         case input_type::reset:
             if(auto form = find_form_ancestor(shared_from_this()))
             {
-                if(auto form_el = std::dynamic_pointer_cast<el_form>(form))
-                {
-                    form_el->reset();
-                }
+                form->reset();
             }
             break;
         default:
