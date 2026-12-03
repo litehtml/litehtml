@@ -122,7 +122,8 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `max-width` / `max-height` | ✅ | `none` + length/% + intrinsic sizes | ~180 |
 | `margin` (+ `-top/-right/-bottom/-left`) | ✅ | `auto` + length/% | ~250 |
 | `padding` (+ `-top/-right/-bottom/-left`) | ✅ | length/% | ~300 |
-| logical `padding`/`margin`/`inset`/`border`/size properties | ✅ | `-inline`/`-block` aliases (horizontal-tb, LTR) | logical-properties.htm |
+| logical `padding`/`margin`/`inset`/`border`/size properties | ✅ | `-inline`/`-block` mappings (horizontal-tb, LTR/RTL) | logical-properties.htm, direction-logical.htm |
+| `direction` | ⚠️ | inherited `ltr` / `rtl` for tables, flex, grid and logical properties; text layout excluded | direction tests |
 | `box-sizing` | ✅ | 2 | 1 |
 | `z-index` | ✅ | `auto` + integer | ~37 |
 | `opacity` | ✅ | number / percentage, computed value clamped to `[0,1]` | opacity tests |
@@ -165,7 +166,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `cursor` | ⚠️ | any | ~10 |
 | `appearance` | ❌ | 16 | 0 |
 
-Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`, `direction`,
+Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`,
 `unicode-bidi`, `text-shadow`,
 `transition`, `animation`, `filter`, `clip-path`,
 `object-fit` … (everything else not listed above).
@@ -299,9 +300,8 @@ Tests: [padding.htm](https://github.com/litehtml/litehtml-tests/blob/main/render
 [css21/padding-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/padding-001.htm).
 
 #### Logical properties (`padding-inline`, `margin-block`, `inset-inline`, `border-inline`, `inline-size`, ...)
-✅ Supported — litehtml implements only the horizontal-tb, LTR writing mode, so logical properties
-are aliases of their physical counterparts: `-inline-start` → `left`, `-inline-end` → `right`,
-`-block-start` → `top`, `-block-end` → `bottom`.
+✅ Supported for horizontal writing — `-inline-start` and `-inline-end` map to left and right in
+LTR, and right and left in RTL. `-block-start` and `-block-end` map to top and bottom.
 
 Covered:
 
@@ -313,10 +313,17 @@ Covered:
   (aliases of `width` / `height` and the min/max sizes);
 - the `inset` shorthand.
 
-`var()` and `inherit` work for these properties; declarations use the same cascade order as their
-physical aliases, so a later `padding-block: 0` overrides earlier `padding-top`/`padding-bottom`.
+`var()` and `inherit` work for these properties; logical and physical declarations share the same
+cascade, including declaration order and `!important`.
 
 Tests: [logical-properties.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/logical-properties.htm).
+
+#### `direction`
+⚠️ Partially supported — `ltr` and `rtl` are inherited and control table columns, flex axes, grid
+columns, logical inline properties and horizontal scrolling in overflow elements. Explicit `dir="ltr"`
+and `dir="rtl"` HTML attributes are supported as presentational hints; author CSS overrides them.
+RTL document viewport scrolling, `dir="auto"`, vertical writing modes and bidirectional text layout,
+shaping and reordering are not supported.
 
 #### `box-sizing`
 ✅ Supported — `content-box`, `border-box`.
@@ -481,9 +488,9 @@ neighbours, and the backgrounds of columns, column groups, rows and row groups a
 part's own box while being painted over the cells that originate in it (CSS 2.1 17.5.1).
 
 A column group's borders surround the group: they are resolved only on the group's outer edges (the
-first column's left and the last column's right), never between the group's own columns. The `width`
-and `height` of a cell are content sizes; the grid adds the cell's padding and its share of the
-collapsed borders to them, so the cell's box in the column matches the row height.
+first column's inline-start and the last column's inline-end), never between the group's own columns.
+The `width` and `height` of a cell are content sizes; the grid adds the cell's padding and its share
+of the collapsed borders to them, so the cell's box in the column matches the row height.
 
 Tests: [css21/border-collapse-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/border-collapse-001.htm),
 [css21/table-backgrounds-bc-cell-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-backgrounds-bc-cell-001.htm),

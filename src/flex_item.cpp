@@ -115,7 +115,7 @@ bool litehtml::flex_item::is_stretched_in_single_line() const
 {
     auto parent = el->parent();
     return ((align & 0xFF) == flex_align_items_stretch || (align & 0xFF) == flex_align_items_normal) && parent &&
-           parent->css().get_flex_wrap() == flex_wrap_nowrap;
+           parent->css().get_flex_wrap() == flex_wrap_nowrap && !auto_margin_cross_start && !auto_margin_cross_end;
 }
 
 void litehtml::flex_item::place(flex_line& ln, pixel_t main_pos, const containing_block_context& self_size,
@@ -129,7 +129,7 @@ void litehtml::flex_item::place(flex_line& ln, pixel_t main_pos, const containin
     apply_main_size(self_size, fmt_ctx);
     apply_main_auto_margins();
     set_main_position(main_pos);
-    if(!apply_cross_auto_margins(ln.cross_size))
+    if(!apply_cross_auto_margins(ln))
     {
         switch(align & 0xFF)
         {
@@ -147,7 +147,8 @@ void litehtml::flex_item::place(flex_line& ln, pixel_t main_pos, const containin
             }
             break;
         case flex_align_items_end:
-            set_cross_position(ln.cross_start + ln.cross_size - get_el_cross_size());
+            set_cross_position(ln.cross_start +
+                               (ln.logical_cross_reverse ? 0_px : ln.cross_size - get_el_cross_size()));
             break;
         case flex_align_items_center:
             set_cross_position(ln.cross_start + ln.cross_size / 2_px - get_el_cross_size() / 2_px);
@@ -162,8 +163,17 @@ void litehtml::flex_item::place(flex_line& ln, pixel_t main_pos, const containin
             }
             break;
         case flex_align_items_start:
-            set_cross_position(ln.cross_start);
+            set_cross_position(ln.cross_start +
+                               (ln.logical_cross_reverse ? ln.cross_size - get_el_cross_size() : 0_px));
             break;
+        case flex_align_items_self_start:
+        case flex_align_items_self_end:
+            {
+                const bool self_reverse = ln.cross_is_horizontal && el->css().get_direction() == css_direction_rtl;
+                const bool align_right  = ((align & 0xFF) == flex_align_items_self_start) == self_reverse;
+                set_cross_position(ln.cross_start + (align_right ? ln.cross_size - get_el_cross_size() : 0_px));
+                break;
+            }
         default:
             align_stretch(ln, self_size, fmt_ctx);
             break;
@@ -321,7 +331,7 @@ void litehtml::flex_item_row_direction::apply_main_auto_margins()
     }
 }
 
-bool litehtml::flex_item_row_direction::apply_cross_auto_margins(pixel_t cross_size)
+bool litehtml::flex_item_row_direction::apply_cross_auto_margins(const flex_line& ln)
 {
     if(auto_margin_cross_end || auto_margin_cross_start)
     {
@@ -334,7 +344,7 @@ bool litehtml::flex_item_row_direction::apply_cross_auto_margins(pixel_t cross_s
         {
             margins_num++;
         }
-        pixel_t margin = (cross_size - el->height()) / pixel_t(margins_num);
+        pixel_t margin = (ln.cross_size - el->height()) / pixel_t(margins_num);
         if(auto_margin_cross_start)
         {
             el->get_margins().top = margin;
@@ -606,31 +616,36 @@ void litehtml::flex_item_column_direction::apply_main_auto_margins()
     }
 }
 
-bool litehtml::flex_item_column_direction::apply_cross_auto_margins(pixel_t cross_size)
+bool litehtml::flex_item_column_direction::apply_cross_auto_margins(const flex_line& ln)
 {
-    if(auto_margin_cross_end || auto_margin_cross_start)
+    if(!auto_margin_cross_end && !auto_margin_cross_start)
     {
-        int margins_num = 0;
-        if(auto_margin_cross_end)
-        {
-            margins_num++;
-        }
+        return false;
+    }
+
+    const pixel_t free_space = ln.cross_size - el->width();
+    if(free_space > 0_px)
+    {
+        const int     count  = static_cast<int>(auto_margin_cross_start) + static_cast<int>(auto_margin_cross_end);
+        const pixel_t margin = free_space / count;
         if(auto_margin_cross_start)
         {
-            margins_num++;
-        }
-        pixel_t margin = (cross_size - el->width()) / pixel_t(margins_num);
-        if(auto_margin_cross_start)
-        {
-            el->get_margins().left  = margin;
-            el->pos().x            += el->content_offset_left();
+            el->get_margins().left = margin;
         }
         if(auto_margin_cross_end)
         {
             el->get_margins().right = margin;
         }
+    } else if(ln.reverse_cross)
+    {
+        // Overflow is absorbed by the cross-end margin, even when it was not auto.
+        el->get_margins().left += free_space;
+    } else
+    {
+        el->get_margins().right += free_space;
     }
-    return false;
+    set_cross_position(ln.cross_start);
+    return true;
 }
 
 void litehtml::flex_item_column_direction::set_main_position(pixel_t pos)
@@ -687,6 +702,10 @@ void litehtml::flex_item_column_direction::align_stretch(flex_line& ln, const co
     }
     /// Apply auto margins after rendering
     apply_main_auto_margins();
+    if(ln.reverse_cross)
+    {
+        set_cross_position(ln.cross_start + ln.cross_size - get_el_cross_size());
+    }
 }
 
 void litehtml::flex_item_column_direction::align_baseline(litehtml::flex_line& ln,

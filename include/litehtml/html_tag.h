@@ -181,7 +181,7 @@ namespace litehtml
     const Type& html_tag::get_property(string_id name, bool inherited, const Type& default_value,
                                        uint_ptr css_properties_member_offset) const
     {
-        if(const property_value* value = m_style.find_property(name))
+        if(const property_value* value = m_style.find_property(name, m_css->get_direction()))
         {
             if(value->is<Type>())
             {

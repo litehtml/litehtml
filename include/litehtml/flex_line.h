@@ -21,11 +21,18 @@ namespace litehtml
         baseline last_baseline;
         bool     reverse_main;
         bool     reverse_cross;
+        bool     logical_main_reverse;
+        bool     logical_cross_reverse;
+        bool     cross_is_horizontal;
         pixel_t  main_gap;
 
-        flex_line(bool _reverse_main, bool _reverse_cross, pixel_t _main_gap) :
+        flex_line(bool _reverse_main, bool _reverse_cross, bool _logical_main_reverse, bool _logical_cross_reverse,
+                  bool _cross_is_horizontal, pixel_t _main_gap) :
             reverse_main(_reverse_main),
             reverse_cross(_reverse_cross),
+            logical_main_reverse(_logical_main_reverse),
+            logical_cross_reverse(_logical_cross_reverse),
+            cross_is_horizontal(_cross_is_horizontal),
             main_gap(_main_gap)
         {
         }

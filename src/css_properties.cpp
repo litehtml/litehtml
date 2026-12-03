@@ -13,6 +13,8 @@
 
 void litehtml::css_properties::compute(const html_tag* el, const document::ptr& doc)
 {
+    m_direction =
+        static_cast<css_direction>(el->get_property<int>(_direction_, true, css_direction_ltr, offset(m_direction)));
     m_color = el->get_property<web_color>(_color_, true, web_color::black, offset(m_color));
 
     m_el_position = static_cast<element_position>(
@@ -977,6 +979,7 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
 
     ret.emplace_back("display", css_values(style_display_strings).value_by_index(m_display));
     ret.emplace_back("el_position", css_values(element_position_strings).value_by_index(m_el_position));
+    ret.emplace_back("direction", css_values(css_direction_strings).value_by_index(m_direction));
     ret.emplace_back("text_align", css_values(text_align_strings).value_by_index(m_text_align));
     ret.emplace_back("font_size", m_font_size.to_string());
     ret.emplace_back("overflow", css_values(overflow_strings).value_by_index(m_overflow));
@@ -1048,6 +1051,7 @@ std::string litehtml::css_properties::layout_signature() const
 
     add_int("display", static_cast<int>(m_display));
     add_int("position", static_cast<int>(m_el_position));
+    add_int("direction", static_cast<int>(m_direction));
     add_int("float", static_cast<int>(m_float));
     add_int("clear", static_cast<int>(m_clear));
     add_int("box_sizing", static_cast<int>(m_box_sizing));

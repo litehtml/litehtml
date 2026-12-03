@@ -966,6 +966,14 @@ namespace litehtml
 
     void litehtml::html_tag::parse_attributes()
     {
+        if(const char* dir = get_attr("dir"))
+        {
+            const auto value = lowcase(dir);
+            if(is_one_of(value, "ltr", "rtl"))
+            {
+                add_attr_property(_direction_, {css_token(IDENT, value)});
+            }
+        }
         for(auto& el : m_children)
         {
             el->parse_attributes();

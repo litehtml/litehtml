@@ -770,6 +770,166 @@ int main()
         relatives->root_render()->render_positioned();
         ok &= check(changing_container.viewport_calls == 1, "positioned traversal reads the viewport once");
     }
+    {
+        grid_test_container direction_container;
+        const auto          directional = document::createFromString(
+            "<!doctype html><style>body{margin:0}.row{display:flex;width:100px;height:20px}"
+            ".row>i{display:block;width:20px;height:10px;flex:none}"
+            "#group{direction:rtl;--pair:5px 13px;--dir:RTL;--border:4px solid red}"
+            "#probe{margin-left:2px;margin-inline:var(--pair);margin-right:7px;"
+            "padding-left:1px;padding-inline-start:8px;border-inline-start:4px solid #123456;"
+            "inset-inline-start:3px}"
+            "#important{padding-right:3px!important;padding-inline-start:8px}"
+            "#logical-important{margin-inline-start:5px!important;margin-right:9px}"
+            "#variable-border{border-inline-start:var(--border);border-right-color:blue}"
+            "#invalid-border{border-right:6px solid red;border-inline-start:var(--missing)}"
+            "#source{direction:rtl;margin-left:3px;margin-right:11px}"
+            "#inherit{direction:ltr;margin-inline:inherit}</style>"
+            "<div id=group><div id=probe></div><div id=important></div><div id=logical-important></div>"
+            "<div id=variable-border></div><div id=invalid-border></div>"
+            "<div class=row><i id=inherited></i></div>"
+            "<div class=row style='direction:initial'><i id=initial></i></div>"
+            "<div class=row style='direction:unset'><i id=unset></i></div>"
+            "<div class=row dir=LTR><i id=attr></i></div>"
+            "<div class=row dir=RTL style='direction:ltr'><i id=override></i></div>"
+            "<div class=row style='direction:ltr;direction:invalid'><i id=invalid></i></div>"
+            "<div class=row style='direction:var(--dir)'><i id=variable></i></div>"
+            "<div class=row style='direction:var(--missing)'><i id=invalid-variable></i></div>"
+            "<div class=row dir=auto><i id=auto></i></div>"
+            "</div><div id=source><div id=inherit></div></div><img id=direction-image dir=RTL>",
+            &direction_container);
+        directional->render(800);
+        const auto probe             = directional->root()->select_one("#probe");
+        const auto important         = directional->root()->select_one("#important");
+        const auto logical_important = directional->root()->select_one("#logical-important");
+        const auto variable_border   = directional->root()->select_one("#variable-border");
+        const auto invalid_border    = directional->root()->select_one("#invalid-border");
+        const auto inherit           = directional->root()->select_one("#inherit");
+        const auto inherited         = directional->root()->select_one("#inherited");
+        const auto initial           = directional->root()->select_one("#initial");
+        const auto unset             = directional->root()->select_one("#unset");
+        const auto attr              = directional->root()->select_one("#attr");
+        const auto override          = directional->root()->select_one("#override");
+        const auto invalid           = directional->root()->select_one("#invalid");
+        const auto variable          = directional->root()->select_one("#variable");
+        const auto invalid_variable  = directional->root()->select_one("#invalid-variable");
+        const auto automatic         = directional->root()->select_one("#auto");
+        const auto image             = directional->root()->select_one("#direction-image");
+        ok &= check(probe && important && logical_important && variable_border && invalid_border && inherit &&
+                        inherited && initial && unset && attr && override && invalid && variable && invalid_variable &&
+                        automatic && image,
+                    "direction test elements exist");
+        if(probe && important && logical_important && variable_border && invalid_border && inherit && inherited &&
+           initial && unset && attr && override && invalid && variable && invalid_variable && automatic && image)
+        {
+            const auto& css = probe->css();
+            ok &= check(near(css.get_margins().left.val(), 13) && near(css.get_margins().right.val(), 7) &&
+                            near(css.get_padding().left.val(), 1) && near(css.get_padding().right.val(), 8) &&
+                            near(css.get_borders().right.width.val(), 4) && near(css.get_offsets().right.val(), 3),
+                        "RTL logical properties preserve variable shorthand and physical cascade order");
+            ok &= check(near(important->css().get_padding().right.val(), 3),
+                        "an important physical property wins over a later logical property");
+            ok &= check(near(logical_important->css().get_margins().right.val(), 5),
+                        "an important logical property wins over a later physical property");
+            ok &= check(near(variable_border->css().get_borders().right.width.val(), 4) &&
+                            variable_border->css().get_borders().right.style == border_style_solid &&
+                            variable_border->css().get_borders().right.color == web_color(0, 0, 255),
+                        "a logical border variable preserves a later physical longhand");
+            ok &= check(invalid_border->css().get_borders().right.style == border_style_none,
+                        "an invalid logical border variable resets every side longhand");
+            ok &= check(near(inherit->css().get_margins().left.val(), 3) &&
+                            near(inherit->css().get_margins().right.val(), 11),
+                        "logical inheritance uses the parent's corresponding physical sides");
+            ok &= check(inherited->css().get_direction() == css_direction_rtl &&
+                            initial->css().get_direction() == css_direction_ltr &&
+                            unset->css().get_direction() == css_direction_rtl &&
+                            attr->css().get_direction() == css_direction_ltr &&
+                            override->css().get_direction() == css_direction_ltr &&
+                            invalid->css().get_direction() == css_direction_ltr &&
+                            variable->css().get_direction() == css_direction_rtl &&
+                            invalid_variable->css().get_direction() == css_direction_rtl &&
+                            automatic->css().get_direction() == css_direction_rtl &&
+                            image->css().get_direction() == css_direction_rtl,
+                        "direction inherits, resets, and respects HTML attributes and CSS precedence");
+            ok &= check(inherited->get_placement().x == 80_px && initial->get_placement().x == 0_px &&
+                            unset->get_placement().x == 80_px && attr->get_placement().x == 0_px &&
+                            override->get_placement().x == 0_px && invalid->get_placement().x == 0_px &&
+                            variable->get_placement().x == 80_px && invalid_variable->get_placement().x == 80_px &&
+                            automatic->get_placement().x == 80_px,
+                        "inherited and overridden direction controls flex item placement");
+        }
+
+        const auto axes =
+            document::createFromString("<style>body{margin:0}.flex{display:flex;direction:rtl;width:100px;height:20px}"
+                                       ".reverse{flex-direction:row-reverse}.column{flex-direction:column}"
+                                       "i{display:block;flex:none;width:20px;height:10px}"
+                                       "#row-start{justify-content:start}#row-end{justify-content:end}"
+                                       "#column-start{align-items:start}#column-self{align-items:self-start}"
+                                       "#column-self i{direction:ltr}#positioned{position:relative}"
+                                       "#relative{position:relative;inset-inline:3px 7px}"
+                                       "#absolute{position:absolute;left:5px;right:7px}</style>"
+                                       "<div class='flex reverse' id=row-start><i id=a></i></div>"
+                                       "<div class='flex reverse' id=row-end><i id=b></i></div>"
+                                       "<div class='flex column' id=column-start><i id=c></i></div>"
+                                       "<div class='flex column' id=column-self><i id=d></i></div>"
+                                       "<div class='flex column'><i id=e></i></div>"
+                                       "<div class=flex id=positioned><i id=relative></i><i id=absolute></i></div>",
+                                       &direction_container);
+        axes->render(800);
+        const auto a        = axes->root()->select_one("#a");
+        const auto b        = axes->root()->select_one("#b");
+        const auto c        = axes->root()->select_one("#c");
+        const auto d        = axes->root()->select_one("#d");
+        const auto e        = axes->root()->select_one("#e");
+        const auto relative = axes->root()->select_one("#relative");
+        const auto absolute = axes->root()->select_one("#absolute");
+        ok &= check(a && b && c && d && e && a->get_placement().x == 80_px && b->get_placement().x == 0_px &&
+                        c->get_placement().x == 80_px && d->get_placement().x == 0_px && e->get_placement().x == 80_px,
+                    "flex logical alignment follows container and item direction independently of axis reversal");
+        ok &= check(relative && relative->get_placement().x == 77_px,
+                    "over-constrained RTL relative insets honor the right side");
+        ok &= check(absolute && absolute->get_placement().x == 73_px,
+                    "over-constrained RTL absolute insets honor the right side");
+
+        const auto flex_margins = document::createFromString(
+            "<style>body{margin:0}.flex{display:flex;flex-direction:column;direction:rtl;width:100px;height:20px}"
+            ".item{width:120px;height:10px}#left{margin-left:auto}#right{margin-right:auto}"
+            "#both{margin:auto}#fits{width:20px;margin:auto;align-self:flex-end}#fit-left{width:20px;margin-left:auto}"
+            "#fit-right{width:20px;margin-right:auto}#auto-width{width:auto;margin:auto}"
+            "#ltr,#reverse{margin:auto}.line{width:20px;height:20px;margin:auto}</style>"
+            "<div class=flex><div class=item id=left></div></div>"
+            "<div class=flex><div class=item id=right></div></div>"
+            "<div class=flex><div class=item id=both></div></div>"
+            "<div class=flex><div class=item id=fits></div></div>"
+            "<div class=flex><div class=item id=fit-left></div></div>"
+            "<div class=flex><div class=item id=fit-right></div></div>"
+            "<div class=flex><div class=item id=auto-width><div style='width:20px;height:10px'></div></div></div>"
+            "<div class=flex style='direction:ltr'><div class=item id=ltr></div></div>"
+            "<div class=flex style='flex-wrap:wrap-reverse'><div class=item id=reverse></div></div>"
+            "<div class=flex style='width:200px;flex-wrap:wrap'><div class=line id=line1></div>"
+            "<div class=line id=line2></div></div>",
+            &direction_container);
+        flex_margins->render(800);
+        const auto left       = flex_margins->root()->select_one("#left");
+        const auto right      = flex_margins->root()->select_one("#right");
+        const auto both       = flex_margins->root()->select_one("#both");
+        const auto fits       = flex_margins->root()->select_one("#fits");
+        const auto fit_left   = flex_margins->root()->select_one("#fit-left");
+        const auto fit_right  = flex_margins->root()->select_one("#fit-right");
+        const auto auto_width = flex_margins->root()->select_one("#auto-width");
+        const auto ltr        = flex_margins->root()->select_one("#ltr");
+        const auto reverse    = flex_margins->root()->select_one("#reverse");
+        const auto line1      = flex_margins->root()->select_one("#line1");
+        const auto line2      = flex_margins->root()->select_one("#line2");
+        ok &= check(left && right && both && fits && fit_left && fit_right && auto_width && ltr && reverse && line1 &&
+                        line2 && left->get_placement().x == -20_px && right->get_placement().x == -20_px &&
+                        both->get_placement().x == -20_px && fits->get_placement().x == 40_px &&
+                        fit_left->get_placement().x == 80_px && fit_right->get_placement().x == 0_px &&
+                        auto_width->get_placement().x == 40_px && ltr->get_placement().x == 0_px &&
+                        reverse->get_placement().x == 0_px && line1->get_placement().x == 140_px &&
+                        line2->get_placement().x == 40_px,
+                    "RTL column flex cross-axis auto margins handle fitting and overflowing items");
+    }
     ok &= image_id_tests();
     ok &= element_dispatch_tests();
     return ok ? 0 : 1;

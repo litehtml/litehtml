@@ -908,6 +908,48 @@ int main()
         }
     }
 
+    {
+        grid_test_container container;
+        const auto doc = document::createFromString("<style>body{margin:0}table{direction:rtl;border-collapse:collapse}"
+                                                    "td{width:30px;height:20px;padding:0;border:4px solid}"
+                                                    "#first{border-color:red}#second{border-color:blue}</style>"
+                                                    "<table><tr><td id=first></td><td id=second></td></tr></table>",
+                                                    &container);
+        doc->render(800);
+        const auto first   = doc->root()->select_one("#first");
+        const auto second  = doc->root()->select_one("#second");
+        ok                &= check(first && second && first->get_placement().x > second->get_placement().x,
+                                   "RTL table columns run from right to left");
+        if(first && second)
+        {
+            const auto first_render   = first->get_render_item();
+            const auto second_render  = second->get_render_item();
+            ok                       &= check(first_render && second_render && first_render->paint_borders() &&
+                                                  second_render->paint_borders() &&
+                                                  first_render->paint_borders()->left.color == web_color(255, 0, 0) &&
+                                                  second_render->paint_borders()->right.color == web_color(255, 0, 0),
+                                              "the rightmost cell wins an equal collapsed-border conflict in RTL");
+        }
+    }
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>table{direction:rtl;border-collapse:collapse}td{width:20px;height:10px;padding:0}"
+            "colgroup{border-left:6px solid red;border-right:10px solid blue}</style>"
+            "<table><colgroup><col><col></colgroup><tr><td id=first></td><td id=last></td></tr></table>",
+            &container);
+        doc->render(800);
+        const auto first = doc->root()->select_one("#first");
+        const auto last  = doc->root()->select_one("#last");
+        ok &= check(first && last && first->get_render_item() && last->get_render_item() &&
+                                              first->get_render_item()->paint_borders() && last->get_render_item()->paint_borders() &&
+                                              first->get_render_item()->paint_borders()->right.width == 10_px &&
+                                              first->get_render_item()->paint_borders()->left.width == 0_px &&
+                                              last->get_render_item()->paint_borders()->left.width == 6_px &&
+                                              last->get_render_item()->paint_borders()->right.width == 0_px,
+                    "RTL column-group borders surround the physical outer edges only");
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";

@@ -699,12 +699,14 @@ litehtml::position litehtml::render_item::relative_shift(const containing_block_
     if(src_el()->css().get_position() == element_position_relative)
     {
         css_offsets offsets = src_el()->css().get_offsets();
-        if(!offsets.left.is_predefined())
-        {
-            shift.x = offsets.left.calc_percent(containing_block_size.width);
-        } else if(!offsets.right.is_predefined())
+        const auto  containing_block = parent();
+        const bool  rtl              = containing_block && containing_block->css().get_direction() == css_direction_rtl;
+        if(!offsets.right.is_predefined() && (offsets.left.is_predefined() || rtl))
         {
             shift.x = 0_px - offsets.right.calc_percent(containing_block_size.width);
+        } else if(!offsets.left.is_predefined())
+        {
+            shift.x = offsets.left.calc_percent(containing_block_size.width);
         }
         if(!offsets.top.is_predefined())
         {
@@ -1449,8 +1451,15 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             el->m_margins.left = el->m_margins.right = remained / 2_px;
             if(el->m_margins.left < 0_px)
             {
-                el->m_margins.left  = 0;
-                el->m_margins.right = remained;
+                if(css().get_direction() == css_direction_rtl)
+                {
+                    el->m_margins.left  = remained;
+                    el->m_margins.right = 0;
+                } else
+                {
+                    el->m_margins.left  = 0;
+                    el->m_margins.right = remained;
+                }
             }
             width += el->m_margins.left + el->m_margins.right;
         } else
@@ -1468,6 +1477,11 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             {
                 el->m_margins.right  = remained;
                 width               += el->m_margins.right;
+            }
+            if(!el->css().get_margins().left.is_predefined() && !el->css().get_margins().right.is_predefined() &&
+               css().get_direction() == css_direction_rtl)
+            {
+                left = containing_block_size.width.value - right - width;
             }
         }
     }
@@ -1571,13 +1585,18 @@ void litehtml::render_item::calc_bounds()
     }
 }
 
-void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pixel_t y, bool transformed_ancestor)
+void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pixel_t y, bool transformed_ancestor,
+                                               pixel_t* min_x)
 {
     m_bounds = {content_left(), content_top(), content_width(), content_height()};
 
-    auto add_inline_box = [this, &sz, &x, &y](const position& box, bool, bool) {
+    auto add_inline_box = [this, &sz, &x, &y, min_x](const position& box, bool, bool) {
         sz.width  = std::max(sz.width, x + box.x + box.width);
         sz.height = std::max(sz.height, y + box.y + box.height);
+        if(min_x)
+        {
+            *min_x = std::min(*min_x, x + box.x);
+        }
         m_bounds.add_bounds({m_pos.x + box.x, m_pos.y + box.y, box.width, box.height});
         return true;
     };
@@ -1600,31 +1619,54 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
         {
             if(!is_viewport_fixed())
             {
-                sz.width  = std::max(sz.width, x + right());
+                // Negative margins cannot exclude the border box from an element's scrollable overflow.
+                const pixel_t overflow_left  = std::min(left(), content_left());
+                const pixel_t overflow_right = min_x ? std::max(right(), content_right()) : right();
+                sz.width  = std::max(sz.width, x + overflow_right);
                 sz.height = std::max(sz.height, y + bottom());
+                if(min_x)
+                {
+                    *min_x = std::min(*min_x, x + overflow_left);
+                }
                 // A transformed subtree propagates its visual overflow. Only the transform at
                 // that boundary also contributes its untransformed layout box to the scroll area.
                 if(!transformed_ancestor)
                 {
-                    sz.width  = std::max(sz.width, x + right() - m_translation.width);
+                    sz.width  = std::max(sz.width, x + overflow_right - m_translation.width);
                     sz.height = std::max(sz.height, y + bottom() - m_translation.height);
+                    if(min_x)
+                    {
+                        *min_x = std::min(*min_x, x + overflow_left - m_translation.width);
+                    }
                 }
             }
 
             if(is_one_of(src_el()->css().get_overflow(), overflow_scroll, overflow_auto))
             {
                 size child_size;
+                pixel_t child_min_x = 0_px;
                 for(const auto& el : m_children)
                 {
-                    el->calc_document_size(child_size, 0_px, 0_px);
+                    el->calc_document_size(child_size, 0_px, 0_px, false, &child_min_x);
                     add_bounds(el);
+                }
+                bool scrolls_left = css().get_direction() == css_direction_rtl;
+                if(is_one_of(css().get_display(), display_flex, display_inline_flex))
+                {
+                    const auto flex_direction = css().get_flex_direction();
+                    if(flex_direction == flex_direction_row_reverse ||
+                       (is_one_of(flex_direction, flex_direction_column, flex_direction_column_reverse) &&
+                        css().get_flex_wrap() == flex_wrap_wrap_reverse))
+                    {
+                        scrolls_left = !scrolls_left;
+                    }
                 }
                 if(!m_scroll_view)
                 {
-                    m_scroll_view = std::make_shared<scroll_view>(m_pos, child_size);
+                    m_scroll_view = std::make_shared<scroll_view>(m_pos, child_size, scrolls_left, child_min_x);
                 } else
                 {
-                    m_scroll_view->set(m_pos, child_size);
+                    m_scroll_view->set(m_pos, child_size, scrolls_left, child_min_x);
                 }
             } else
             {
@@ -1634,7 +1676,8 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                 {
                     for(const auto& el : m_children)
                     {
-                        el->calc_document_size(sz, x + m_pos.x, y + m_pos.y, transformed_ancestor || has_transform());
+                        el->calc_document_size(sz, x + m_pos.x, y + m_pos.y, transformed_ancestor || has_transform(),
+                                               min_x);
                         add_bounds(el);
                     }
                 } else
