@@ -18,6 +18,11 @@ namespace litehtml
         return m_label;
     }
 
+    std::string el_optgroup::get_option_group_label() const
+    {
+        return label_text();
+    }
+
     std::string el_optgroup::dump_get_name()
     {
         return "optgroup";

@@ -27,7 +27,8 @@ namespace litehtml
         void parse_attributes() override;
         void on_click() override;
 
-        bool                      is_submit_control() const;
+        bool                      is_submit_control() const override;
+        void                      append_form_fields(std::vector<form_field>& fields, bool submitted) override;
         std::optional<form_field> create_form_field();
 
         std::string dump_get_name() override;

@@ -8,6 +8,14 @@
 
 namespace litehtml
 {
+    void el_textarea::append_form_fields(std::vector<form_field>& fields, bool /*submitted*/)
+    {
+        if(const auto field = create_form_field())
+        {
+            fields.push_back(*field);
+        }
+    }
+
     namespace
     {
         pixel_t text_line_height(const html_tag& el)

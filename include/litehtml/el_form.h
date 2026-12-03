@@ -16,8 +16,9 @@ namespace litehtml
         // triggered the submission; when it is nullptr the first enabled submit button is used as
         // the implicit submitter (Enter key behavior).
         void submit(const element::ptr& submitter = nullptr);
+        bool submit_form(const element::ptr& submitter) override;
         // Restores initial values of all descendant controls.
-        void reset();
+        void reset() override;
 
         element::ptr find_control_by_id(string_id id);
         element::ptr find_default_submit_button();

@@ -28,7 +28,8 @@ namespace litehtml
                   const std::shared_ptr<render_item>& ri) override;
         void get_content_size(size& sz, pixel_t max_width) override;
 
-        void                      reset();
+        void                      reset() override;
+        void                      append_form_fields(std::vector<form_field>& fields, bool submitted) override;
         bool                      has_name() const;
         std::string               current_value();
         std::optional<form_field> create_form_field();

@@ -632,7 +632,7 @@ namespace litehtml
                                      bounds.column_end, width, true);
         auto rows      = make_tracks(rows_resolved, css().get_grid_auto_row_pattern(), bounds.row_start, bounds.row_end,
                                      height, definite_height);
-        auto inherit_tracks = [](std::vector<track_state>& tracks, const inherited_axis& axis, pixel_t gap) {
+        auto inherit_tracks = [](std::vector<track_state>& tracks, const grid_inherited_axis& axis, pixel_t gap) {
             const auto adjustment = (axis.gap - gap) / 2;
             for(size_t index = 0; index < tracks.size(); ++index)
             {
@@ -670,12 +670,11 @@ namespace litehtml
             collect_column_items;
         collect_column_items = [&](const std::shared_ptr<render_item>& item, int first, int last, int row_span,
                                    const grid_track_list& parent_names, int parent_origin) {
-            auto grid = std::dynamic_pointer_cast<render_item_grid>(item);
-            if(grid && item->css().get_grid_template_columns().is_subgrid())
+            if(item->is_subgrid(true))
             {
                 std::vector<std::shared_ptr<render_item>> nested_children;
                 std::vector<grid_item_placement>          nested_placements;
-                for(const auto& child : grid->children())
+                for(const auto& child : item->children())
                 {
                     if(is_one_of(child->css().get_position(), element_position_absolute, element_position_fixed))
                     {
@@ -748,14 +747,9 @@ namespace litehtml
                           is_one_of(justify, flex_justify_content_normal, flex_justify_content_stretch));
         }
         auto set_child_axes = [&](size_t index) {
-            auto child_grid = std::dynamic_pointer_cast<render_item_grid>(children[index]);
-            if(!child_grid)
-            {
-                return;
-            }
             auto make_axis = [](const std::vector<track_state>& tracks, int first, int last, pixel_t gap,
                                 const grid_track_list& names, int bounds_start) {
-                inherited_axis axis;
+                grid_inherited_axis axis;
                 axis.gap = gap;
                 for(int track = first; track < last; ++track)
                 {
@@ -771,33 +765,36 @@ namespace litehtml
                 }
                 return axis;
             };
-            child_grid->m_inherited_columns = make_axis(columns, areas[index].column_start - bounds.column_start,
-                                                        areas[index].column_end - bounds.column_start, column_gap,
-                                                        columns_resolved, bounds.column_start);
-            child_grid->m_inherited_rows =
-                make_axis(rows, areas[index].row_start - bounds.row_start, areas[index].row_end - bounds.row_start,
-                          row_gap, rows_resolved, bounds.row_start);
+            children[index]->set_grid_axes([&](bool columns_axis) {
+                if(columns_axis)
+                {
+                    return make_axis(columns, areas[index].column_start - bounds.column_start,
+                                     areas[index].column_end - bounds.column_start, column_gap, columns_resolved,
+                                     bounds.column_start);
+                }
+                return make_axis(rows, areas[index].row_start - bounds.row_start,
+                                 areas[index].row_end - bounds.row_start, row_gap, rows_resolved, bounds.row_start);
+            });
         };
         std::function<void(const std::shared_ptr<render_item>&, int, int, pixel_t)> add_row_item;
         add_row_item = [&](const std::shared_ptr<render_item>& item, int first, int last, pixel_t automatic_minimum) {
-            auto grid = std::dynamic_pointer_cast<render_item_grid>(item);
-            if(grid && item->css().get_grid_template_rows().is_subgrid())
+            if(const auto* nested_areas = item->subgrid_row_areas())
             {
                 size_t nested_index = 0;
-                for(const auto& child : grid->children())
+                for(const auto& child : item->children())
                 {
                     if(is_one_of(child->css().get_position(), element_position_absolute, element_position_fixed))
                     {
                         continue;
                     }
-                    if(nested_index >= grid->m_placed_areas.size())
+                    if(nested_index >= nested_areas->size())
                     {
                         break;
                     }
-                    const auto& nested_area = grid->m_placed_areas[nested_index++];
+                    const auto& nested_area = (*nested_areas)[nested_index++];
                     add_row_item(child, first + nested_area.row_start, first + nested_area.row_end, 0_px);
                 }
-                if(nested_index == grid->m_placed_areas.size())
+                if(nested_index == nested_areas->size())
                 {
                     return;
                 }
@@ -916,10 +913,8 @@ namespace litehtml
             auto area_height    = track_extent(rows, row, areas[index].row_end - bounds.row_start, row_gap);
             auto context        = self_size.new_width_height(area_width, area_height);
             context.height.type = containing_block_context::cbc_value_type_absolute;
-            const auto child_grid = std::dynamic_pointer_cast<render_item_grid>(children[index]);
-            const bool child_subgrid_columns =
-                child_grid && children[index]->css().get_grid_template_columns().is_subgrid();
-            const bool child_subgrid_rows = child_grid && children[index]->css().get_grid_template_rows().is_subgrid();
+            const bool child_subgrid_columns = children[index]->is_subgrid(true);
+            const bool child_subgrid_rows    = children[index]->is_subgrid(false);
             auto       horizontal         = children[index]->css().get_grid_justify_self();
             if(horizontal == flex_align_items_auto)
             {

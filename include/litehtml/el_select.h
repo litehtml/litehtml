@@ -29,7 +29,8 @@ namespace litehtml
         bool    can_scroll_content(pixel_t dy) const override;
         pixel_t scroll_content(pixel_t dy) override;
 
-        void                    reset();
+        void                    reset() override;
+        void                    append_form_fields(std::vector<form_field>& fields, bool submitted) override;
         std::vector<form_field> form_fields();
         select_control_data     select_data() const;
 

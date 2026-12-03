@@ -108,6 +108,10 @@ namespace litehtml
         virtual const char* get_tagName() const;
         virtual void        set_tagName(const char* tag);
         virtual void        set_data(const char* data);
+        // Sets the source markup for an SVG element.
+        // Keep the owning setter signature used by el_svg.
+        // NOLINTNEXTLINE(performance-unnecessary-value-param)
+        virtual void set_svg_source(std::string /*source*/) {}
 
         virtual void        set_attr(const char* name, const char* val);
         virtual void        remove_attr(const char* name);
@@ -133,6 +137,34 @@ namespace litehtml
         virtual bool is_placeholder_shown() const;
         // Kind of the form control (control_type::none for non-control elements).
         virtual control_type get_control_type() const;
+        // Appends this control's successful form fields; `submitted` identifies the submitter.
+        virtual void append_form_fields(std::vector<form_field>& /*fields*/, bool /*submitted*/) {}
+        // Restores this control to its initial state.
+        virtual void reset() {}
+        // Returns whether this control can submit a form.
+        virtual bool is_submit_control() const
+        {
+            return false;
+        }
+        // Submits this element as a form, returning false when it is not a form.
+        virtual bool submit_form(const ptr& /*submitter*/)
+        {
+            return false;
+        }
+        // Unchecks this radio control if its name matches `name`; returns whether it changed.
+        virtual bool uncheck_radio(const std::string& /*name*/)
+        {
+            return false;
+        }
+        // Returns selectable-option data, or an empty optional when this is not an option.
+        virtual std::optional<select_option_data> get_option_data() const
+        {
+            return std::nullopt;
+        }
+        // Sets the selected state of an option.
+        virtual void        set_selected(bool /*selected*/) {}
+        // Returns this option group's label, falling back to its label attribute.
+        virtual std::string get_option_group_label() const;
         // Center in-flow content in spare block height, independently of outer vertical-align.
         virtual bool centers_in_flow_content() const { return false; }
         // Line height of the single line of text a form control paints vertically centred in its content
@@ -191,6 +223,21 @@ namespace litehtml
         virtual bool              is_only_child(const element::ptr& el, bool of_type) const;
         virtual void              add_style(const style& style);
         virtual const background* get_background(bool own_only = false);
+        // Gets the computed custom property tokens, including inherited values; returns false if unavailable.
+        virtual bool              get_custom_property(string_id /*name*/, css_token_vector& /*result*/) const
+        {
+            return false;
+        }
+        // Returns the computed quotes value, inheriting from the parent when appropriate.
+        virtual css_quotes get_quotes() const
+        {
+            return {};
+        }
+        // Resolves generated quote content and updates the nesting depth; returns true if content changed.
+        virtual bool resolve_quotes(int& /*quote_depth*/)
+        {
+            return false;
+        }
 
         virtual std::string                                       dump_get_name();
         virtual std::vector<std::tuple<std::string, std::string>> dump_get_attrs();

@@ -14,6 +14,7 @@ namespace litehtml
         void parse_attributes() override;
 
         const std::string& label_text() const;
+        std::string        get_option_group_label() const override;
 
         std::string dump_get_name() override;
 

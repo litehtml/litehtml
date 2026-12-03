@@ -57,6 +57,11 @@ namespace litehtml
         void    apply_vertical_align(vertical_align va, pixel_t baseline_shift = -1_px) override;
 
       public:
+        bool fragments_into_lines() const override
+        {
+            return true;
+        }
+
         explicit render_item_inline_context(std::shared_ptr<element> src_el) :
             render_item_block(std::move(src_el))
         {

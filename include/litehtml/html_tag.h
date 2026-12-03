@@ -91,10 +91,10 @@ namespace litehtml
         template <class Type>
         const Type& get_property(string_id name, bool inherited, const Type& default_value,
                                  uint_ptr css_properties_member_offset) const;
-        bool        get_custom_property(string_id name, css_token_vector& result) const;
+        bool        get_custom_property(string_id name, css_token_vector& result) const override;
 
         // Returns the value of the inherited `quotes` property for this element (initial value: auto).
-        css_quotes get_quotes() const;
+        css_quotes get_quotes() const override;
 
         elements_list& children();
 

@@ -1,6 +1,5 @@
 #include "el_button.h"
 #include "document.h"
-#include "el_form.h"
 #include "html.h"
 
 namespace litehtml
@@ -91,13 +90,21 @@ namespace litehtml
                 get_document()->submit_form(form, shared_from_this());
             } else if(m_type == button_type::reset)
             {
-                if(auto form_el = std::dynamic_pointer_cast<el_form>(form))
-                {
-                    form_el->reset();
-                }
+                form->reset();
             }
         }
         html_tag::on_click();
+    }
+
+    void el_button::append_form_fields(std::vector<form_field>& fields, bool submitted)
+    {
+        if(submitted)
+        {
+            if(const auto field = create_form_field())
+            {
+                fields.push_back(*field);
+            }
+        }
     }
 
     std::string el_button::dump_get_name()

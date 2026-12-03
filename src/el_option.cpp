@@ -67,6 +67,16 @@ namespace litehtml
         set_pseudo_class(_checked_, selected);
     }
 
+    std::optional<select_option_data> el_option::get_option_data() const
+    {
+        select_option_data data;
+        data.value    = value();
+        data.label    = label_text();
+        data.disabled = is_disabled();
+        data.selected = selected();
+        return data;
+    }
+
     std::string el_option::dump_get_name()
     {
         return "option";

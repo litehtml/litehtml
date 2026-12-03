@@ -16,7 +16,7 @@ namespace litehtml
         // Regenerates the content resolving the quote keywords against the document-wide quote nesting level.
         // `quote_depth` is updated with the nesting level after this element's content. Returns true when the
         // content was regenerated.
-        bool resolve_quotes(int& quote_depth);
+        bool resolve_quotes(int& quote_depth) override;
 
       private:
         enum class quote_action
