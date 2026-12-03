@@ -780,7 +780,7 @@ int main()
                     "removing the focus should notify the container with a null element");
     }
 
-    // A button with child elements lays its content out instead of flattening it into a label.
+    // A button lays its content out instead of flattening it into a label.
     {
         controls_container container;
         const auto         doc = document::createFromString(
@@ -797,9 +797,8 @@ int main()
         const auto single = doc->root()->select_one("#single");
 
         ok &= check(b && s && multi && single, "the button and its content should create elements");
-        ok &= check(b && !b->is_replaced() && multi && !multi->is_replaced(),
-                    "a button with child elements should not be replaced");
-        ok &= check(single && single->is_replaced(), "a text-only button should stay replaced");
+        ok &= check(b && !b->is_replaced() && multi && !multi->is_replaced() && single && !single->is_replaced(),
+                    "buttons should lay out their content instead of acting as replaced controls");
         ok &= check(s && s->parent() == b, "the span should stay inside the button");
         ok &= check(multi && single && multi->get_placement().height > single->get_placement().height,
                     "a line break inside a button should lay out two lines");
@@ -923,7 +922,7 @@ int main()
                                           "input:focus::placeholder should override the UA colour");
     }
 
-    // Replaced controls are sized by their CSS box: border-box sizes, min/max bounds and no
+    // Controls are sized by their CSS box: border-box sizes, min/max bounds and no
     // aspect-ratio coupling between width and height.
     {
         controls_container container;
@@ -936,7 +935,7 @@ int main()
                                        "#minh{min-height:40px;width:100px}"
                                        "#minh_fixed{min-height:40px;width:100px;height:20px}"
                                        "#maxw{width:200px;max-width:100px;height:20px}"
-                                       "#no_ratio{width:640px;height:auto}"
+                                       "#no_ratio{width:640px;height:auto;font-size:16px}"
                                        "</style>"
                                        "<div id=box><input id=in value=x></div>"
                                        "<button id=minh>Min</button>"
