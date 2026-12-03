@@ -977,16 +977,17 @@ void litehtml::table_grid::clear()
 }
 
 void litehtml::table_grid::calc_horizontal_positions(const margins& table_borders, border_collapse bc,
-                                                     pixel_t bdr_space_x)
+                                                     pixel_t bdr_space_x, bool rtl)
 {
     if(bc == border_collapse_separate)
     {
         pixel_t left = bdr_space_x;
         for(int i = 0; i < m_cols_count; i++)
         {
-            m_columns[i].left  = left;
-            m_columns[i].right = m_columns[i].left + m_columns[i].width;
-            left               = m_columns[i].right + bdr_space_x;
+            auto& column = m_columns[rtl ? m_cols_count - i - 1 : i];
+            column.left  = left;
+            column.right = column.left + column.width;
+            left         = column.right + bdr_space_x;
         }
     } else
     {
@@ -995,9 +996,10 @@ void litehtml::table_grid::calc_horizontal_positions(const margins& table_border
         pixel_t left = m_collapsed_left / 2 - table_borders.left;
         for(int i = 0; i < m_cols_count; i++)
         {
-            m_columns[i].left  = left;
-            m_columns[i].right = m_columns[i].left + m_columns[i].width;
-            left               = m_columns[i].right;
+            auto& column = m_columns[rtl ? m_cols_count - i - 1 : i];
+            column.left  = left;
+            column.right = column.left + column.width;
+            left         = column.right;
         }
     }
 }
@@ -1030,7 +1032,7 @@ void litehtml::table_grid::calc_vertical_positions(const margins& table_borders,
 
 void litehtml::table_grid::calc_collapsed_borders(const borders&              table_borders,
                                                   const std::vector<borders>& column_borders,
-                                                  const std::vector<borders>& column_group_borders)
+                                                  const std::vector<borders>& column_group_borders, bool rtl)
 {
     // The cell covering each slot of the grid, spanned slots included
     std::vector<table_cell*> owners(static_cast<size_t>(m_rows_count * m_cols_count), nullptr);
@@ -1121,6 +1123,8 @@ void litehtml::table_grid::calc_collapsed_borders(const borders&              ta
     m_collapsed_bottom = 0_px;
     m_collapsed_left   = 0_px;
     m_collapsed_right  = 0_px;
+    const auto start_side = rtl ? &borders::right : &borders::left;
+    const auto end_side   = rtl ? &borders::left : &borders::right;
     for(int row = 0; row < m_rows_count; row++)
     {
         for(int col = 0; col < m_cols_count; col++)
@@ -1136,8 +1140,8 @@ void litehtml::table_grid::calc_collapsed_borders(const borders&              ta
 
             borders& collapsed = m_collapsed_borders[row * m_cols_count + col];
 
-            // A shared edge resolves the same border from both sides: the cell above/left is
-            // considered first, so it wins the ties (CSS 2.1 17.6.3).
+            // A shared edge resolves the same border from both sides: the cell above or at
+            // inline-start is considered first, so it wins ties (CSS 2.1 17.6.3).
             collapsed_border top;
             if(row > 0)
             {
@@ -1198,53 +1202,53 @@ void litehtml::table_grid::calc_collapsed_borders(const borders&              ta
             }
             collapsed.bottom = bottom.value;
 
-            collapsed_border left;
+            collapsed_border start;
             if(col > 0)
             {
                 for(int r = row; r <= last_row; r++)
                 {
-                    left.add(border_of(col - 1, r).right, border_priority_cell);
+                    start.add(border_of(col - 1, r).*end_side, border_priority_cell);
                 }
-                left.add(column_border_of(column_borders, col - 1).right, border_priority_column);
-                left.add(column_border_of(column_group_borders, col - 1).right, border_priority_column_group);
+                start.add(column_border_of(column_borders, col - 1).*end_side, border_priority_column);
+                start.add(column_border_of(column_group_borders, col - 1).*end_side, border_priority_column_group);
             }
-            left.add(cell_borders.left, border_priority_cell);
-            left.add(column_border_of(column_borders, col).left, border_priority_column);
-            left.add(column_border_of(column_group_borders, col).left, border_priority_column_group);
+            start.add(cell_borders.*start_side, border_priority_cell);
+            start.add(column_border_of(column_borders, col).*start_side, border_priority_column);
+            start.add(column_border_of(column_group_borders, col).*start_side, border_priority_column_group);
             if(col == 0)
             {
                 for(int r = row; r <= last_row; r++)
                 {
-                    left.add(row_borders[r].left, border_priority_row);
-                    left.add(row_group_borders[r].left, border_priority_row_group);
+                    start.add(row_borders[r].*start_side, border_priority_row);
+                    start.add(row_group_borders[r].*start_side, border_priority_row_group);
                 }
-                left.add(table_borders.left, border_priority_table);
+                start.add(table_borders.*start_side, border_priority_table);
             }
-            collapsed.left = left.value;
+            collapsed.*start_side = start.value;
 
-            collapsed_border right;
-            right.add(cell_borders.right, border_priority_cell);
-            right.add(column_border_of(column_borders, last_col).right, border_priority_column);
-            right.add(column_border_of(column_group_borders, last_col).right, border_priority_column_group);
+            collapsed_border end;
+            end.add(cell_borders.*end_side, border_priority_cell);
+            end.add(column_border_of(column_borders, last_col).*end_side, border_priority_column);
+            end.add(column_border_of(column_group_borders, last_col).*end_side, border_priority_column_group);
             if(last_col < m_cols_count - 1)
             {
                 for(int r = row; r <= last_row; r++)
                 {
-                    right.add(border_of(last_col + 1, r).left, border_priority_cell);
+                    end.add(border_of(last_col + 1, r).*start_side, border_priority_cell);
                 }
-                right.add(column_border_of(column_borders, last_col + 1).left, border_priority_column);
-                right.add(column_border_of(column_group_borders, last_col + 1).left, border_priority_column_group);
+                end.add(column_border_of(column_borders, last_col + 1).*start_side, border_priority_column);
+                end.add(column_border_of(column_group_borders, last_col + 1).*start_side, border_priority_column_group);
             }
             if(last_col == m_cols_count - 1)
             {
                 for(int r = row; r <= last_row; r++)
                 {
-                    right.add(row_borders[r].right, border_priority_row);
-                    right.add(row_group_borders[r].right, border_priority_row_group);
+                    end.add(row_borders[r].*end_side, border_priority_row);
+                    end.add(row_group_borders[r].*end_side, border_priority_row_group);
                 }
-                right.add(table_borders.right, border_priority_table);
+                end.add(table_borders.*end_side, border_priority_table);
             }
-            collapsed.right = right.value;
+            collapsed.*end_side = end.value;
 
             if(row == 0)
             {
@@ -1256,11 +1260,13 @@ void litehtml::table_grid::calc_collapsed_borders(const borders&              ta
             }
             if(col == 0)
             {
-                m_collapsed_left = std::max(m_collapsed_left, collapsed.left.width);
+                auto& outer = rtl ? m_collapsed_right : m_collapsed_left;
+                outer       = std::max(outer, (collapsed.*start_side).width);
             }
             if(last_col == m_cols_count - 1)
             {
-                m_collapsed_right = std::max(m_collapsed_right, collapsed.right.width);
+                auto& outer = rtl ? m_collapsed_left : m_collapsed_right;
+                outer       = std::max(outer, (collapsed.*end_side).width);
             }
         }
     }

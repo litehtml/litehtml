@@ -38,6 +38,7 @@ bool litehtml::el_svg::is_replaced() const
 
 void litehtml::el_svg::parse_attributes()
 {
+    html_tag::parse_attributes();
     // https://www.w3.org/TR/SVG2/struct.html#SVGElementWidthAttribute
     const char* str = get_attr("width");
     if(str)

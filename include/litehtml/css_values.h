@@ -386,6 +386,14 @@ namespace litehtml
         element_position_fixed,
     };
 
+    inline constexpr auto css_direction_strings = split_css_values<2>("ltr;rtl");
+
+    enum css_direction
+    {
+        css_direction_ltr,
+        css_direction_rtl
+    };
+
     // ==========================================================
     // CSS Property: align
     // ==========================================================

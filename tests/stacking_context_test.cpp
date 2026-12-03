@@ -752,5 +752,109 @@ int main()
         });
     }
 
+    for(const auto* layout : {"flex", "grid"})
+    {
+        click_container container;
+        const auto      doc = document::createFromString(
+            std::string("<style>body{margin:0}#scroll{display:") + layout +
+                ";direction:rtl;width:100px;height:20px;overflow:auto;grid-template-columns:70px 70px;"
+                "grid-template-rows:20px;justify-content:start}"
+                "a{display:block;flex:none;width:70px;height:20px}</style>"
+                "<div id=scroll><a id=first href=/first></a><a id=second href=/second></a></div>",
+            &container);
+        doc->render(800);
+        const auto first  = doc->root()->select_one("#first");
+        const auto second = doc->root()->select_one("#second");
+        ok &= check(first && second && first->get_placement().x == 30_px && second->get_placement().x == -40_px,
+                    std::string("RTL ") + layout + " overflows to the left");
+        ok &= check(hover_id(doc, 35, 5) == "first", std::string("initial RTL ") + layout + " hit testing");
+        const auto moved  = doc->on_scroll(-1000_px, 0_px, 5_px, 5_px, 5_px, 5_px);
+        ok               &= check(moved.size() == 1 && moved.front().dx == -40_px && hover_id(doc, 35, 5) == "second",
+                                  std::string("RTL ") + layout + " scrolls left and updates hit testing");
+        const auto returned = doc->on_scroll(1000_px, 0_px, 5_px, 5_px, 5_px, 5_px);
+        ok &= check(returned.size() == 1 && returned.front().dx == 40_px && hover_id(doc, 35, 5) == "first",
+                    std::string("RTL ") + layout + " scrolls back to its initial position");
+    }
+
+    struct horizontal_scroll_case
+    {
+        const char* name;
+        const char* container_style;
+        const char* item_style;
+        pixel_t     request;
+        pixel_t     expected;
+        bool        clipped_content;
+    };
+    const horizontal_scroll_case horizontal_scroll_cases[] = {
+        {"RTL row-reverse",          "direction:rtl;flex-direction:row-reverse",                   "",                            1000_px,  40_px,  false},
+        {"LTR row-reverse",          "direction:ltr;flex-direction:row-reverse",                   "",                            -1000_px, -40_px, false},
+        {"RTL column wrap",          "direction:rtl;flex-direction:column;flex-wrap:wrap",         "",                            -1000_px, -40_px, false},
+        {"RTL column wrap-reverse",  "direction:rtl;flex-direction:column;flex-wrap:wrap-reverse", "",                            1000_px,  40_px,
+         false                                                                                                                                           },
+        {"RTL item margins",         "direction:rtl",                                              "margin-left:10px",            -1000_px, -60_px, false},
+        {"RTL translated overflow",  "direction:rtl",                                              "transform:translateX(-20px)", -1000_px, -60_px, false},
+        {"RTL clipped descendants",  "direction:rtl",                                              "overflow:hidden",             -1000_px, -40_px, true },
+        {"RTL unreachable overflow", "direction:rtl;justify-content:left",                         "",                            -1000_px, 0_px,   false},
+    };
+    for(const auto& test : horizontal_scroll_cases)
+    {
+        click_container   container;
+        const std::string nested  = test.clipped_content ? "<div style='width:200px;height:10px'></div>" : "";
+        std::string       markup  = "<style>body{margin:0}#scroll{display:flex;width:100px;height:20px;overflow:auto;";
+        markup                   += test.container_style;
+        markup                   += "}a{display:block;flex:none;width:70px;height:20px;";
+        markup                   += test.item_style;
+        markup                   += "}</style><div id=scroll><a>";
+        markup                   += nested;
+        markup                   += "</a><a>";
+        markup                   += nested;
+        markup                   += "</a></div>";
+        const auto doc            = document::createFromString(markup, &container);
+        doc->render(800);
+        const auto scroll  = doc->root()->select_one("#scroll");
+        ok                &= check(scroll && scroll->h_scroll(test.request) == test.expected,
+                                   std::string(test.name) + " reaches the browser-matching scroll limit");
+        ok                &= check(scroll && scroll->h_scroll(-test.request) == -test.expected,
+                                   std::string(test.name) + " returns to the initial scroll position");
+    }
+
+    for(const auto* margin : {"margin-left:auto", "margin-right:auto", "margin:auto"})
+    {
+        for(const auto* direction : {"rtl", "ltr"})
+        {
+            click_container container;
+            const auto      doc = document::createFromString(
+                std::string("<style>body{margin:0}#scroll{display:flex;flex-direction:column;width:100px;height:20px;"
+                            "overflow:auto;direction:") +
+                    direction + "}#item{width:120px;height:10px;" + margin +
+                    "}</style><div id=scroll><div id=item></div></div>",
+                &container);
+            doc->render(800);
+            const auto scroll   = doc->root()->select_one("#scroll");
+            const bool rtl      = std::string(direction) == "rtl";
+            const auto expected = rtl ? -20_px : 20_px;
+            ok &= check(scroll && scroll->h_scroll(rtl ? -1000_px : 1000_px) == expected,
+                        std::string(direction) + " flex overflow remains scrollable with " + margin);
+        }
+    }
+
+    {
+        click_container container;
+        const auto      doc = document::createFromString(
+            "<style>body{margin:0}#scroll{display:flex;direction:rtl;width:50%;height:20px;overflow:auto}"
+            ".item{flex:none;width:70px;height:20px}</style>"
+            "<div id=scroll><div class=item></div><div class=item></div></div>",
+            &container);
+        doc->render(200);
+        const auto scroll = doc->root()->select_one("#scroll");
+        ok &= check(scroll && scroll->h_scroll(-1000_px) == -40_px, "RTL scroll starts with left overflow");
+        doc->render(400);
+        ok &= check(scroll && scroll->get_render_item() && scroll->get_render_item()->get_scroll_left() == 0_px,
+                    "widening an RTL scroller clamps its previous offset");
+        doc->render(200);
+        ok &= check(scroll && scroll->h_scroll(-1000_px) == -40_px,
+                    "RTL overflow remains scrollable after narrowing again");
+    }
+
     return ok ? 0 : 1;
 }

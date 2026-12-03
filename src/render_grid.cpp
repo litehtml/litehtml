@@ -386,22 +386,33 @@ namespace litehtml
             return std::nullopt;
         }
         auto resolve_axis = [](const positioned_axis& axis, const grid_placement& placement, pixel_t padding,
-                               pixel_t extent) {
+                               pixel_t extent, bool reverse) {
             const auto lines =
                 resolve_positioned_grid_axis(placement, axis.explicit_tracks, axis.first_track,
                                              axis.first_track + static_cast<int>(axis.starts.size()) - 1, axis.names);
+            if(reverse)
+            {
+                const auto right =
+                    lines.first ? extent - padding - axis.starts[static_cast<size_t>(*lines.first - axis.first_track)]
+                                : extent;
+                const auto left =
+                    lines.second ? extent - padding - axis.ends[static_cast<size_t>(*lines.second - axis.first_track)]
+                                 : 0_px;
+                return std::make_pair(left, std::max(0_px, right - left));
+            }
             auto first =
                 lines.first ? padding + axis.starts[static_cast<size_t>(*lines.first - axis.first_track)] : 0_px;
             auto last =
                 lines.second ? padding + axis.ends[static_cast<size_t>(*lines.second - axis.first_track)] : extent;
             return std::make_pair(first, std::max(0_px, last - first));
         };
+        const bool rtl = css().get_direction() == css_direction_rtl;
         const auto horizontal =
             resolve_axis(*m_positioned_columns, {el->css().get_grid_column_start(), el->css().get_grid_column_end()},
-                         m_padding.left, padding_box.width);
+                         rtl ? m_padding.right : m_padding.left, padding_box.width, rtl);
         const auto vertical =
             resolve_axis(*m_positioned_rows, {el->css().get_grid_row_start(), el->css().get_grid_row_end()},
-                         m_padding.top, padding_box.height);
+                         m_padding.top, padding_box.height, false);
         return position{horizontal.first, vertical.first, horizontal.second, vertical.second};
     }
 
@@ -545,6 +556,7 @@ namespace litehtml
 
         const bool subgrid_columns = column_names.is_subgrid() && m_inherited_columns.has_value();
         const bool subgrid_rows    = row_names.is_subgrid() && m_inherited_rows.has_value();
+        const bool rtl             = css().get_direction() == css_direction_rtl;
         pixel_t    width           = self_size.render_width;
         bool       definite_height = self_size.height.type != containing_block_context::cbc_value_type_auto &&
                                      self_size.height.type != containing_block_context::cbc_value_type_none;
@@ -666,12 +678,13 @@ namespace litehtml
             int                          last;
         };
         std::vector<column_contribution> column_items;
-        std::function<void(const std::shared_ptr<render_item>&, int, int, int, const grid_track_list&, int)>
+        std::function<void(const std::shared_ptr<render_item>&, int, int, int, const grid_track_list&, int, bool)>
             collect_column_items;
         collect_column_items = [&](const std::shared_ptr<render_item>& item, int first, int last, int row_span,
-                                   const grid_track_list& parent_names, int parent_origin) {
+                                   const grid_track_list& parent_names, int parent_origin, bool parent_reversed) {
             if(item->is_subgrid(true))
             {
+                const bool reversed = item->css().get_direction() != css().get_direction();
                 std::vector<std::shared_ptr<render_item>> nested_children;
                 std::vector<grid_item_placement>          nested_placements;
                 for(const auto& child : item->children())
@@ -685,12 +698,14 @@ namespace litehtml
                 }
                 auto names =
                     item->css().get_grid_template_columns().resolve_subgrid_names(static_cast<size_t>(last - first));
-                for(int line = first; line <= last; ++line)
+                for(int line = 0; line <= last - first; ++line)
                 {
-                    if(line >= parent_origin)
+                    const int root_line   = reversed ? last - line : first + line;
+                    const int parent_line = parent_reversed ? parent_origin - root_line : root_line - parent_origin;
+                    if(parent_line >= 0)
                     {
-                        names.add_line_names(static_cast<size_t>(line - first),
-                                             parent_names.line_names_at(static_cast<size_t>(line - parent_origin)));
+                        names.add_line_names(static_cast<size_t>(line),
+                                             parent_names.line_names_at(static_cast<size_t>(parent_line)));
                     }
                 }
                 const auto& nested_rows      = item->css().get_grid_template_rows();
@@ -703,9 +718,11 @@ namespace litehtml
                 {
                     for(size_t index = 0; index < nested_children.size(); ++index)
                     {
-                        collect_column_items(nested_children[index], first + nested_areas[index].column_start,
-                                             first + nested_areas[index].column_end,
-                                             nested_areas[index].row_end - nested_areas[index].row_start, names, first);
+                        const auto& nested = nested_areas[index];
+                        collect_column_items(
+                            nested_children[index], reversed ? last - nested.column_end : first + nested.column_start,
+                            reversed ? last - nested.column_start : first + nested.column_end,
+                            nested.row_end - nested.row_start, names, reversed ? last : first, reversed);
                     }
                     return;
                 }
@@ -719,7 +736,7 @@ namespace litehtml
                 collect_column_items(children[index], areas[index].column_start - bounds.column_start,
                                      areas[index].column_end - bounds.column_start,
                                      areas[index].row_end - areas[index].row_start, columns_resolved,
-                                     -bounds.column_start);
+                                     -bounds.column_start, false);
             }
         }
         for(const auto& contribution : column_items)
@@ -748,18 +765,20 @@ namespace litehtml
         }
         auto set_child_axes = [&](size_t index) {
             auto make_axis = [](const std::vector<track_state>& tracks, int first, int last, pixel_t gap,
-                                const grid_track_list& names, int bounds_start) {
+                                const grid_track_list& names, int bounds_start, bool reverse) {
                 grid_inherited_axis axis;
                 axis.gap = gap;
-                for(int track = first; track < last; ++track)
+                for(int index = 0; index < last - first; ++index)
                 {
+                    const int track = reverse ? last - index - 1 : first + index;
                     axis.sizes.push_back(tracks[static_cast<size_t>(track)].size);
                 }
-                for(int line = first; line <= last; ++line)
+                for(int index = 0; index <= last - first; ++index)
                 {
+                    const int line = reverse ? last - index : first + index;
                     if(line + bounds_start >= 0)
                     {
-                        axis.names.add_line_names(static_cast<size_t>(line - first),
+                        axis.names.add_line_names(static_cast<size_t>(index),
                                                   names.line_names_at(static_cast<size_t>(line + bounds_start)));
                     }
                 }
@@ -770,10 +789,12 @@ namespace litehtml
                 {
                     return make_axis(columns, areas[index].column_start - bounds.column_start,
                                      areas[index].column_end - bounds.column_start, column_gap, columns_resolved,
-                                     bounds.column_start);
+                                     bounds.column_start,
+                                     children[index]->css().get_direction() != css().get_direction());
                 }
                 return make_axis(rows, areas[index].row_start - bounds.row_start,
-                                 areas[index].row_end - bounds.row_start, row_gap, rows_resolved, bounds.row_start);
+                                 areas[index].row_end - bounds.row_start, row_gap, rows_resolved, bounds.row_start,
+                                 false);
             });
         };
         std::function<void(const std::shared_ptr<render_item>&, int, int, pixel_t)> add_row_item;
@@ -839,7 +860,8 @@ namespace litehtml
             row_gap = css().get_row_gap().calc_percent(intrinsic_height);
         }
         int justify_mode = 0;
-        if(is_one_of(justify, flex_justify_content_end, flex_justify_content_flex_end, flex_justify_content_right))
+        if(is_one_of(justify, flex_justify_content_end, flex_justify_content_flex_end) ||
+           (justify == flex_justify_content_right && !rtl) || (justify == flex_justify_content_left && rtl))
         {
             justify_mode = 1;
         } else if(justify == flex_justify_content_center)
@@ -907,10 +929,11 @@ namespace litehtml
         {
             int  col            = areas[index].column_start - bounds.column_start;
             int  row            = areas[index].row_start - bounds.row_start;
-            auto left           = column_alignment.first + track_position(columns, col, column_gap);
-            auto top            = row_alignment.first + track_position(rows, row, row_gap);
             auto area_width     = track_extent(columns, col, areas[index].column_end - bounds.column_start, column_gap);
             auto area_height    = track_extent(rows, row, areas[index].row_end - bounds.row_start, row_gap);
+            auto inline_start   = column_alignment.first + track_position(columns, col, column_gap);
+            auto left           = rtl ? width - inline_start - area_width : inline_start;
+            auto top            = row_alignment.first + track_position(rows, row, row_gap);
             auto context        = self_size.new_width_height(area_width, area_height);
             context.height.type = containing_block_context::cbc_value_type_absolute;
             const bool child_subgrid_columns = children[index]->is_subgrid(true);
@@ -983,6 +1006,11 @@ namespace litehtml
             auto free_height = area_height - children[index]->height();
             if(auto_left || auto_right)
             {
+                // Negative free space overflows from the grid's inline start.
+                if(rtl && free_width < 0_px)
+                {
+                    children[index]->pos().x += free_width;
+                }
                 auto margin = std::max(0_px, free_width) / (static_cast<int>(auto_left) + static_cast<int>(auto_right));
                 if(auto_left)
                 {
@@ -993,12 +1021,15 @@ namespace litehtml
                 {
                     children[index]->get_margins().right = margin;
                 }
-            } else if(horizontal == flex_align_items_end)
-            {
-                children[index]->pos().x += free_width;
             } else if(horizontal == flex_align_items_center)
             {
                 children[index]->pos().x += free_width / 2;
+            } else if((is_one_of(horizontal, flex_align_items_self_start, flex_align_items_self_end)
+                           ? (horizontal == flex_align_items_self_start) ==
+                                 (children[index]->css().get_direction() == css_direction_rtl)
+                           : is_one_of(horizontal, flex_align_items_end, flex_align_items_flex_end) != rtl))
+            {
+                children[index]->pos().x += free_width;
             }
             if(auto_top || auto_bottom)
             {

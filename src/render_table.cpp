@@ -119,7 +119,8 @@ void litehtml::render_item_table::update_collapsed_borders()
     std::vector<borders> column_borders;
     std::vector<borders> column_group_borders;
     collect_column_borders(column_borders, column_group_borders);
-    m_grid->calc_collapsed_borders(own, column_borders, column_group_borders);
+    m_grid->calc_collapsed_borders(own, column_borders, column_group_borders,
+                                   css().get_direction() == css_direction_rtl);
 
     if(m_grid->cols_count() == 0 || m_grid->rows_count() == 0)
     {
@@ -161,7 +162,8 @@ void litehtml::render_item_table::collect_column_borders(std::vector<borders>& c
 
     // A column group's border surrounds the group: it competes only for the group's first and last
     // column edges, not for the edges between the group's columns (CSS 2.1 17.6.2).
-    const auto fill_group = [cols_count](std::vector<borders>& target, const part_paint_area& area) {
+    const auto fill_group = [cols_count, rtl = css().get_direction() == css_direction_rtl](
+                                std::vector<borders>& target, const part_paint_area& area) {
         const borders borders_of_part = area.el->get_styled_borders();
         for(int i = 0; i < area.column_count; i++)
         {
@@ -174,11 +176,23 @@ void litehtml::render_item_table::collect_column_borders(std::vector<borders>& c
             target[col].bottom = borders_of_part.bottom;
             if(i == 0)
             {
-                target[col].left = borders_of_part.left;
+                if(rtl)
+                {
+                    target[col].right = borders_of_part.right;
+                } else
+                {
+                    target[col].left = borders_of_part.left;
+                }
             }
             if(i == area.column_count - 1)
             {
-                target[col].right = borders_of_part.right;
+                if(rtl)
+                {
+                    target[col].left = borders_of_part.left;
+                } else
+                {
+                    target[col].right = borders_of_part.right;
+                }
             }
         }
     };
@@ -271,7 +285,8 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
         max_table_width = std::max(max_table_width, table_width);
     }
 
-    m_grid->calc_horizontal_positions(m_borders, src_el()->css().get_border_collapse(), m_border_spacing_x);
+    m_grid->calc_horizontal_positions(m_borders, src_el()->css().get_border_collapse(), m_border_spacing_x,
+                                      css().get_direction() == css_direction_rtl);
 
     // Widest row of rendered cell contents, used to report the table's real extent
     pixel_t used_content_width = 0_px;
@@ -337,8 +352,8 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                 {
                     span_col = m_grid->cols_count() - 1;
                 }
-                pixel_t box_left  = m_grid->column(col).left;
-                pixel_t box_right = m_grid->column(span_col).right;
+                pixel_t box_left   = std::min(m_grid->column(col).left, m_grid->column(span_col).left);
+                pixel_t box_right  = std::max(m_grid->column(col).right, m_grid->column(span_col).right);
                 pixel_t cell_width = box_right - box_left;
 
                 pixel_t cell_ret = cell->el->render(box_left, 0_px, self_size.new_width(cell_width), fmt_ctx, true);
@@ -1036,8 +1051,8 @@ void litehtml::render_item_table::fill_part_paint_boxes(const part_paint_area& a
     // The part's box runs from the first to the last grid line it spans; a background image is
     // positioned in it, so a row is as wide as its cells and a column as tall as them.
     position part_box;
-    part_box.x      = m_grid->column(first_column).left;
-    part_box.width  = m_grid->column(last_column - 1).right - part_box.x;
+    part_box.x      = std::min(m_grid->column(first_column).left, m_grid->column(last_column - 1).left);
+    part_box.width  = std::max(m_grid->column(first_column).right, m_grid->column(last_column - 1).right) - part_box.x;
     part_box.y      = m_grid->row(first_row).top + top_offset;
     part_box.height = m_grid->row(last_row - 1).bottom - m_grid->row(first_row).top;
 
@@ -1059,8 +1074,8 @@ void litehtml::render_item_table::fill_part_paint_boxes(const part_paint_area& a
             const int last_cell_row = std::min(row + cell->rowspan, m_grid->rows_count()) - 1;
             const int last_cell_col = std::min(col + cell->colspan, m_grid->cols_count()) - 1;
             position  box;
-            box.x      = m_grid->column(col).left;
-            box.width  = m_grid->column(last_cell_col).right - box.x;
+            box.x      = std::min(m_grid->column(col).left, m_grid->column(last_cell_col).left);
+            box.width  = std::max(m_grid->column(col).right, m_grid->column(last_cell_col).right) - box.x;
             box.y      = m_grid->row(row).top + top_offset;
             box.height = m_grid->row(last_cell_row).bottom - m_grid->row(row).top;
             boxes.push_back(box);

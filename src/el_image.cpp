@@ -24,6 +24,7 @@ bool litehtml::el_image::is_replaced() const
 
 void litehtml::el_image::parse_attributes()
 {
+    html_tag::parse_attributes();
     m_src = get_attr("src", "");
 
     // https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images:the-img-element-5

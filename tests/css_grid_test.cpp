@@ -1334,5 +1334,55 @@ int main()
                         nested_positioned->get_placement().x == 80_px,
                     "positioned grid descendants retain their grid area through static wrappers and resizing");
     }
+    {
+        const auto rtl_grid = document::createFromString(
+            "<style>body{margin:0}#grid{display:grid;position:relative;direction:rtl;width:100px;height:20px;"
+            "grid-template-columns:30px 50px;grid-template-rows:20px;justify-content:start}"
+            ".item{position:absolute;top:0;width:10px;height:10px}"
+            "#first{grid-column:1 / 2;right:0}#second{grid-column:2 / 3;left:0}</style>"
+            "<div id=grid><div id=first class=item></div><div id=second class=item></div></div>",
+            &container);
+        rtl_grid->render(800);
+        const auto first  = rtl_grid->root()->select_one("#first");
+        const auto second = rtl_grid->root()->select_one("#second");
+        ok &= check(first && second && first->get_placement().x == 90_px && second->get_placement().x == 20_px,
+                    "positioned RTL grid areas resolve their logical lines to physical coordinates");
+    }
+    {
+        const auto subgrid = document::createFromString(
+            "<style>body{margin:0}#parent{display:grid;direction:rtl;width:100px;"
+            "grid-template-columns:auto auto;justify-content:start}"
+            "#sub{display:grid;direction:ltr;grid-column:1 / 3;grid-template-columns:subgrid}"
+            "#left{grid-column:1;width:50px;height:10px}#right{grid-column:2;width:20px;height:10px}</style>"
+            "<div id=parent><div id=sub><div id=left></div><div id=right></div></div></div>",
+            &container);
+        subgrid->render(800);
+        const auto left  = subgrid->root()->select_one("#left");
+        const auto right = subgrid->root()->select_one("#right");
+        ok &= check(left && right && left->get_placement().x == 30_px && right->get_placement().x == 80_px,
+                    "opposite-direction subgrids reverse inherited track sizes and intrinsic contributions");
+    }
+    {
+        const auto overflowing = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;height:20px;grid-template-columns:100px}"
+            ".item{width:120px;height:10px}#both{margin:auto;direction:ltr;justify-self:end}#left{margin-left:auto}"
+            "#right{margin-right:auto}#ltr{margin:auto;direction:rtl}#fits{width:20px;margin:auto}</style>"
+            "<div class=grid dir=rtl><div class=item id=both></div></div>"
+            "<div class=grid dir=rtl><div class=item id=left></div></div>"
+            "<div class=grid dir=rtl><div class=item id=right></div></div>"
+            "<div class=grid dir=ltr><div class=item id=ltr></div></div>"
+            "<div class=grid dir=rtl><div class=item id=fits></div></div>",
+            &container);
+        overflowing->render(800);
+        const auto both  = overflowing->root()->select_one("#both");
+        const auto left  = overflowing->root()->select_one("#left");
+        const auto right = overflowing->root()->select_one("#right");
+        const auto ltr   = overflowing->root()->select_one("#ltr");
+        const auto fits  = overflowing->root()->select_one("#fits");
+        ok &= check(both && left && right && ltr && fits && both->get_placement().x == -20_px &&
+                        left->get_placement().x == -20_px && right->get_placement().x == -20_px &&
+                        ltr->get_placement().x == 0_px && fits->get_placement().x == 40_px,
+                    "overflowing grid items with auto margins align to the container's inline start");
+    }
     return ok ? 0 : 1;
 }

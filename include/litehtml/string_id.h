@@ -121,8 +121,7 @@ namespace litehtml
         _mask_, _mask_image_, _mask_image_baseurl_, _mask_repeat_, _mask_origin_, _mask_clip_, _mask_size_,
         _mask_position_, _mask_position_x_, _mask_position_y_, _mask_mode_, _mask_composite_,
 
-        // Logical properties are appended here for the same reason. They are aliases of the physical
-        // properties for the horizontal-tb/LTR writing mode litehtml implements, see style::add_property.
+        // Logical properties are appended here for the same reason.
         _padding_inline_, _padding_block_, _padding_inline_start_, _padding_inline_end_,
         _padding_block_start_, _padding_block_end_,
 
@@ -152,7 +151,7 @@ namespace litehtml
         _column_count_, _column_width_, _columns_, _column_fill_, _column_span_, _column_rule_, _column_rule_color_,
         _column_rule_style_, _column_rule_width_,
 
-        _box_decoration_break_, _transform_, )
+        _box_decoration_break_, _transform_, _direction_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

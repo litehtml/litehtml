@@ -85,6 +85,7 @@ namespace litehtml
                           bool important = false, document_container* container = nullptr);
 
         const property_value* find_property(string_id name) const;
+        const property_value* find_property(string_id name, css_direction direction) const;
         const property_value& get_property(string_id name) const;
 
         bool empty() const

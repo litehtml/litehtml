@@ -10,13 +10,18 @@ namespace litehtml
       protected:
         position m_viewport;    // Viewport position and size
         size     m_scroll_size; // Size of the scrollable area, not the viewport
-        pixel_t  m_left;        // Horizontal scroll position
-        pixel_t  m_top;         // Vertical scroll position
+        pixel_t  m_left         = 0_px; // Horizontal scroll position
+        pixel_t  m_top          = 0_px; // Vertical scroll position
+        pixel_t  m_min_left     = 0_px;
+        bool     m_scrolls_left = false;
 
       public:
-        scroll_view(const position& viewport, const size& scroll_size) :
+        scroll_view(const position& viewport, const size& scroll_size, bool scrolls_left = false,
+                    pixel_t min_left = 0_px) :
             m_viewport(viewport),
-            m_scroll_size(scroll_size)
+            m_scroll_size(scroll_size),
+            m_min_left(std::min(0_px, min_left)),
+            m_scrolls_left(scrolls_left)
         {
         }
 
@@ -31,19 +36,25 @@ namespace litehtml
 
         pixel_t get_max_h_scroll() const
         {
-            return std::max(0_px, m_scroll_size.width - m_viewport.width);
+            return m_scrolls_left ? 0_px : std::max(0_px, m_scroll_size.width - m_viewport.width);
+        }
+        pixel_t get_min_h_scroll() const
+        {
+            return m_scrolls_left ? m_min_left : 0_px;
         }
         pixel_t get_max_v_scroll() const
         {
             return std::max(0_px, m_scroll_size.height - m_viewport.height);
         }
 
-        void set(const position& viewport, const size& scroll_size)
+        void set(const position& viewport, const size& scroll_size, bool scrolls_left = false, pixel_t min_left = 0_px)
         {
-            m_viewport    = viewport;
-            m_scroll_size = scroll_size;
-            m_left        = std::clamp(m_left, 0_px, get_max_h_scroll());
-            m_top         = std::clamp(m_top, 0_px, get_max_v_scroll());
+            m_viewport     = viewport;
+            m_scroll_size  = scroll_size;
+            m_min_left     = std::min(0_px, min_left);
+            m_scrolls_left = scrolls_left;
+            m_left         = std::clamp(m_left, get_min_h_scroll(), get_max_h_scroll());
+            m_top          = std::clamp(m_top, 0_px, get_max_v_scroll());
         }
 
         const position& get_viewport() const
@@ -53,25 +64,12 @@ namespace litehtml
 
         bool is_h_scrollable(const pixel_t dx) const
         {
-            if(m_scroll_size.width == 0_px)
-            {
-                return false;
-            }
-            if(m_left != std::clamp(m_left + dx, 0_px, get_max_h_scroll()))
-            {
-                return true;
-            }
-            return false;
+            return m_left != std::clamp(m_left + dx, get_min_h_scroll(), get_max_h_scroll());
         }
 
         pixel_t h_scroll(const pixel_t dx)
         {
-            if(m_scroll_size.width == 0_px)
-            {
-                return 0_px;
-            }
-
-            const pixel_t new_left = std::clamp(m_left + dx, 0_px, get_max_h_scroll());
+            const pixel_t new_left = std::clamp(m_left + dx, get_min_h_scroll(), get_max_h_scroll());
             const pixel_t ret      = new_left - m_left;
             m_left                 = new_left;
             return ret;

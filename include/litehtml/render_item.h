@@ -876,7 +876,7 @@ namespace litehtml
         // Calculate the bounding box of the element, including its children.
         void calc_bounds();
         void calc_document_size(litehtml::size& sz, pixel_t x = 0_px, pixel_t y = 0_px,
-                                bool transformed_ancestor = false);
+                                bool transformed_ancestor = false, pixel_t* min_x = nullptr);
 
         /**
          * @brief Call func for all inline boxes

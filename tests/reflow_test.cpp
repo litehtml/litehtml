@@ -1,4 +1,5 @@
 #include "litehtml/document.h"
+#include "litehtml/render_item.h"
 #include "grid_test_container.h"
 #include <iostream>
 #include <string>
@@ -357,6 +358,47 @@ int main()
                     "a stretched grid table item should fill the grid area");
         ok &= check(caption && caption->get_placement().y == 0_px && caption->get_placement().height == 20_px,
                     "the caption of a grid table item should stay inside the area");
+    }
+
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<style>body{margin:0}#wrapper{width:100px;height:20px}#wrapper:hover{direction:rtl}"
+            "#flex{display:flex;width:100px}.item{flex:none;width:20px;height:10px;padding-inline-start:5px}</style>"
+            "<div id=wrapper><div id=flex><div id=first class=item></div><div class=item></div></div></div>",
+            &container);
+        doc->render(800);
+        const auto first  = doc->root()->select_one("#first");
+        ok               &= check(first && first->get_placement().x == 5_px,
+                                  "the initial LTR flex item uses left inline-start padding");
+        doc->on_mouse_over(10, 5, 10, 5, container.redraw);
+        ok &= check(first && first->get_render_item() && first->get_placement().x == 75_px &&
+                        first->get_render_item()->get_paddings().right == 5_px &&
+                        first->get_render_item()->get_paddings().left == 0_px,
+                    "an inherited direction change re-lays out flex items and logical properties");
+        doc->on_mouse_leave(container.redraw);
+        ok &= check(first && first->get_render_item() && first->get_placement().x == 5_px &&
+                        first->get_render_item()->get_paddings().left == 5_px,
+                    "removing the direction change restores LTR layout");
+    }
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<style>body{margin:0}#scroll{display:flex;width:100px;height:20px;overflow:auto}"
+            "#scroll:hover{direction:rtl}.item{flex:none;width:70px;height:20px}</style>"
+            "<div id=scroll><div class=item></div><div class=item></div></div>",
+            &container);
+        doc->render(800);
+        const auto scroll = doc->root()->select_one("#scroll");
+        ok &= check(scroll && scroll->h_scroll(1000_px) == 40_px, "LTR scrolling reaches the right overflow");
+        doc->on_mouse_over(5, 5, 5, 5, container.redraw);
+        ok &= check(scroll && scroll->get_render_item() && scroll->get_render_item()->get_scroll_left() == 0_px &&
+                        scroll->h_scroll(-1000_px) == -40_px,
+                    "switching to RTL clamps the old scroll position and reaches left overflow");
+        doc->on_mouse_leave(container.redraw);
+        ok &= check(scroll && scroll->get_render_item() && scroll->get_render_item()->get_scroll_left() == 0_px &&
+                        scroll->h_scroll(1000_px) == 40_px,
+                    "switching back to LTR clamps the RTL scroll position");
     }
 
     return ok ? 0 : 1;

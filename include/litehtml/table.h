@@ -331,10 +331,10 @@ namespace litehtml
         pixel_t calc_table_width(std::optional<pixel_t> block_width, bool is_auto, table_layout layout,
                                  pixel_t& min_table_width, pixel_t& max_table_width);
         pixel_t calc_fixed_table_width(pixel_t table_width, pixel_t& min_table_width, pixel_t& max_table_width);
-        void    calc_horizontal_positions(const margins& table_borders, border_collapse bc, pixel_t bdr_space_x);
+        void calc_horizontal_positions(const margins& table_borders, border_collapse bc, pixel_t bdr_space_x, bool rtl);
         void    calc_vertical_positions(const margins& table_borders, border_collapse bc, pixel_t bdr_space_y);
         void    calc_collapsed_borders(const borders& table_borders, const std::vector<borders>& column_borders,
-                                       const std::vector<borders>& column_group_borders);
+                                       const std::vector<borders>& column_group_borders, bool rtl);
         void    calc_rows_height(pixel_t blockHeight, pixel_t borderSpacingY);
     };
 } // namespace litehtml

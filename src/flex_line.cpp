@@ -573,11 +573,13 @@ litehtml::pixel_t litehtml::flex_line::calculate_items_position(pixel_t         
         main_pos = free_main_size;
         break;
     case flex_justify_content_left:
-    case flex_justify_content_start:
         main_pos = 0_px;
         break;
+    case flex_justify_content_start:
+        main_pos = logical_main_reverse ? free_main_size : 0_px;
+        break;
     case flex_justify_content_end:
-        main_pos = free_main_size;
+        main_pos = logical_main_reverse ? 0_px : free_main_size;
         break;
     case flex_justify_content_flex_end:
         if(!reverse_main)
@@ -634,6 +636,7 @@ litehtml::pixel_t litehtml::flex_line::calculate_items_position(pixel_t         
             item_remainder -= distribute_step;
         }
         height = std::max(height, item->el->bottom());
+        item->el->apply_relative_shift(self_size);
     }
     return height;
 }

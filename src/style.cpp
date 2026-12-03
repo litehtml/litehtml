@@ -34,34 +34,65 @@ namespace litehtml
 
     namespace
     {
-        // litehtml implements horizontal-tb/LTR only, so logical properties are aliases of the physical
-        // ones: inline-start/end are left/right and block-start/end are top/bottom.
+        struct inline_property_mapping
+        {
+            string_id left;
+            string_id right;
+            string_id start;
+            string_id end;
+        };
+
+        constexpr inline_property_mapping inline_properties[] = {
+            {_padding_left_,      _padding_right_,      _padding_inline_start_,      _padding_inline_end_     },
+            {_margin_left_,       _margin_right_,       _margin_inline_start_,       _margin_inline_end_      },
+            {_left_,              _right_,              _inset_inline_start_,        _inset_inline_end_       },
+            {_border_left_,       _border_right_,       _border_inline_start_,       _border_inline_end_      },
+            {_border_left_width_, _border_right_width_, _border_inline_start_width_, _border_inline_end_width_},
+            {_border_left_style_, _border_right_style_, _border_inline_start_style_, _border_inline_end_style_},
+            {_border_left_color_, _border_right_color_, _border_inline_start_color_, _border_inline_end_color_},
+        };
+
+        string_id logical_inline_for_physical(string_id name, css_direction direction)
+        {
+            for(const auto& property : inline_properties)
+            {
+                if(name == property.left)
+                {
+                    return direction == css_direction_rtl ? property.end : property.start;
+                }
+                if(name == property.right)
+                {
+                    return direction == css_direction_rtl ? property.start : property.end;
+                }
+            }
+            return name;
+        }
+
         string_id logical_property_alias(string_id name)
         {
+            for(const auto& property : inline_properties)
+            {
+                if(name == property.start)
+                {
+                    return property.left;
+                }
+                if(name == property.end)
+                {
+                    return property.right;
+                }
+            }
             switch(name)
             {
-            case _padding_inline_start_:
-                return _padding_left_;
-            case _padding_inline_end_:
-                return _padding_right_;
             case _padding_block_start_:
                 return _padding_top_;
             case _padding_block_end_:
                 return _padding_bottom_;
 
-            case _margin_inline_start_:
-                return _margin_left_;
-            case _margin_inline_end_:
-                return _margin_right_;
             case _margin_block_start_:
                 return _margin_top_;
             case _margin_block_end_:
                 return _margin_bottom_;
 
-            case _inset_inline_start_:
-                return _left_;
-            case _inset_inline_end_:
-                return _right_;
             case _inset_block_start_:
                 return _top_;
             case _inset_block_end_:
@@ -80,27 +111,11 @@ namespace litehtml
             case _max_block_size_:
                 return _max_height_;
 
-            case _border_inline_start_:
-                return _border_left_;
-            case _border_inline_end_:
-                return _border_right_;
             case _border_block_start_:
                 return _border_top_;
             case _border_block_end_:
                 return _border_bottom_;
 
-            case _border_inline_start_width_:
-                return _border_left_width_;
-            case _border_inline_start_style_:
-                return _border_left_style_;
-            case _border_inline_start_color_:
-                return _border_left_color_;
-            case _border_inline_end_width_:
-                return _border_right_width_;
-            case _border_inline_end_style_:
-                return _border_right_style_;
-            case _border_inline_end_color_:
-                return _border_right_color_;
             case _border_block_start_width_:
                 return _border_top_width_;
             case _border_block_start_style_:
@@ -133,24 +148,24 @@ namespace litehtml
             switch(name)
             {
             case _padding_inline_:
-                return logical_property_pair{_padding_left_, _padding_right_};
+                return logical_property_pair{_padding_inline_start_, _padding_inline_end_};
             case _padding_block_:
                 return logical_property_pair{_padding_top_, _padding_bottom_};
             case _margin_inline_:
-                return logical_property_pair{_margin_left_, _margin_right_};
+                return logical_property_pair{_margin_inline_start_, _margin_inline_end_};
             case _margin_block_:
                 return logical_property_pair{_margin_top_, _margin_bottom_};
             case _inset_inline_:
-                return logical_property_pair{_left_, _right_};
+                return logical_property_pair{_inset_inline_start_, _inset_inline_end_};
             case _inset_block_:
                 return logical_property_pair{_top_, _bottom_};
 
             case _border_inline_width_:
-                return logical_property_pair{_border_left_width_, _border_right_width_};
+                return logical_property_pair{_border_inline_start_width_, _border_inline_end_width_};
             case _border_inline_style_:
-                return logical_property_pair{_border_left_style_, _border_right_style_};
+                return logical_property_pair{_border_inline_start_style_, _border_inline_end_style_};
             case _border_inline_color_:
-                return logical_property_pair{_border_left_color_, _border_right_color_};
+                return logical_property_pair{_border_inline_start_color_, _border_inline_end_color_};
             case _border_block_width_:
                 return logical_property_pair{_border_top_width_, _border_bottom_width_};
             case _border_block_style_:
@@ -159,7 +174,7 @@ namespace litehtml
                 return logical_property_pair{_border_top_color_, _border_bottom_color_};
 
             case _border_inline_:
-                return logical_property_pair{_border_left_, _border_right_, true};
+                return logical_property_pair{_border_inline_start_, _border_inline_end_, true};
             case _border_block_:
                 return logical_property_pair{_border_top_, _border_bottom_, true};
 
@@ -178,6 +193,7 @@ namespace litehtml
         {_overflow_,               overflow_strings                    },
         {_appearance_,             appearance_strings                  },
         {_box_sizing_,             box_sizing_strings                  },
+        {_direction_,              css_direction_strings               },
 
         {_text_align_,             text_align_strings                  },
         {_vertical_align_,         vertical_align_strings              },
@@ -256,6 +272,10 @@ namespace litehtml
         {_border_right_,    {_border_right_width_, _border_right_style_, _border_right_color_}                        },
         {_border_bottom_,   {_border_bottom_width_, _border_bottom_style_, _border_bottom_color_}                     },
         {_border_left_,     {_border_left_width_, _border_left_style_, _border_left_color_}                           },
+        {_border_inline_start_,
+         {_border_inline_start_width_, _border_inline_start_style_, _border_inline_start_color_}},
+        {_border_inline_end_,
+         {_border_inline_end_width_, _border_inline_end_style_, _border_inline_end_color_}},
         {_border_,
          {_border_top_width_, _border_right_width_, _border_bottom_width_, _border_left_width_, _border_top_style_,
           _border_right_style_, _border_bottom_style_, _border_left_style_, _border_top_color_, _border_right_color_,
@@ -389,7 +409,29 @@ namespace litehtml
             name = _column_gap_;
         }
 
-        name = logical_property_alias(name);
+        const auto alias = logical_property_alias(name);
+        if(alias != name && logical_inline_for_physical(alias, css_direction_ltr) == name)
+        {
+            if(is_one_of(name, _border_inline_start_, _border_inline_end_) && has_var(value))
+            {
+                property_value pending(value, important, true);
+                pending.m_var_shorthand = name;
+                for(auto longhand : shorthands.at(name))
+                {
+                    add_parsed_property(longhand, pending);
+                }
+                return;
+            }
+            style parsed;
+            parsed.add_property(alias, value, baseurl, important, container);
+            for(const auto& parsed_name : parsed.ordered_property_names())
+            {
+                add_parsed_property(logical_inline_for_physical(parsed_name, css_direction_ltr),
+                                    parsed.m_properties.at(parsed_name));
+            }
+            return;
+        }
+        name = alias;
 
         if(const auto pair = logical_property_pair_of(name))
         {
@@ -469,6 +511,14 @@ namespace litehtml
         {
             return inherit_property(name, important);
         }
+        if(name == _direction_ && ident == "unset")
+        {
+            return inherit_property(name, important);
+        }
+        if(name == _direction_ && ident == "initial")
+        {
+            return add_parsed_property(name, property_value(static_cast<int>(css_direction_ltr), important));
+        }
 
         int         idx[4];
         web_color   clr[4];
@@ -531,6 +581,7 @@ namespace litehtml
         case _box_sizing_:
         case _box_decoration_break_:
         case _overflow_:
+        case _direction_:
 
         case _text_align_:
         case _text_transform_:
@@ -1162,7 +1213,8 @@ namespace litehtml
 
         case _justify_items_:
         case _justify_self_:
-            if(is_one_of(ident, "normal", "stretch", "start", "end", "center") ||
+            if(is_one_of(ident, "normal", "stretch", "start", "end", "self-start", "self-end", "flex-start", "flex-end",
+                         "center") ||
                (name == _justify_self_ && ident == "auto"))
             {
                 auto index = css_values(flex_align_items_strings).value_index(ident);
@@ -3193,13 +3245,26 @@ namespace litehtml
         // Copy in declaration order so shorthands and longhands keep their cascade order.
         for(const auto& name : src.ordered_property_names())
         {
-            add_parsed_property(name, src.get_property(name));
+            add_parsed_property(name, src.m_properties.at(name));
         }
     }
 
     const property_value* style::find_property(string_id name) const
     {
+        return find_property(name, css_direction_ltr);
+    }
+
+    const property_value* style::find_property(string_id name, css_direction direction) const
+    {
         auto it = m_properties.find(name);
+        const auto logical = m_properties.find(logical_inline_for_physical(name, direction));
+        if(logical != m_properties.end() && logical != it &&
+           (it == m_properties.end() ||
+            (logical->second.m_important != it->second.m_important ? logical->second.m_important
+                                                                   : logical->second.m_order >= it->second.m_order)))
+        {
+            return &logical->second;
+        }
         if(it != m_properties.end())
         {
             return &it->second;
