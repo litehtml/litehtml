@@ -171,10 +171,13 @@ namespace litehtml
 
         void round()
         {
-            width  = std::round(right().value()) - std::round(x.value());
-            height = std::round(bottom().value()) - std::round(y.value());
-            x      = std::round(x.value());
-            y      = std::round(y.value());
+            // Keep pixel snapping invariant under integer scroll offsets, including across zero.
+            const auto round_edge = [](float edge) { return static_cast<float>(std::floor(edge + 0.5)); };
+
+            width  = round_edge(right().value()) - round_edge(x.value());
+            height = round_edge(bottom().value()) - round_edge(y.value());
+            x      = round_edge(x.value());
+            y      = round_edge(y.value());
         }
 
         position& operator=(const size& sz)
