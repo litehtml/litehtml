@@ -877,12 +877,18 @@ namespace litehtml
             return {};
         }
 
+        const auto scroll_box = [](const element::ptr& el) {
+            auto box  = el->get_placement();
+            box      += el->get_render_item()->get_paddings();
+            return box;
+        };
+
         if(vscroll_el == hscroll_el)
         {
             scroll_values sv;
             sv.dx         = hscroll_el->h_scroll(dx);
             sv.dy         = vscroll_el->v_scroll(dy);
-            sv.scroll_box = hscroll_el->get_placement();
+            sv.scroll_box = scroll_box(hscroll_el);
             return {sv};
         }
 
@@ -893,7 +899,7 @@ namespace litehtml
         {
             scroll_values sv;
             sv.dy         = vscroll_el->v_scroll(dy);
-            sv.scroll_box = vscroll_el->get_placement();
+            sv.scroll_box = scroll_box(vscroll_el);
             ret.push_back(sv);
         }
 
@@ -901,7 +907,7 @@ namespace litehtml
         {
             scroll_values sv;
             sv.dx         = hscroll_el->h_scroll(dx);
-            sv.scroll_box = hscroll_el->get_placement();
+            sv.scroll_box = scroll_box(hscroll_el);
             ret.push_back(sv);
         }
 

@@ -287,7 +287,7 @@ namespace litehtml
     {
         pixel_t  dx;
         pixel_t  dy;
-        position scroll_box;
+        position scroll_box; // Padding-box repaint area in document coordinates.
 
         scroll_values()
         {

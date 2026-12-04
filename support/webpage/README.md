@@ -177,8 +177,12 @@ litehtml::position::vector mouse_move(litebrowser::web_page& page,
 
 Redraw the returned regions and schedule presentation. `on_lbutton_down` and
 `on_lbutton_up` use the same coordinate and callback convention. `on_scroll`
-handles scrollable elements and returns affected scroll boxes; the host also
-manages scrolling of the outer viewport. The draw buffer guide describes
+handles scrollable elements and returns their padding-box repaint regions in
+document coordinates, including padding but excluding borders. Repaint the
+entire returned region, not just the content box. When using an integer-pixel
+redraw API, round the left/top edges down and the right/bottom edges up so
+fractional positions do not leave stale edge pixels. The host also manages
+scrolling of the outer viewport. The draw buffer guide describes
 converting and presenting its actual, potentially snapped viewport position.
 
 Form controls are edited in the page. `has_text_focus()` reports whether a
