@@ -927,5 +927,91 @@ int main()
         }
     }
 
+    for(const auto& delta : {size(0_px, 20_px), size(20_px, 0_px), size(20_px, 20_px)})
+    {
+        for(const bool padded : {false, true})
+        {
+            click_container container;
+            const auto doc = document::createFromString(
+                std::string("<!doctype html><style>body{margin:0}#scroll{position:absolute;left:40px;top:50px;"
+                            "width:100px;height:80px;border:3px solid black;overflow:auto;padding:") +
+                    (padded ? "11px 13px 17px 19px" : "0") +
+                    "}#child{width:300px;height:300px;background:blue}</style>"
+                    "<div id=scroll><div id=child></div></div>",
+                &container);
+            doc->render(800);
+            for(const int sign : {1, -1})
+            {
+                const auto wheel = doc->on_scroll(delta.width * sign, delta.height * sign, 70, 80, 70, 80);
+                ok &= check(wheel.size() == 1, "a padded scroller returns one damage box for either or both axes");
+                if(wheel.size() == 1)
+                {
+                    const auto& box = wheel.front().scroll_box;
+                    ok &= check(box.x == 43_px && box.y == 53_px &&
+                                    box.width == (padded ? 132_px : 100_px) &&
+                                    box.height == (padded ? 108_px : 80_px),
+                                "scroll damage covers the padding box, excludes borders, and stays put on reverse scroll");
+                    ok &= check(wheel.front().dx == delta.width * sign && wheel.front().dy == delta.height * sign,
+                                "padding-box damage does not change the requested scroll increments");
+                }
+            }
+        }
+    }
+
+    {
+        click_container container;
+        const auto doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#scroll{position:absolute;left:40.75px;top:50.25px;"
+            "width:100.5px;height:80.5px;padding:16px;border:1px solid black;overflow:auto}"
+            "#child{width:300px;height:300px}</style><div id=scroll><div id=child></div></div>",
+            &container);
+        doc->render(800);
+        const auto wheel = doc->on_scroll(0, 20, 70, 80, 70, 80);
+        ok &= check(wheel.size() == 1 && wheel.front().scroll_box.x == pixel_t(41.75f) &&
+                        wheel.front().scroll_box.y == pixel_t(51.25f) &&
+                        wheel.front().scroll_box.width == pixel_t(132.5f) &&
+                        wheel.front().scroll_box.height == pixel_t(112.5f),
+                    "scroll damage preserves fractional padding-box edges for outward rounding by the host");
+    }
+
+    {
+        click_container container;
+        const auto doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#outer{width:300px;height:200px;overflow:auto}"
+            "#scroll{margin:20px 0 0 30px;width:100px;height:80px;padding:11px 13px 17px 19px;"
+            "border:3px solid black;overflow:auto}#child{width:300px;height:300px}</style>"
+            "<div id=outer><div id=scroll><div id=child></div></div><div style='height:500px'></div></div>",
+            &container);
+        doc->render(800);
+        const auto outer = doc->root()->select_one("#outer");
+        ok &= check(outer && outer->v_scroll(40_px) == 40_px, "the nested scroller's ancestor scrolls");
+        const auto wheel = doc->on_scroll(0, 20, 60, 40, 60, 40);
+        ok &= check(wheel.size() == 1 && wheel.front().scroll_box.x == 33_px &&
+                        wheel.front().scroll_box.y == -17_px && wheel.front().scroll_box.width == 132_px &&
+                        wheel.front().scroll_box.height == 108_px,
+                    "nested scroll damage includes padding and applies ancestor scroll offsets");
+    }
+
+    {
+        class offset_container : public click_container
+        {
+            void get_viewport(position& viewport) const override
+            {
+                viewport = {120, 160, 800, 600};
+            }
+        } container;
+        const auto doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#scroll{position:fixed;left:40px;top:50px;width:100px;"
+            "height:80px;padding:11px 13px 17px 19px;border:3px solid black;overflow:auto}"
+            "#child{width:300px;height:300px}</style><div id=scroll><div id=child></div></div>",
+            &container);
+        doc->render(800);
+        const auto wheel = doc->on_scroll(20, 20, 190, 240, 70, 80);
+        ok &= check(wheel.size() == 1 && wheel.front().scroll_box.x == 163_px &&
+                        wheel.front().scroll_box.y == 213_px && wheel.front().scroll_box.width == 132_px &&
+                        wheel.front().scroll_box.height == 108_px,
+                    "fixed scroll damage reports the padding box in document coordinates");
+    }
+
     return ok ? 0 : 1;
 }

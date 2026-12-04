@@ -1186,8 +1186,11 @@ bool html_widget::on_frame_tick(const Glib::RefPtr<Gdk::FrameClock>& /* frame_cl
                 {
                     dy_used = true;
                 }
-                m_draw_buffer.redraw_area(get_draw_function(current_page()), val.scroll_box.left(),
-                                          val.scroll_box.top(), val.scroll_box.width, val.scroll_box.height);
+                const int left   = static_cast<int>(std::floor(val.scroll_box.left().value()));
+                const int top    = static_cast<int>(std::floor(val.scroll_box.top().value()));
+                const int right  = static_cast<int>(std::ceil(val.scroll_box.right().value()));
+                const int bottom = static_cast<int>(std::ceil(val.scroll_box.bottom().value()));
+                m_draw_buffer.redraw_area(get_draw_function(current_page()), left, top, right - left, bottom - top);
             }
             queue_draw();
         }
