@@ -6,6 +6,7 @@
 #include <cairo.h>
 #include <pango/pangocairo.h>
 #include <pango/pango-font.h>
+#include <mutex>
 #include <set>
 #include <unordered_map>
 
@@ -54,6 +55,11 @@ class container_cairo_pango : public container_cairo
     std::unordered_map<std::string, font_metrics_cache_entry> m_font_metrics_cache;
 
   public:
+    // cairo-ft keeps a process-wide cache of open FreeType faces that is not safe to use from
+    // several threads at once (a face locked by one thread can be closed by another). Every
+    // Pango/cairo text operation of all containers is serialized with this mutex.
+    static std::recursive_mutex& text_mutex();
+
     container_cairo_pango();
     ~container_cairo_pango() override;
     litehtml::uint_ptr create_font(const litehtml::font_description& descr, const litehtml::document* doc,

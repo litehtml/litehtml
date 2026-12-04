@@ -4,6 +4,9 @@
 #include "litehtml/el_select.h"
 
 #include <curl/curl.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include <chrono>
@@ -351,6 +354,303 @@ namespace
         return ok;
     }
 
+    int listen_local(int& port)
+    {
+        int         fd = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in addr{};
+        addr.sin_family      = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t len        = sizeof(addr);
+        if(fd < 0 || bind(fd, reinterpret_cast<sockaddr*>(&addr), len) != 0 || listen(fd, 8) != 0 ||
+           getsockname(fd, reinterpret_cast<sockaddr*>(&addr), &len) != 0)
+        {
+            if(fd >= 0)
+            {
+                close(fd);
+            }
+            return -1;
+        }
+        port = ntohs(addr.sin_port);
+        return fd;
+    }
+
+    // Minimal HTTP/1.1 server answering every request with "ok" and keeping connections open.
+    class keep_alive_server
+    {
+        int         m_listen = -1;
+        int         m_conn   = -1;
+        std::mutex  m_conn_mutex;
+        std::thread m_thread;
+
+      public:
+        int              port = 0;
+        std::atomic<int> connections{0};
+        std::atomic<int> requests{0};
+
+        keep_alive_server()
+        {
+            m_listen = listen_local(port);
+            if(m_listen >= 0)
+            {
+                m_thread = std::thread([this] { run(); });
+            }
+        }
+        ~keep_alive_server()
+        {
+            if(m_listen < 0)
+            {
+                return;
+            }
+            shutdown(m_listen, SHUT_RDWR);
+            {
+                std::lock_guard<std::mutex> lock(m_conn_mutex);
+                if(m_conn >= 0)
+                {
+                    shutdown(m_conn, SHUT_RDWR);
+                }
+            }
+            m_thread.join();
+            close(m_listen);
+        }
+
+      private:
+        void run()
+        {
+            while(true)
+            {
+                int conn = accept(m_listen, nullptr, nullptr);
+                if(conn < 0)
+                {
+                    return;
+                }
+                ++connections;
+                {
+                    std::lock_guard<std::mutex> lock(m_conn_mutex);
+                    m_conn = conn;
+                }
+                std::string buffer;
+                char        chunk[4096];
+                ssize_t     received;
+                while((received = recv(conn, chunk, sizeof(chunk), 0)) > 0)
+                {
+                    buffer.append(chunk, static_cast<size_t>(received));
+                    size_t end;
+                    while((end = buffer.find("\r\n\r\n")) != std::string::npos)
+                    {
+                        buffer.erase(0, end + 4);
+                        ++requests;
+                        static const char response[] = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+                        send(conn, response, sizeof(response) - 1, MSG_NOSIGNAL);
+                    }
+                }
+                std::lock_guard<std::mutex> lock(m_conn_mutex);
+                close(conn);
+                m_conn = -1;
+            }
+        }
+    };
+
+    bool request_pool_tests()
+    {
+        bool ok = true;
+
+        keep_alive_server server;
+        ok &= check(server.port > 0, "the local HTTP server should start");
+        const auto url = "http://127.0.0.1:" + std::to_string(server.port) + "/";
+        const auto get = [&](litebrowser::http_requests_pool& pool, const std::string& path) {
+            auto result = std::make_shared<std::promise<std::string>>();
+            auto future = result->get_future();
+            auto body   = std::make_shared<std::string>();
+            pool.enqueue(
+                url + path,
+                [body](void* data, size_t len, size_t, size_t) { body->append(static_cast<char*>(data), len); },
+                [result, body](u_int32_t status, u_int32_t err, const std::string&, const std::string&) {
+                    result->set_value(err == 0 && status == 200 ? *body : "error");
+                });
+            return future.wait_for(std::chrono::seconds(10)) == std::future_status::ready ? future.get() : "timeout";
+        };
+        {
+            auto first = std::make_unique<litebrowser::http_requests_pool>(2, nullptr);
+            ok        &= check(get(*first, "a") == "ok" && get(*first, "b") == "ok", "pooled GET requests succeed");
+            // A page replacing another one (navigation) keeps using the open connection.
+            litebrowser::http_requests_pool second(2, nullptr);
+            first.reset();
+            ok &= check(get(second, "c") == "ok" && get(second, "d") == "ok", "requests from a new pool succeed");
+        }
+        ok &= check(server.requests == 4 && server.connections == 1,
+                    "sequential requests to one host reuse a keep-alive connection across pools");
+
+        int  silent_port = 0;
+        int  silent      = listen_local(silent_port);
+        auto aborted     = std::make_shared<std::promise<u_int32_t>>();
+        auto aborted_err = aborted->get_future();
+        {
+            litebrowser::http_requests_pool pool(1, nullptr);
+            const auto hanging_url = "http://127.0.0.1:" + std::to_string(silent_port) + "/";
+            pool.enqueue(hanging_url, nullptr,
+                         [aborted](u_int32_t, u_int32_t err, const std::string&, const std::string&) {
+                             aborted->set_value(err);
+                         });
+            ok              &= check(pool.is_downloading(), "a pending request is reported as downloading");
+            const auto start = std::chrono::steady_clock::now();
+            pool.stop();
+            ok &= check(std::chrono::steady_clock::now() - start < std::chrono::seconds(5) &&
+                            aborted_err.wait_for(std::chrono::seconds(0)) == std::future_status::ready &&
+                            aborted_err.get() == CURLE_ABORTED_BY_CALLBACK && !pool.is_downloading(),
+                        "stop() aborts in-flight transfers and runs their finish callbacks");
+            u_int32_t late_err = 0;
+            pool.enqueue(hanging_url, nullptr,
+                         [&late_err](u_int32_t, u_int32_t err, const std::string&, const std::string&) {
+                             late_err = err;
+                         });
+            ok &= check(late_err == CURLE_ABORTED_BY_CALLBACK, "requests queued after stop() finish as aborted");
+        }
+        if(silent >= 0)
+        {
+            close(silent);
+        }
+        return ok;
+    }
+
+    class counting_host : public test_host
+    {
+      public:
+        std::atomic<int> decodes{0};
+
+        cairo_surface_t* load_image(const std::string& /*path*/) override
+        {
+            ++decodes;
+            return nullptr;
+        }
+    };
+
+    bool single_worker_page_tests()
+    {
+        bool       ok  = true;
+        const auto dir = std::filesystem::temp_directory_path() / ("litehtml-webpage-load-" + std::to_string(getpid()));
+        std::filesystem::create_directories(dir);
+        {
+            std::ofstream(dir / "style.css") << "#box{width:123px;height:45px}";
+            std::ofstream(dir / "a.png") << "a";
+            std::ofstream(dir / "b.png") << "b";
+            std::ofstream(dir / "page.html") << "<!doctype html><link rel=stylesheet href=\"style.css\">"
+                                                "<div id=box></div><img src=\"a.png\"><img src=\"b.png\">";
+        }
+        auto host     = std::make_shared<counting_host>();
+        auto notifier = std::make_shared<test_notifier>();
+        auto page     = std::make_shared<litebrowser::web_page>(host.get(), notifier, 1);
+        auto loaded   = notifier->loaded.get_future();
+        page->open((dir / "page.html").string(), "");
+        // With one worker the page callback waits for the stylesheet while occupying the only worker.
+        const bool page_loaded  = loaded.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+        ok                     &= check(page_loaded, "a page with a stylesheet loads with a single worker");
+        if(page_loaded)
+        {
+            litehtml::pixel_t width = 0;
+            page->run_with_document([&](const std::shared_ptr<litehtml::document>& doc) {
+                if(auto box = doc->root()->select_one("#box"))
+                {
+                    width = box->get_placement().width;
+                }
+            });
+            ok &= check(width == 123_px, "the external stylesheet is applied");
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while((page->is_downloading() || host->decodes < 2) && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            ok &= check(host->decodes == 2 && !page->is_downloading(), "all page images are downloaded");
+        }
+        page->stop_loading();
+        std::filesystem::remove_all(dir);
+        return ok;
+    }
+
+    // More font files than cairo-ft keeps open (10), so faces are evicted while other threads use them.
+    std::string many_fonts_html(int size_offset)
+    {
+        std::string       html = "<!doctype html><body>";
+        PangoFontFamily** families{};
+        int               count{};
+        pango_font_map_list_families(pango_cairo_font_map_get_default(), &families, &count);
+        for(int i = 0; i < count && i < 60; i++)
+        {
+            const std::string name = pango_font_family_get_name(families[i]);
+            for(const char* style : {"", "font-weight:bold;", "font-style:italic;"})
+            {
+                html += "<p style=\"font-family:'" + name + "';" + style + "font-size:" + std::to_string(8 + (i + size_offset) % 120) +
+                        "px\">The quick brown fox " + std::to_string(i) + " jumps over the lazy dog</p>";
+            }
+        }
+        g_free(families);
+        return html + "<input value=\"input text\"></body>";
+    }
+
+    bool concurrent_text_tests()
+    {
+        const auto dir = std::filesystem::temp_directory_path() / ("litehtml-webpage-fonts-" + std::to_string(getpid()));
+        std::filesystem::create_directories(dir);
+        const auto page_path = (dir / "page.html").string();
+        std::ofstream(page_path) << many_fonts_html(0);
+
+        auto host     = std::make_shared<test_host>();
+        auto notifier = std::make_shared<test_notifier>();
+        auto drawn    = std::make_shared<litebrowser::web_page>(host.get(), notifier, 4);
+        auto loaded   = notifier->loaded.get_future();
+        drawn->open(page_path, "");
+        bool ok = check(loaded.wait_for(std::chrono::seconds(30)) == std::future_status::ready,
+                        "the many-fonts page loads");
+
+        std::atomic<bool> stop{false};
+        std::thread       painter([&] {
+            cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 800, 600);
+            cairo_t*         cr      = cairo_create(surface);
+            litehtml::position clip(0, 0, 800, 600);
+            while(!stop)
+            {
+                drawn->draw(reinterpret_cast<litehtml::uint_ptr>(cr), 0, 0, &clip);
+            }
+            cairo_destroy(cr);
+            cairo_surface_destroy(surface);
+        });
+
+        // Documents are built and measured on the pool workers while the painter draws.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        int        built    = 0;
+        int        round    = 0;
+        while(ok && std::chrono::steady_clock::now() < deadline)
+        {
+            // New font sizes every round defeat the glyph caches, so FreeType faces keep being reopened.
+            const auto round_path = (dir / ("round" + std::to_string(++round) + ".html")).string();
+            std::ofstream(round_path) << many_fonts_html(round * 7);
+            std::vector<std::pair<std::shared_ptr<test_notifier>, std::shared_ptr<litebrowser::web_page>>> pages;
+            std::vector<std::future<void>>                                                             futures;
+            for(int i = 0; i < 4; i++)
+            {
+                auto n = std::make_shared<test_notifier>();
+                futures.push_back(n->loaded.get_future());
+                pages.emplace_back(n, std::make_shared<litebrowser::web_page>(host.get(), n, 4));
+                pages.back().second->open(round_path, "");
+            }
+            for(auto& f : futures)
+            {
+                ok &= check(f.wait_for(std::chrono::seconds(30)) == std::future_status::ready,
+                            "a page loads while another page is drawn");
+                built++;
+            }
+            for(auto& p : pages)
+            {
+                p.second->stop_loading();
+            }
+        }
+        stop = true;
+        painter.join();
+        ok &= check(built > 0, "pages were built concurrently with drawing");
+        drawn->stop_loading();
+        std::filesystem::remove_all(dir);
+        return ok;
+    }
+
     std::vector<int> selected_flags(const litehtml::element::ptr& el)
     {
         std::vector<int> flags;
@@ -398,6 +698,9 @@ int main()
 
     bool ok  = data_image_tests();
     ok      &= image_id_tests();
+    ok      &= request_pool_tests();
+    ok      &= single_worker_page_tests();
+    ok      &= concurrent_text_tests();
 
     const auto html_path =
         std::filesystem::temp_directory_path() / ("litehtml-webpage-keyboard-" + std::to_string(getpid()) + ".html");
@@ -541,6 +844,7 @@ int main()
     ok &= check(host->popup_count == 2, "PageDown should not open a dropdown popup");
 
     page->stop_loading();
+    page.reset();
     std::filesystem::remove(html_path);
     curl_global_cleanup();
 

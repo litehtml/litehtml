@@ -3,74 +3,51 @@
 
 #include <memory>
 #include <mutex>
-#include <list>
+#include <deque>
 #include <condition_variable>
 #include <thread>
+#include <unordered_set>
 #include "http_request.h"
 
 namespace litebrowser
 {
-    class http_requests_pool;
+    class http_engine;
 
-    class pool_thread
+    // Submits requests to the shared http_engine and runs their finish callbacks on pool_size worker threads.
+    // Data callbacks run on the engine's network thread.
+    class http_requests_pool
     {
-        http_requests_pool*           m_pool;
-        std::shared_ptr<http_request> m_request;
-        std::mutex                    m_request_mutex;
-        std::thread                   m_thread;
-
-      public:
-        explicit pool_thread(http_requests_pool* pool) :
-            m_pool(pool)
-        {
-            m_thread = std::thread(&pool_thread::thread_loop, this);
-        }
-        std::shared_ptr<http_request> get_request()
-        {
-            std::unique_lock<std::mutex> request_lock(m_request_mutex);
-            return m_request;
-        }
-        std::thread& thread()
-        {
-            return m_thread;
-        }
-
-      private:
-        void thread_loop();
-    };
-
-    class http_requests_pool : public std::enable_shared_from_this<http_requests_pool>
-    {
-        friend class pool_thread;
-
-      protected:
-        bool                                      m_cancel;
-        std::mutex                                m_queue_mutex;
-        std::condition_variable                   m_mutex_condition;
-        std::list<std::shared_ptr<http_request>>  m_queue;
-        std::vector<std::shared_ptr<pool_thread>> m_threads;
-        std::function<void()>                     m_queue_empty_cb;
-        std::function<void()>                     m_cb_update_state;
+        std::shared_ptr<http_engine>                      m_engine;
+        std::mutex                                        m_mutex;
+        std::condition_variable                           m_condition;
+        bool                                              m_stopped     = false;
+        size_t                                            m_outstanding = 0; // reported by is_downloading()
+        size_t                                            m_unfinished  = 0; // requests whose callbacks may still run
+        std::unordered_set<std::shared_ptr<http_request>> m_transfers;       // submitted to the engine
+        std::deque<std::shared_ptr<http_request>>         m_finished;        // waiting for a worker
+        std::vector<std::thread>                          m_workers;
+        std::function<void()>                             m_cb_update_state;
 
       public:
         explicit http_requests_pool(int pool_size, const std::function<void()>& cb_update_state);
-        ~http_requests_pool()
-        {
-            stop();
-        }
+        ~http_requests_pool();
 
-        void enqueue(const std::string&                                                                  url,
-                     const std::function<void(void* data, size_t len, size_t downloaded, size_t total)>& cb_on_data,
-                     const std::function<void(u_int32_t http_status, u_int32_t err_code, const std::string& err_text,
-                                              const std::string& url)>&                                  cb_on_finish);
+        http_requests_pool(const http_requests_pool&)            = delete;
+        http_requests_pool& operator=(const http_requests_pool&) = delete;
+
+        void enqueue(const std::string& url, const http_request::data_callback& cb_on_data,
+                     const http_request::finish_callback& cb_on_finish,
+                     http_request::finish_thread          finish_on = http_request::finish_thread::worker);
         void enqueue(const std::string& url, const std::vector<std::pair<std::string, std::string>>& form_data,
-                     const std::function<void(void* data, size_t len, size_t downloaded, size_t total)>& cb_on_data,
-                     const std::function<void(u_int32_t http_status, u_int32_t err_code, const std::string& err_text,
-                                              const std::string& url)>&                                  cb_on_finish);
+                     const http_request::data_callback& cb_on_data, const http_request::finish_callback& cb_on_finish);
+        void enqueue(const std::shared_ptr<http_request>& request);
         void stop();
         bool is_downloading();
 
       private:
+        void worker_loop();
+        void on_transfer_done(const std::shared_ptr<http_request>& request);
+        void request_finished();
     };
 } // namespace litebrowser
 

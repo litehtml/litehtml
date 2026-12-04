@@ -54,8 +54,8 @@ include directories and linked dependencies.
 Initialize libcurl at program startup with
 `curl_global_init(CURL_GLOBAL_DEFAULT)` and check its result before using
 libcurl or starting threads. Call `curl_global_cleanup()` only after the
-widgets and other libcurl users have stopped. Coordinate this process-wide
-state with any other libraries using libcurl.
+widgets have been destroyed and other libcurl users have stopped. Coordinate
+this process-wide state with any other libraries using libcurl.
 
 Create and use GTK widgets on the GTK main thread, with a running
 `Gtk::Application` and main loop. The following example attaches an
