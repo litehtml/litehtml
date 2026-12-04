@@ -1,5 +1,6 @@
 #include "draw_buffer.h"
 #include "litehtml/types.h"
+#include <algorithm>
 
 /// @brief Scrolls draw buffer to the position (left, top).
 ///
@@ -141,6 +142,10 @@ void litebrowser::draw_buffer::redraw_area(const draw_page_function_t& cb_draw, 
 
         // Apply scale for drawing
         cairo_scale(cr, m_scale_factor, m_scale_factor);
+
+        // Limit the position to the buffer size
+        pos.width  = std::min(pos.width, litehtml::pixel_t(m_width));
+        pos.height = std::min(pos.height, litehtml::pixel_t(m_height));
 
         // Draw page
         cb_draw(cr, -m_left, -m_top, &pos);
