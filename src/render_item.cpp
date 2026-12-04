@@ -881,6 +881,7 @@ void litehtml::render_item::render_positioned_children(render_item&             
                                                        const position& view_port, render_type rt)
 {
     m_stacking_contexts.clear();
+    m_has_stacked_descendants = false;
 
     for(auto& el : m_children)
     {
@@ -906,7 +907,8 @@ void litehtml::render_item::render_positioned_children(render_item&             
         // https://drafts.csswg.org/css-color-4/#propdef-opacity: an element with opacity less than 1
         // is painted in the layer of positioned elements with stack level 0, even when it is not
         // positioned. creates_stacking_context() covers that case (and the flex/grid z-index one).
-        const bool stacked = el->src_el()->is_positioned() || el->creates_stacking_context();
+        const bool creates_context = el->creates_stacking_context();
+        const bool stacked         = el->src_el()->is_positioned() || creates_context;
         if(stacked)
         {
             stacking_parent->m_stacking_contexts.push_back(el);
@@ -918,7 +920,8 @@ void litehtml::render_item::render_positioned_children(render_item&             
 
         el->render_positioned_children(el_position == element_position_static && !el->has_transform() ? containing_block
                                                                                                       : *el,
-                                       el->creates_stacking_context() ? el : stacking_parent, view_port, rt);
+                                       creates_context ? el : stacking_parent, view_port, rt);
+        m_has_stacked_descendants |= stacked || el->m_has_stacked_descendants;
     }
 }
 
@@ -1542,9 +1545,14 @@ bool litehtml::render_item::creates_stacking_context() const
     {
         return true;
     }
-    if((is_flex_item() || is_grid_item()) && !css.z_index_is_auto())
+    if(!css.z_index_is_auto())
     {
-        return true;
+        const auto par = parent();
+        if(par &&
+           is_one_of(par->css().get_display(), display_flex, display_inline_flex, display_grid, display_inline_grid))
+        {
+            return true;
+        }
     }
     // https://drafts.csswg.org/css-color-4/#propdef-opacity — opacity less than 1 creates a
     // stacking context painted atomically with that opacity. Table internal boxes are excluded
@@ -1836,6 +1844,11 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                                           int zindex, const render_item* stacking_context, const clipping* cur_clipping,
                                           const clipping* abs_clipping, const clipping* fixed_clipping)
 {
+    if(flag == draw_positioned && !m_has_stacked_descendants)
+    {
+        return;
+    }
+
     if(clip && flag != draw_positioned)
     {
         auto bounds  = m_bounds;
@@ -1860,6 +1873,10 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
 
     for(const auto& el : m_children)
     {
+        if(flag == draw_positioned && !el->is_stacked_member() && !el->m_has_stacked_descendants)
+        {
+            continue;
+        }
         if(el->is_visible())
         {
             const auto      child_position = el->src_el()->css().get_position();
@@ -1877,7 +1894,8 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
             {
             case draw_positioned:
                 {
-                    auto owner = el->m_stacking_context.lock();
+                    const bool creates_context = el->creates_stacking_context();
+                    auto       owner           = el->m_stacking_context.lock();
                     if(owner.get() == stacking_context)
                     {
                         if(el->stacking_z_index() == zindex)
@@ -1891,20 +1909,17 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                                 draw_element_layer(el, hdc, pos.x, pos.y, clip, draw_clipping, child_cur, child_abs,
                                                    child_fixed_clipping);
                             }
-                            process = !el->creates_stacking_context();
-                            recurse = !el->creates_stacking_context();
+                            process = recurse = !creates_context;
                         } else
                         {
-                            process = !el->creates_stacking_context();
-                            recurse = !el->creates_stacking_context();
+                            process = recurse = !creates_context;
                         }
                     } else if(owner)
                     {
                         process = false;
                     } else
                     {
-                        process = !el->creates_stacking_context();
-                        recurse = !el->creates_stacking_context();
+                        process = recurse = !creates_context;
                     }
                 }
                 break;

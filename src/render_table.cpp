@@ -930,7 +930,7 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
                                                 const clipping* cur_clipping, const clipping* abs_clipping,
                                                 const clipping* fixed_clipping)
 {
-    if(!m_grid)
+    if(!m_grid || (flag == draw_positioned && !m_has_stacked_descendants))
     {
         return;
     }

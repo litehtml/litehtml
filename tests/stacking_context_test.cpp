@@ -6,6 +6,7 @@
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -126,6 +127,44 @@ int main()
                             hover_id(doc, 110, 20) == "sibling",
                         std::string("static ") + layout +
                             " stacking context must not replace the positioned containing block");
+        }
+    }
+
+    for(const auto& wrapper : {
+            std::pair{"<div id=outer>",            "</div>"            },
+            std::pair{"<table id=outer><caption>", "</caption></table>"},
+            std::pair{"<table id=outer><tr><td>",  "</td></tr></table>"}
+    })
+    {
+        for(const auto mode : {render_all, render_no_fixed, render_fixed_only})
+        {
+            click_container container;
+            const auto      doc = document::createFromString(
+                std::string("<!doctype html><style>body{margin:0}#outer{margin-top:1000px}"
+                            "#target{position:fixed;left:5px;top:5px;width:40px;height:40px;background:red}"
+                            "</style>") +
+                    wrapper.first + "<div id=target></div>" + wrapper.second,
+                &container);
+            doc->render(800);
+            const auto target  = doc->root()->select_one("#target");
+            ok                &= check(target != nullptr, "the positioned traversal test target exists");
+            if(!target)
+            {
+                continue;
+            }
+            const position clip(0, 0, 100, 100);
+            for(const auto value : {element_position_fixed, element_position_static, element_position_fixed})
+            {
+                target->css().set_position(value);
+                doc->render(800, mode);
+                container.fills.clear();
+                doc->draw(0, 0, 0, &clip);
+                const auto expected = value == element_position_fixed ? std::vector<web_color>{web_color(255, 0, 0)}
+                                                                      : std::vector<web_color>{};
+                ok &= check(container.fills == expected,
+                            "positioned branch pruning refreshes in every render mode and preserves fixed "
+                            "descendants of offscreen blocks, captions and cells");
+            }
         }
     }
 

@@ -59,6 +59,8 @@ namespace litehtml
         std::list<std::shared_ptr<render_item>>   m_children;
         std::vector<std::shared_ptr<render_item>> m_stacking_contexts;
         std::weak_ptr<render_item>                m_stacking_context;
+        // Rebuilt with stacking membership; includes fixed descendants outside this box's bounds.
+        bool                                     m_has_stacked_descendants = false;
         std::shared_ptr<scroll_view>              m_scroll_view;
 
         // Border boxes the box is painted in when it is split across columns.
