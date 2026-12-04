@@ -4,16 +4,18 @@ project(litehtml_webpage LANGUAGES CXX)
 
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
-pkg_check_modules(LITEHTML_WEBPAGE REQUIRED IMPORTED_TARGET GLOBAL libcurl)
+pkg_check_modules(LITEHTML_WEBPAGE REQUIRED IMPORTED_TARGET GLOBAL libcurl>=7.68)
 
 add_library(${PROJECT_NAME}
 	web_page.cpp
 	web_history.cpp
 	http_request.cpp
+	http_engine.cpp
 	http_requests_pool.cpp
 	web_page.h
 	web_history.h
 	http_request.h
+	http_engine.h
 	http_requests_pool.h
 	html_host.h
 )

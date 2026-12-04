@@ -355,8 +355,10 @@ void litebrowser::text_file::on_data(void* data, size_t len, size_t /*downloaded
 void litebrowser::text_file::on_page_downloaded(u_int32_t http_status, u_int32_t err_code,
                                                 const std::string& /*err_text*/)
 {
+    std::lock_guard<std::mutex> lock(wait_mutex);
     data_ready = err_code == 0 && (http_status == 200 || http_status == 0);
-    wait_mutex.unlock();
+    finished   = true;
+    wait_condition.notify_all();
 }
 
 void litebrowser::web_page::open(const std::string& url, const std::string& fragment)
@@ -457,7 +459,8 @@ void litebrowser::web_page::import_css(std::string& text, const std::string& url
                                const std::string& /*url*/) {
         data->on_page_downloaded(http_status, err_code, err_text);
     };
-    http_request(css_url, cb_on_data, cb_on_finish);
+    // Finish on the network thread: this call blocks a worker, which must not be needed to complete the import.
+    m_requests_pool.enqueue(css_url, cb_on_data, cb_on_finish, litebrowser::http_request::finish_thread::network);
     data->wait();
     text = data->str();
     if(!text.empty())
@@ -1200,10 +1203,11 @@ void litebrowser::web_page::on_page_downloaded(const std::shared_ptr<text_file>&
         m_html_source = ss.str();
     }
 
-    m_html = litehtml::document::createFromString(m_html_source, this);
+    auto html = litehtml::document::createFromString(m_html_source, this);
 
     {
         std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
+        m_html = html;
         m_focused_control.reset();
         m_focused_control_type = litehtml::control_type::none;
         m_text_data            = {};

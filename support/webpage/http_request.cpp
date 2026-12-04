@@ -1,14 +1,15 @@
 #include <cstdint>
+#include <cstdio>
 #include <set>
 #include <sstream>
 #include "http_request.h"
 
-bool litebrowser::http_request::open()
+litebrowser::http_request::http_request(std::string url, data_callback cb_on_data, finish_callback cb_on_finish) :
+    m_on_data(std::move(cb_on_data)),
+    m_on_finish(std::move(cb_on_finish)),
+    m_url(std::move(url))
 {
-    m_canceled = false;
-    CURL* curl = curl_easy_init();
-
-    if(m_url[0] == '/')
+    if(!m_url.empty() && m_url[0] == '/')
     {
         std::set<char>    chars_to_escape = {' ', ':'};
         std::stringstream new_url;
@@ -25,6 +26,38 @@ bool litebrowser::http_request::open()
         }
         m_url = new_url.str();
     }
+}
+
+litebrowser::http_request::~http_request()
+{
+    release_handle_data();
+}
+
+bool litebrowser::http_request::open()
+{
+    CURL* curl = curl_easy_init();
+    if(!curl)
+    {
+        transfer_done(CURLE_FAILED_INIT);
+        finish();
+        return false;
+    }
+    configure(curl);
+    CURLcode res = curl_easy_perform(curl);
+    transfer_done(res);
+    curl_easy_cleanup(curl);
+    finish();
+    return true;
+}
+
+void litebrowser::http_request::configure(CURL* curl)
+{
+    m_handle      = curl;
+    m_downloaded  = 0;
+    m_total       = 0;
+    m_http_status = 0;
+    m_result      = CURLE_OK;
+    m_error[0]    = 0;
 
     curl_easy_setopt(curl, CURLOPT_URL, m_url.c_str());
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, (long) 1);
@@ -34,19 +67,23 @@ bool litebrowser::http_request::open()
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, this);
 
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, (long) 0);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, http_request::progress_function);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, this);
 
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, (long) 512);
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, (long) 30);
 
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, http_request::progress_function);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, this);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, (long) 1);
+    curl_easy_setopt(curl, CURLOPT_TCP_KEEPALIVE, (long) 1);
+    // An empty string enables every content encoding supported by this libcurl build.
+    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
+    curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long) CURL_HTTP_VERSION_2TLS);
+    // Prefer waiting for an existing connection that can be multiplexed over opening a new one.
+    curl_easy_setopt(curl, CURLOPT_PIPEWAIT, (long) 1);
 
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, (long) 0);
 
-    char errMessage[1024];
-    errMessage[0] = 0;
-
-    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errMessage);
+    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, m_error);
     curl_easy_setopt(curl, CURLOPT_FAILONERROR, (long) 1);
     if(!m_user_agent.empty())
     {
@@ -57,14 +94,13 @@ bool litebrowser::http_request::open()
                          "Mozilla/5.0 (X11; Linux x86_64; rv:122.0) Gecko/20100101 Firefox/122.0");
     }
 
-    curl_slist* slist = nullptr;
     if(!m_headers.empty())
     {
         for(auto& item : m_headers)
         {
-            slist = curl_slist_append(slist, item.c_str());
+            m_headers_list = curl_slist_append(m_headers_list, item.c_str());
         }
-        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, slist);
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, m_headers_list);
     }
 
     if(m_is_post)
@@ -72,56 +108,88 @@ bool litebrowser::http_request::open()
         curl_easy_setopt(curl, CURLOPT_POST, 1L);
     }
 
-    std::string post_str;
     if(!m_form_data.empty())
     {
+        m_post_body.clear();
         for(const auto& field : m_form_data)
         {
-            if(!post_str.empty())
+            if(!m_post_body.empty())
             {
-                post_str += '&';
+                m_post_body += '&';
             }
-            post_str += field.first;
-            post_str += '=';
-            post_str += field.second;
+            m_post_body += field.first;
+            m_post_body += '=';
+            m_post_body += field.second;
         }
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_str.c_str());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long) m_post_body.size());
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, m_post_body.c_str());
     }
+}
 
-    m_session    = curl;
-    CURLcode res = curl_easy_perform(curl);
-
-    long httpCode = 0;
-
-    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
-
-    m_session = nullptr;
-    curl_easy_cleanup(curl);
-
-    if(slist)
+void litebrowser::http_request::transfer_done(CURLcode result)
+{
+    m_result = result;
+    if(m_handle)
     {
-        curl_slist_free_all(slist);
+        curl_easy_getinfo(m_handle, CURLINFO_RESPONSE_CODE, &m_http_status);
     }
-    m_form_data.clear();
-    m_headers.clear();
+    if(m_canceled && m_result == CURLE_OK)
+    {
+        m_result = CURLE_ABORTED_BY_CALLBACK;
+    }
+    if(m_result != CURLE_OK && m_error[0] == 0)
+    {
+        snprintf(m_error, sizeof(m_error), "%s", curl_easy_strerror(m_result));
+    }
+    m_handle = nullptr;
+    release_handle_data();
+    if(m_on_done)
+    {
+        m_on_done(shared_from_this());
+    }
+}
 
+void litebrowser::http_request::finish()
+{
     if(m_on_finish)
     {
-        m_on_finish(httpCode, res, errMessage, m_url);
+        m_on_finish(static_cast<u_int32_t>(m_http_status), static_cast<u_int32_t>(m_result), m_error, m_url);
     }
-    return true;
+    // Release the callbacks: they may hold resources owned by the caller.
+    m_on_finish = nullptr;
+    m_on_data   = nullptr;
+    m_on_done   = nullptr;
+}
+
+void litebrowser::http_request::release_handle_data()
+{
+    if(m_headers_list)
+    {
+        curl_slist_free_all(m_headers_list);
+        m_headers_list = nullptr;
+    }
+    m_post_body.clear();
+    m_form_data.clear();
+    m_headers.clear();
 }
 
 size_t litebrowser::http_request::write_function(void* ptr, size_t size, size_t nmemb, void* stream)
 {
     auto pThis = static_cast<http_request*>(stream);
+    if(pThis->m_canceled)
+    {
+        return 0;
+    }
 
     pThis->m_downloaded += size * nmemb;
     if(!pThis->m_total)
     {
         curl_off_t sz = 0;
-        curl_easy_getinfo((CURL*) pThis->m_session, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &sz);
-        pThis->m_total = static_cast<size_t>(sz);
+        curl_easy_getinfo(pThis->m_handle, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &sz);
+        if(sz > 0)
+        {
+            pThis->m_total = static_cast<size_t>(sz);
+        }
     }
     if(pThis->m_on_data)
     {

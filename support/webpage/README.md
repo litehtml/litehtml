@@ -2,9 +2,10 @@
 
 `litehtml_webpage` provides [`litebrowser::web_page`](web_page.h), a
 Cairo/Pango-based litehtml container that loads pages and resources with
-libcurl. It also includes a request pool and a separate navigation-history
-helper. The host supplies the viewport, image decoding, application callbacks
-and presentation; the library does not provide a window or GUI event loop.
+libcurl. It also includes a request pool backed by a shared transfer engine
+and a separate navigation-history helper. The host supplies the viewport,
+image decoding, application callbacks and presentation; the library does not
+provide a window or GUI event loop.
 
 > **Security:** The current [request implementation](http_request.cpp)
 > disables TLS peer certificate verification. Do not rely on it to
@@ -14,7 +15,7 @@ and presentation; the library does not provide a window or GUI event loop.
 
 - C99 and C++17 compilers and CMake 3.20 or newer.
 - pkg-config and development files for Cairo, Pango, PangoCairo and libcurl
-  (`cairo`, `pango`, `pangocairo` and `libcurl`).
+  (`cairo`, `pango`, `pangocairo` and `libcurl` 7.68 or newer).
 - litehtml and its Cairo/Pango container, built from the same source tree.
 - POSIX threads and APIs such as `unistd.h`, `mkstemp` and `unlink`, and fonts
   available to Pango.
@@ -53,8 +54,8 @@ and linked dependencies. Enabling `LITEHTML_BUILD_GTKMM4` also enables
 At program startup, initialize libcurl with
 `curl_global_init(CURL_GLOBAL_DEFAULT)` and check its result before using
 libcurl or starting threads. Call `curl_global_cleanup()` only after all pages
-and other libcurl users have stopped. Coordinate this process-wide state with
-any other libraries using libcurl.
+have been destroyed and other libcurl users have stopped. Coordinate this
+process-wide state with any other libraries using libcurl.
 
 Implement all methods of both interfaces in [`html_host.h`](html_host.h):
 
@@ -105,7 +106,8 @@ void start_page(const std::shared_ptr<litebrowser::web_page>& page,
 Store the returned page in your application before calling `start_page`. The
 example assumes a non-null page and notifier and a nonempty URL. Pass the
 fragment without `#`, or an empty string. The final constructor argument is
-the number of request workers; it must be positive.
+the number of callback workers that run completed requests; it must be
+positive.
 
 For a POST form submission use `open_post(url, form_data, fragment)`. The
 request pool sends the fields as an `application/x-www-form-urlencoded` body.
@@ -227,21 +229,28 @@ document beyond the page's lifetime.
   the image is ready also requests layout. IDs remain valid for the page/container
   lifetime; decoding updates resources without replacing IDs.
 - Call `stop_loading()` from an owner thread while the page, host and notifier
-  are still valid, without holding locks needed by their callbacks. It cancels
-  active requests and joins the workers; do not call it from a worker
-  notification. A stopped pool cannot be restarted, so create a new page for
-  later loading.
+  are still valid, without holding locks needed by their callbacks. It aborts
+  outstanding requests, waits until their finish callbacks (reporting
+  `CURLE_ABORTED_BY_CALLBACK` for aborted transfers) have run and joins the
+  workers; do not call it from a worker notification. A stopped pool cannot be
+  restarted: later requests finish immediately as aborted, and
+  `is_downloading()` returns `false`. Create a new page for later loading.
+  Guard or disconnect queued UI notifications before destroying their targets.
 
-Stylesheet imports wait for requests in the same pool. A single worker can
-deadlock when a page loads an external stylesheet; multiple workers are needed
-for that case but do not guarantee freedom from starvation. Stopping can also
-block if a worker is waiting for a queued stylesheet. The stopped pool does
-not drain queued requests, whose callbacks can retain the page; after stopping,
-`is_downloading()` returns `false` even if such requests remain. Guard or
-disconnect queued UI notifications before destroying their targets.
+All pages share one process-wide transfer engine: a single network thread
+driving a libcurl multi handle. Connections, DNS results and TLS sessions are
+reused between requests and between pages, as long as at least one page
+exists; HTTP keep-alive and HTTP/2 multiplexing are used where the server
+supports them, and compressed responses are accepted. At most 6 connections
+per host and 32 in total are opened. Data callbacks run on the network thread;
+finish callbacks run on the page's callback workers, so slow work such as
+document creation and image decoding does not delay other transfers.
+Stylesheet imports complete on the network thread, so a page blocked waiting
+for its stylesheets does not need a free worker, even with a single worker.
 
 The optional global [`web_history`](web_history.h) class tracks URLs
 separately from the page. `back` and `forward` return a candidate URL without
 changing the current entry; `url_opened` records navigation.
-[`http_request`](http_request.h) and [`http_requests_pool`](http_requests_pool.h)
-are lower-level transfer helpers used by `web_page`.
+[`http_request`](http_request.h), [`http_requests_pool`](http_requests_pool.h)
+and [`http_engine`](http_engine.h) are lower-level transfer helpers used by
+`web_page`.

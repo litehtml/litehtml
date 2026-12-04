@@ -4,8 +4,15 @@
 #include <pango/pangofc-fontmap.h>
 #include "container_cairo_pango.h"
 
+std::recursive_mutex& container_cairo_pango::text_mutex()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+
 container_cairo_pango::container_cairo_pango()
 {
+    std::lock_guard<std::recursive_mutex> lock(text_mutex());
     PangoFontMap* fontmap = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT);
     if(fontmap)
     {
@@ -59,6 +66,7 @@ container_cairo_pango::container_cairo_pango()
 
 container_cairo_pango::~container_cairo_pango()
 {
+    std::lock_guard<std::recursive_mutex> lock(text_mutex());
     clear_images();
     cairo_surface_destroy(m_temp_surface);
     cairo_destroy(m_temp_cr);
@@ -85,6 +93,8 @@ litehtml::uint_ptr container_cairo_pango::create_font(const litehtml::font_descr
                                                       const litehtml::document* doc, litehtml::font_metrics* fm)
 {
     // This container renders whole-pixel font sizes.
+    std::lock_guard<std::recursive_mutex> lock(text_mutex());
+
     litehtml::font_description descr = exact_descr;
     descr.size                       = std::round(descr.size.value());
 
@@ -265,6 +275,7 @@ litehtml::uint_ptr container_cairo_pango::create_font(const litehtml::font_descr
 
 void container_cairo_pango::delete_font(litehtml::uint_ptr hFont)
 {
+    std::lock_guard<std::recursive_mutex> lock(text_mutex());
     auto* fnt = reinterpret_cast<cairo_font*>(hFont);
     if(fnt)
     {
@@ -280,6 +291,7 @@ litehtml::pixel_t container_cairo_pango::text_width(const char* text, litehtml::
     {
         return 0;
     }
+    std::lock_guard<std::recursive_mutex> lock(text_mutex());
     auto& font_cache = m_text_width_cache[hFont];
 
     if(auto it = font_cache.find(text); it != font_cache.end())
@@ -479,6 +491,7 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
                                       litehtml::web_color color, const litehtml::position& pos,
                                       const litehtml::clipping* clip)
 {
+    std::lock_guard<std::recursive_mutex> lock(text_mutex());
     auto* fnt = reinterpret_cast<cairo_font*>(hFont);
     auto* cr  = reinterpret_cast<cairo_t*>(hdc);
     cairo_save(cr);

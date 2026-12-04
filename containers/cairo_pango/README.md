@@ -113,3 +113,14 @@ PangoCairo font map and sets it as the default PangoCairo font map if available.
 For a fuller host implementation, see the
 [Cairo/Pango render-to-PNG container](../render2png/render2png.cpp) and the
 [litehtml integration guide](../../doc/using.md).
+
+## Threading
+
+cairo's FreeType backend keeps a single process-wide cache of open font faces,
+and that cache cannot be used safely from several threads at once. Because of
+this, `container_cairo_pango` serializes all of its Pango and cairo text work
+across all instances with one mutex, `container_cairo_pango::text_mutex()`. This
+covers construction and destruction, `create_font`, `delete_font`, `text_width`
+and `draw_text`. If an application uses Pango or cairo text on other threads
+while documents are created, rendered or drawn, it should hold the same
+recursive mutex for that work.

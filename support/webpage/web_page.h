@@ -6,6 +6,8 @@
 #include <optional>
 #include <unistd.h>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -56,16 +58,13 @@ namespace litebrowser
 
     class text_file
     {
-        std::mutex        wait_mutex;
-        std::stringstream stream;
-        bool              data_ready = false;
+        std::mutex              wait_mutex;
+        std::condition_variable wait_condition;
+        bool                    finished = false;
+        std::stringstream       stream;
+        bool                    data_ready = false;
 
       public:
-        text_file()
-        {
-            wait_mutex.lock();
-        }
-
         void set_ready()
         {
             data_ready = true;
@@ -77,7 +76,8 @@ namespace litebrowser
         }
         void wait()
         {
-            wait_mutex.lock();
+            std::unique_lock<std::mutex> lock(wait_mutex);
+            wait_condition.wait(lock, [this] { return finished; });
         }
         void on_data(void* data, size_t len, size_t downloaded, size_t total);
         void on_page_downloaded(u_int32_t http_status, u_int32_t err_code, const std::string& err_text);
