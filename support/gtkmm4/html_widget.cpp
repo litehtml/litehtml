@@ -798,12 +798,7 @@ void html_widget::on_button_press_event(int /* n_press */, double x, double y)
         page->on_lbutton_down(static_cast<int>(x + m_draw_buffer.get_left()),
                               static_cast<int>(y + m_draw_buffer.get_top()), static_cast<int>(x), static_cast<int>(y),
                               [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
-        if(!rect.has_zero_area())
-        {
-            m_draw_buffer.redraw_area(get_draw_function(current_page()), rect.get_x(), rect.get_y(), rect.get_width(),
-                                      rect.get_height());
-            queue_draw();
-        }
+        redraw_document_rect(rect);
         update_caret_timer();
     }
 }
@@ -818,12 +813,7 @@ void html_widget::on_button_release_event(int /* n_press */, double x, double y)
         page->on_lbutton_up(static_cast<int>(x + m_draw_buffer.get_left()),
                             static_cast<int>(y + m_draw_buffer.get_top()), static_cast<int>(x), static_cast<int>(y),
                             [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
-        if(!rect.has_zero_area())
-        {
-            m_draw_buffer.redraw_area(get_draw_function(current_page()), rect.get_x(), rect.get_y(), rect.get_width(),
-                                      rect.get_height());
-            queue_draw();
-        }
+        redraw_document_rect(rect);
         update_caret_timer();
     }
 }
@@ -873,12 +863,7 @@ void html_widget::on_mouse_move(double x, double y)
         page->on_mouse_over(static_cast<int>(x + m_draw_buffer.get_left()),
                             static_cast<int>(y + m_draw_buffer.get_top()), static_cast<int>(x), static_cast<int>(y),
                             [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
-        if(!rect.has_zero_area())
-        {
-            m_draw_buffer.redraw_area(get_draw_function(current_page()), rect.get_x(), rect.get_y(), rect.get_width(),
-                                      rect.get_height());
-            queue_draw();
-        }
+        redraw_document_rect(rect);
     }
 }
 
@@ -1264,6 +1249,14 @@ void html_widget::update_view_port(const std::shared_ptr<litebrowser::web_page>&
         m_hadjustment->set_upper(0);
         m_vadjustment->set_upper(0);
     }
+    for(const auto& adjustment : {m_hadjustment, m_vadjustment})
+    {
+        const double max_value = std::max(adjustment->get_lower(), adjustment->get_upper() - adjustment->get_page_size());
+        if(adjustment->get_value() > max_value)
+        {
+            adjustment->set_value(max_value);
+        }
+    }
 }
 
 void html_widget::restart_scrollbar_timer()
@@ -1300,12 +1293,21 @@ void html_widget::redraw_boxes(const litehtml::position::vector& boxes)
         }
     }
 
-    if(!rect.has_zero_area())
+    redraw_document_rect(rect);
+}
+
+void html_widget::redraw_document_rect(const Gdk::Rectangle& rect)
+{
+    if(rect.has_zero_area())
     {
-        m_draw_buffer.redraw_area(get_draw_function(current_page()), rect.get_x(), rect.get_y(), rect.get_width(),
-                                  rect.get_height());
-        queue_draw();
+        return;
     }
+    // The change may have resized the document; update the scroll range first, so the area is
+    // drawn at the final scroll position.
+    update_view_port(current_page());
+    m_draw_buffer.redraw_area(get_draw_function(current_page()), rect.get_x(), rect.get_y(), rect.get_width(),
+                              rect.get_height());
+    queue_draw();
 }
 
 int html_widget::get_render_width()
