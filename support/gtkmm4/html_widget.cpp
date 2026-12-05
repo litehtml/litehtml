@@ -1251,7 +1251,8 @@ void html_widget::update_view_port(const std::shared_ptr<litebrowser::web_page>&
     }
     for(const auto& adjustment : {m_hadjustment, m_vadjustment})
     {
-        const double max_value = std::max(adjustment->get_lower(), adjustment->get_upper() - adjustment->get_page_size());
+        const double max_value =
+            std::max(adjustment->get_lower(), adjustment->get_upper() - adjustment->get_page_size());
         if(adjustment->get_value() > max_value)
         {
             adjustment->set_value(max_value);
@@ -1317,7 +1318,8 @@ int html_widget::get_render_width()
 
 void html_widget::on_page_loaded(uint64_t web_page_id)
 {
-    std::string url;
+    std::string                            url;
+    std::shared_ptr<litebrowser::web_page> page;
     {
         std::lock_guard<std::mutex> lock(m_page_mutex);
         if(m_next_page->id() != web_page_id)
@@ -1327,7 +1329,11 @@ void html_widget::on_page_loaded(uint64_t web_page_id)
         m_current_page = m_next_page;
         m_next_page    = nullptr;
         url            = m_current_page->url();
-        update_view_port(m_current_page);
+        page           = m_current_page;
+    }
+    if(page)
+    {
+        update_view_port(page);
     }
     scroll_to(0, 0);
     on_redraw();
