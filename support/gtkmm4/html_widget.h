@@ -310,6 +310,7 @@ class html_widget : public Gtk::Widget, public litebrowser::html_host_interface
     }
 
     void update_view_port(const std::shared_ptr<litebrowser::web_page>& page);
+    void redraw_document_rect(const Gdk::Rectangle& rect);
     void restart_scrollbar_timer();
     bool on_frame_tick(const Glib::RefPtr<Gdk::FrameClock>& frame_clock);
     void open_page_post(const std::string& url, const litehtml::form_data& data);
