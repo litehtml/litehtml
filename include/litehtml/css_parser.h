@@ -21,6 +21,8 @@ namespace litehtml
 
         const css_token& next_token();
         const css_token& peek_token();
+        // Returns a token being finally consumed: moved out if the parser owns its tokens, copied otherwise.
+        css_token take(const css_token& token);
 
       public:
         css_parser() = default;
@@ -45,6 +47,7 @@ namespace litehtml
 
         static raw_rule::vector parse_stylesheet(const std::string& input, bool top_level);
         static raw_rule::vector parse_stylesheet(const css_token_vector& input, bool top_level);
+        static raw_rule::vector parse_stylesheet(css_token_vector&& input, bool top_level);
         raw_rule::vector        consume_list_of_rules(bool top_level);
         raw_rule::ptr           consume_qualified_rule();
         raw_rule::ptr           consume_at_rule();

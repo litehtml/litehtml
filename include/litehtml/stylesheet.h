@@ -75,6 +75,9 @@ namespace litehtml
         void sort_selectors();
 
       private:
+        void parse_raw_rules(const raw_rule::vector& rules, const std::string& baseurl,
+                             const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
+                             bool top_level);
         bool parse_style_rule(const raw_rule::ptr& rule, const std::string& baseurl,
                               const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media);
         void parse_import_rule(const raw_rule::ptr& rule, const std::string& baseurl,

@@ -135,13 +135,27 @@ namespace litehtml
     void css::parse_css_stylesheet(const Input& input, const std::string& baseurl, const std::shared_ptr<document>& doc,
                                    const media_query_list_list::ptr& media, bool top_level)
     {
+        // To parse a CSS stylesheet, first parse a stylesheet.
+        parse_raw_rules(css_parser::parse_stylesheet(input, top_level), baseurl, doc, media, top_level);
+    }
+
+    template void css::parse_css_stylesheet(const std::string& input, const std::string& baseurl,
+                                            const std::shared_ptr<document>& doc,
+                                            const media_query_list_list::ptr& media, bool top_level);
+    template void css::parse_css_stylesheet(const css_token_vector& input, const std::string& baseurl,
+                                            const std::shared_ptr<document>& doc,
+                                            const media_query_list_list::ptr& media, bool top_level);
+
+    // rules must be owned by the caller exclusively: nested block tokens are moved out of them.
+    void css::parse_raw_rules(const raw_rule::vector& rules, const std::string& baseurl,
+                              const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
+                              bool top_level)
+    {
         if(doc && media)
         {
             doc->add_media_list(media);
         }
 
-        // To parse a CSS stylesheet, first parse a stylesheet.
-        auto rules          = css_parser::parse_stylesheet(input, top_level);
         bool import_allowed = top_level;
 
         // Interpret all of the resulting top-level qualified rules as style rules, defined below.
@@ -191,7 +205,8 @@ namespace litehtml
                         new_media = std::make_shared<media_query_list_list>(media ? *media : media_query_list_list());
                         new_media->add(mq_list);
                     }
-                    parse_css_stylesheet(rule->block.value, baseurl, doc, new_media, false);
+                    parse_raw_rules(css_parser::parse_stylesheet(std::move(rule->block.value), false), baseurl, doc,
+                                    new_media, false);
                     import_allowed = false;
                     break;
                 }
@@ -207,7 +222,8 @@ namespace litehtml
                     auto condition = normalize(rule->prelude, f_componentize);
                     if(eval_supports_condition(condition, doc->container()))
                     {
-                        parse_css_stylesheet(rule->block.value, baseurl, doc, media, false);
+                        parse_raw_rules(css_parser::parse_stylesheet(std::move(rule->block.value), false), baseurl,
+                                        doc, media, false);
                     }
                     import_allowed = false;
                     break;
@@ -222,7 +238,8 @@ namespace litehtml
                     // is ignored, and the rules of a layer block are used as if they were not layered.
                     if(rule->block.type == CURLY_BLOCK)
                     {
-                        parse_css_stylesheet(rule->block.value, baseurl, doc, media, false);
+                        parse_raw_rules(css_parser::parse_stylesheet(std::move(rule->block.value), false), baseurl,
+                                        doc, media, false);
                         import_allowed = false;
                     }
                     // a layer statement rule is allowed before @import and does not disallow it

@@ -1,6 +1,7 @@
 #include "html.h"
 #include "string_id.h"
 #include <cassert>
+#include <unordered_map>
 
 #ifndef LITEHTML_NO_THREADS
 #include <mutex>
@@ -13,7 +14,7 @@ static std::mutex mutex;
 namespace litehtml
 {
 
-    static std::map<std::string, string_id> map;
+    static std::unordered_map<std::string, string_id> map;
     static std::vector<std::string>         array;
 
     static int init()
@@ -45,7 +46,9 @@ namespace litehtml
         }
         // else: str not found, add it to the array and the map
         array.push_back(str);
-        return map[str] = static_cast<string_id>(array.size() - 1);
+        auto id = static_cast<string_id>(array.size() - 1);
+        map.emplace(str, id);
+        return id;
     }
 
     const std::string& _s(string_id id)

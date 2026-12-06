@@ -39,6 +39,7 @@
 #include "types.h"
 #include <algorithm>
 #include <map>
+#include <unordered_map>
 #include <vector>
 
 namespace litehtml
@@ -46,6 +47,33 @@ namespace litehtml
 
     namespace
     {
+        // Marks stylesheets that are identical (text, base URL and media) to a later stylesheet. Every rule of such a
+        // sheet is overridden by the same rule of the later copy, so skipping it doesn't change the cascade.
+        std::vector<bool> find_overridden_duplicates(const css_text::vector& sheets)
+        {
+            std::vector<bool>                                    skip(sheets.size(), false);
+            std::unordered_map<std::size_t, std::vector<size_t>> later; // text hash -> indices of later sheets
+            for(size_t i = sheets.size(); i-- > 0;)
+            {
+                const auto& sheet = sheets[i];
+                auto&       same  = later[std::hash<std::string>()(sheet.text)];
+                for(size_t j : same)
+                {
+                    if(sheets[j].text == sheet.text && sheets[j].baseurl == sheet.baseurl &&
+                       sheets[j].media == sheet.media)
+                    {
+                        skip[i] = true;
+                        break;
+                    }
+                }
+                if(!skip[i])
+                {
+                    same.push_back(i);
+                }
+            }
+            return skip;
+        }
+
         // Focus navigation order: positive tabindex values first in ascending order, then the elements
         // with tabindex 0 or without an explicit tabindex in document order.
         int focus_order_index(const element::ptr& el)
@@ -187,8 +215,14 @@ namespace litehtml
             m_root->parse_attributes();
 
             // parse style sheets linked in document
-            for(const auto& css : m_css)
+            auto skip = find_overridden_duplicates(m_css);
+            for(size_t i = 0; i < m_css.size(); i++)
             {
+                if(skip[i])
+                {
+                    continue;
+                }
+                const auto&                css = m_css[i];
                 media_query_list_list::ptr media;
                 if(css.media != "")
                 {
