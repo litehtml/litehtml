@@ -115,6 +115,10 @@ namespace litehtml
     document::document(document_container* container)
     {
         m_container = container;
+        // Cascade scopes keep origins apart; see style.h. Layers are local to the stylesheet tree of one origin.
+        m_master_css.set_cascade_scope(cascade_scope_user_agent);
+        m_styles.set_cascade_scope(cascade_scope_author);
+        m_user_css.set_cascade_scope(cascade_scope_user);
     }
 
     document::~document()

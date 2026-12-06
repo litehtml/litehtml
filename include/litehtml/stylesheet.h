@@ -1,6 +1,7 @@
 #ifndef LITEHTML_STYLESHEET_H
 #define LITEHTML_STYLESHEET_H
 
+#include <cstdint>
 #include <utility>
 
 #include "css_selector.h"
@@ -58,9 +59,34 @@ namespace litehtml
         css_token        block;
     };
 
+    // https://drafts.csswg.org/css-cascade-5/#cascade-layers
+    // A node of the cascade layer tree of one stylesheet. Rules that are not inside any @layer rule belong to the
+    // implicit outer layer, which is the css::m_outer_layer node.
+    class css_layer
+    {
+      public:
+        using ptr = std::shared_ptr<css_layer>;
+
+        // Segment name; empty for anonymous layers.
+        std::string name;
+        css_layer*  parent = nullptr;
+        // Nested layers in declaration order.
+        std::vector<ptr> children;
+        // Anonymous layers are unique per declaration and cannot be referenced by name.
+        bool anonymous = false;
+        // Position in the flattened layer order, assigned by css::sort_selectors. Rules declared directly in a
+        // layer are sorted after the rules of its nested layers (the implicit sub-layer). Unlayered rules get
+        // the last position.
+        std::uint32_t order = 0;
+    };
+
     class css
     {
         css_selector::vector m_selectors;
+        // Unlayered rules. Its children are the top-level cascade layers.
+        css_layer m_outer_layer;
+        // Origin scope of the declarations parsed by this stylesheet, see cascade_scope.
+        std::uint32_t m_cascade_scope = cascade_scope_author;
 
       public:
         const css_selector::vector& selectors() const
@@ -68,21 +94,37 @@ namespace litehtml
             return m_selectors;
         }
 
+        void set_cascade_scope(std::uint32_t scope)
+        {
+            m_cascade_scope = scope;
+        }
+
         template <class Input>
         void parse_css_stylesheet(const Input& input, const std::string& baseurl, const std::shared_ptr<document>& doc,
-                                  const media_query_list_list::ptr& media = nullptr, bool top_level = true);
+                                  const media_query_list_list::ptr& media = nullptr, bool top_level = true,
+                                  css_layer* layer = nullptr);
 
         void sort_selectors();
 
       private:
         void parse_raw_rules(const raw_rule::vector& rules, const std::string& baseurl,
                              const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
-                             bool top_level);
+                             bool top_level, css_layer* layer);
         bool parse_style_rule(const raw_rule::ptr& rule, const std::string& baseurl,
-                              const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media);
-        void parse_import_rule(const raw_rule::ptr& rule, const std::string& baseurl,
-                               const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media);
-        void add_selector(const css_selector::ptr& selector);
+                              const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
+                              css_layer* layer);
+        bool parse_import_rule(const raw_rule::ptr& rule, const std::string& baseurl,
+                               const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
+                               css_layer* layer);
+        // https://drafts.csswg.org/css-cascade-5/#at-layer
+        void       parse_layer_statement(const raw_rule::ptr& rule, css_layer* parent);
+        void       parse_layer_block(const raw_rule::ptr& rule, const std::string& baseurl,
+                                     const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
+                                     css_layer* parent, bool& import_allowed);
+        css_layer* find_or_create_layer(css_layer* parent, const std::vector<std::string>& name);
+        css_layer* create_anonymous_layer(css_layer* parent);
+        void       flatten_layers(css_layer& layer, std::uint32_t& order);
+        void       add_selector(const css_selector::ptr& selector);
     };
 
     inline void css::add_selector(const css_selector::ptr& selector)
