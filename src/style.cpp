@@ -316,7 +316,7 @@ namespace litehtml
     {
         raw_declaration::vector decls;
         raw_rule::vector        rules;
-        css_parser(tokens).consume_style_block_contents(decls, rules);
+        css_parser::borrow_tokens(tokens).consume_style_block_contents(decls, rules);
         if(!rules.empty())
         {
             css_parse_error("rule inside a style block");

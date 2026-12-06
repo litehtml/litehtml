@@ -10,11 +10,17 @@ namespace litehtml
 
     class css_parser
     {
-        css_token_vector m_tokens;
-        int              m_index = 0;
+        css_token_vector        m_tokens;
+        const css_token_vector* m_input = nullptr;
+        int                     m_index = 0;
 
-        css_token next_token();
-        css_token peek_token();
+        const css_token_vector& tokens() const
+        {
+            return m_input ? *m_input : m_tokens;
+        }
+
+        const css_token& next_token();
+        const css_token& peek_token();
 
       public:
         css_parser() = default;
@@ -22,6 +28,20 @@ namespace litehtml
             m_tokens(tokens)
         {
         }
+        css_parser(css_token_vector&& tokens) :
+            m_tokens(std::move(tokens))
+        {
+        }
+
+        // Borrowed tokens must remain alive and unchanged until parsing finishes.
+        static css_parser borrow_tokens(const css_token_vector& tokens)
+        {
+            css_parser parser;
+            parser.m_input = &tokens;
+            return parser;
+        }
+        static css_parser borrow_tokens(css_token_vector&& tokens)       = delete;
+        static css_parser borrow_tokens(const css_token_vector&& tokens) = delete;
 
         static raw_rule::vector parse_stylesheet(const std::string& input, bool top_level);
         static raw_rule::vector parse_stylesheet(const css_token_vector& input, bool top_level);

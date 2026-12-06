@@ -297,12 +297,62 @@ namespace
                     "removing image styles clears saved image IDs");
         return ok;
     }
+
+    bool check_parser_inputs()
+    {
+        using namespace litehtml;
+        const std::string text   = ".a{--Case:var(--fallback,(1px;2px));width:calc(1px + 2px) ! important;color:#1234}";
+        auto              tokens = normalize(text);
+        css_parser        owned(tokens);
+        tokens.clear();
+        auto rules = owned.consume_list_of_rules(true);
+        bool ok    = check(rules.size() == 1 && get_repr(rules[0]->prelude) == ".a",
+                           "the owning parser retains its input after the source is cleared");
+        if(rules.size() != 1)
+        {
+            return false;
+        }
+
+        const auto original = get_repr(rules[0]->block.value);
+        css_parser temporary(normalize(text));
+        auto       temporary_rules = temporary.consume_list_of_rules(true);
+        ok &= check(temporary_rules.size() == 1 && get_repr(temporary_rules[0]->block.value) == original,
+                    "the owning parser retains tokens moved from a temporary normalization result");
+        raw_declaration::vector decls;
+        raw_rule::vector        nested;
+        css_parser::borrow_tokens(rules[0]->block.value).consume_style_block_contents(decls, nested);
+        ok &= check(decls.size() == 3 && !decls[0].value.empty() && nested.empty() &&
+                        get_repr(rules[0]->block.value) == original,
+                    "borrowed componentized input remains intact after declaration parsing");
+        if(decls.size() != 3 || decls[0].value.empty())
+        {
+            return false;
+        }
+        ok &= check(decls[0].name == "--Case" && get_repr(decls[0].value) == "var(--fallback,(1px;2px))" &&
+                        decls[1].important && get_repr(decls[1].value) == "calc(1px + 2px)" &&
+                        decls[2].value.size() == 1 && decls[2].value[0].type == HASH &&
+                        decls[2].value[0].hash_type == css_hash_unrestricted,
+                    "borrowed declaration parsing preserves nested semicolons, importance and hash tokens");
+        css_length length;
+        ok &= check(decls[1].value.size() == 1 && length.from_token(decls[1].value[0], f_length_percentage) &&
+                        near(length.calc_percent(0).value(), 3),
+                    "moved nested numeric tokens retain units and operator whitespace");
+        decls[0].value[0].name()  = "changed";
+        ok                       &= check(get_repr(rules[0]->block.value) == original,
+                                          "declaration output owns its tokens independently of borrowed input");
+
+        auto incomplete = normalize("@layer base{.a{width:calc(1px + 2px");
+        auto recovered  = css_parser::borrow_tokens(incomplete).consume_list_of_rules(true);
+        ok &= check(recovered.size() == 1 && recovered[0]->name == "layer" && recovered[0]->block.type == CURLY_BLOCK,
+                    "borrowed parsing recovers nested blocks and functions at EOF");
+        return ok;
+    }
 } // namespace
 
 int main()
 {
     using namespace litehtml;
-    bool           ok = true;
+    bool           ok = check_parser_inputs();
     math_container container;
     const auto     context = document::createFromString("<style>html{font-size:16px}</style>", &container);
     font_metrics   metrics;
