@@ -348,16 +348,37 @@ namespace
         return ok;
     }
 
+    class stylesheet_container : public grid_test_container
+    {
+      public:
+        std::map<std::string, std::string> sheets;
+
+        void import_css(std::string& text, const std::string& url, std::string& baseurl) override
+        {
+            text    = sheets[url];
+            baseurl = url;
+        }
+    };
+
     bool check_duplicate_stylesheets()
     {
         using namespace litehtml;
-        const std::string a = "<style>@layer l{@media all{.a{color:red}}}.b{color:red}</style>";
-        const std::string b = "<style>.a,.b{color:blue}</style>";
-        grid_test_container container;
+        stylesheet_container container;
+        container.sheets["a.css"] = "@layer l{@media all{.a{color:red}}}.b{color:red}";
+        container.sheets["b.css"] = ".a,.b{color:blue}";
+        const std::string a       = "<link rel=stylesheet href=a.css>";
+        const std::string b       = "<link rel=stylesheet href=b.css>";
         const auto doc = document::createFromString(a + b + a + "<div class=a></div><div class=b></div>", &container);
-        return check(doc->root()->select_one(".a")->css().get_color() == web_color(255, 0, 0) &&
-                         doc->root()->select_one(".b")->css().get_color() == web_color(255, 0, 0),
-                     "a repeated stylesheet keeps the cascade position of its last copy");
+        bool       ok  = check(doc->root()->select_one(".a")->css().get_color() == web_color(255, 0, 0) &&
+                                   doc->root()->select_one(".b")->css().get_color() == web_color(255, 0, 0),
+                               "a repeated linked stylesheet keeps the cascade position of its last copy");
+
+        const std::string sa = "<style>.c{color:red}</style>";
+        const std::string sb = "<style>.c{color:blue}</style>";
+        const auto inline_doc = document::createFromString(sa + sb + sa + "<div class=c></div>", &container);
+        ok &= check(inline_doc->root()->select_one(".c")->css().get_color() == web_color(255, 0, 0),
+                    "repeated inline stylesheets keep the cascade position of their last copy");
+        return ok;
     }
 } // namespace
 

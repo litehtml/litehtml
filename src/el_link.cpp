@@ -27,7 +27,7 @@ void litehtml::el_link::parse_attributes()
             doc->container()->import_css(css_text, href, css_baseurl);
             if(!css_text.empty())
             {
-                doc->add_stylesheet(css_text.c_str(), css_baseurl.c_str(), media);
+                doc->add_stylesheet(css_text.c_str(), css_baseurl.c_str(), media, href);
                 processed = true;
             }
         }

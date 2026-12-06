@@ -23,13 +23,15 @@ namespace litehtml
         std::string text;
         std::string baseurl;
         std::string media;
+        std::string url; // source URL of a linked stylesheet; empty for inline styles
 
         css_text() = default;
 
-        css_text(const char* txt, const char* url, const char* media_str) :
+        css_text(const char* txt, const char* base_url, const char* media_str, const char* src_url = nullptr) :
             text(txt ? txt : ""),
-            baseurl(url ? url : ""),
-            media(media_str ? media_str : "")
+            baseurl(base_url ? base_url : ""),
+            media(media_str ? media_str : ""),
+            url(src_url ? src_url : "")
         {
         }
     };
@@ -111,7 +113,8 @@ namespace litehtml
         pixel_t                    height() const;
         pixel_t                    content_width() const;
         pixel_t                    content_height() const;
-        void                       add_stylesheet(const char* str, const char* baseurl, const char* media);
+        void                       add_stylesheet(const char* str, const char* baseurl, const char* media,
+                                                  const char* url = nullptr);
         bool                       on_mouse_over(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
                                                  const std::function<void(const position&)>& redraw_box);
         std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,

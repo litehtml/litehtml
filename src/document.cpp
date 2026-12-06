@@ -47,19 +47,23 @@ namespace litehtml
 
     namespace
     {
-        // Marks stylesheets that are identical (text, base URL and media) to a later stylesheet. Every rule of such a
-        // sheet is overridden by the same rule of the later copy, so skipping it doesn't change the cascade.
+        // Marks linked stylesheets that are loaded again later from the same URL, base URL and media. Every rule of
+        // such a sheet is overridden by the same rule of the later copy, so skipping it doesn't change the cascade.
         std::vector<bool> find_overridden_duplicates(const css_text::vector& sheets)
         {
             std::vector<bool>                                    skip(sheets.size(), false);
-            std::unordered_map<std::size_t, std::vector<size_t>> later; // text hash -> indices of later sheets
+            std::unordered_map<std::string, std::vector<size_t>> later; // url -> indices of later sheets
             for(size_t i = sheets.size(); i-- > 0;)
             {
                 const auto& sheet = sheets[i];
-                auto&       same  = later[std::hash<std::string>()(sheet.text)];
+                if(sheet.url.empty())
+                {
+                    continue;
+                }
+                auto& same = later[sheet.url];
                 for(size_t j : same)
                 {
-                    if(sheets[j].text == sheet.text && sheets[j].baseurl == sheet.baseurl &&
+                    if(sheets[j].url == sheet.url && sheets[j].baseurl == sheet.baseurl &&
                        sheets[j].media == sheet.media)
                     {
                         skip[i] = true;
@@ -828,11 +832,11 @@ namespace litehtml
         return m_size.height;
     }
 
-    void document::add_stylesheet(const char* str, const char* baseurl, const char* media)
+    void document::add_stylesheet(const char* str, const char* baseurl, const char* media, const char* url)
     {
         if(str && str[0])
         {
-            m_css.emplace_back(str, baseurl, media);
+            m_css.emplace_back(str, baseurl, media, url);
         }
     }
 
