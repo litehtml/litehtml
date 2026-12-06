@@ -21,11 +21,13 @@ namespace litehtml
     litehtml::html_tag::html_tag(const std::shared_ptr<document>& doc) :
         element(doc)
     {
+        m_attr_style.m_cascade_scope = cascade_scope_presentational_hints;
     }
 
     litehtml::html_tag::html_tag(const element::ptr& parent, const std::string& style) :
         element(parent->get_document())
     {
+        m_attr_style.m_cascade_scope = cascade_scope_presentational_hints;
         litehtml::style st;
         st.add(style);
         add_style(st);
@@ -394,7 +396,12 @@ namespace litehtml
 
         if(style)
         {
-            m_style.add(style, "", doc->container());
+            // Element-attached styles are sorted after all style rules of the same importance, including the
+            // !important declarations of cascade layers.
+            litehtml::style inline_style;
+            inline_style.m_cascade_scope = cascade_scope_inline;
+            inline_style.add(style, "", doc->container());
+            m_style.combine(inline_style);
         }
 
         m_style.subst_vars(this);

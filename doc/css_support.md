@@ -1132,13 +1132,17 @@ No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`, `
 | At-rule | Support |
 |---|---|
 | `@charset` | ❌ Ignored. Stylesheet input is decoded as UTF-8 regardless of this rule. |
-| `@import` | ✅ Imports a URL or string through the container's CSS import callback; an optional media query list is applied to the imported stylesheet. Only top-level imports before style rules or grouping-rule blocks are handled; layer statements may precede them. `layer()` and `supports()` modifiers are not supported. |
+| `@import` | ✅ Imports a URL or string through the container's CSS import callback; an optional media query list is applied to the imported stylesheet, and the `layer` keyword or `layer(<layer-name>)` function assigns the imported rules to an anonymous or named cascade layer. Only top-level imports before style rules or grouping-rule blocks are handled; layer statements may precede them. `supports()` modifiers are not supported. |
 | `@media` | ✅ Applies its nested stylesheet when the media query list matches. See [Media queries](#media-queries) for supported media types, features, and syntax. |
 | `@supports` | ✅ Evaluates declaration conditions using litehtml's property parser and applies the nested stylesheet when the condition is true. Invalid conditions do not apply their block. |
-| `@layer` | ⚠️ Layer statements are ignored; layer blocks are parsed, but their rules are applied as if they were unlayered. Cascade layer ordering and precedence are not implemented. |
+| `@layer` | ✅ Implements cascade layers from CSS Cascade 5: layer statements and blocks, nested and anonymous layers, dotted layer names, unlayered precedence, and the reversed order of `!important` declarations. Layers are ordered globally per origin across all of its stylesheets, and `@import ... layer` adds imported rules to a layer. `revert-layer` is not supported, and a layer declared inside a non-matching `@media` block still takes part in the layer order because media queries are evaluated after parsing. |
 
 Unknown at-rule names are ignored. Invalid `@import` rules and `@supports` conditions do not
 contribute styles. `@media`, `@supports`, and `@layer` blocks can contain nested stylesheet rules.
+Tests: [css-layer-order.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-layer-order.htm),
+[css-layer-nested.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-layer-nested.htm),
+[css-layer-important.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-layer-important.htm),
+[css-layer-at-rules.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-layer-at-rules.htm).
 
 ---
 

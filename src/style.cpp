@@ -3236,15 +3236,38 @@ namespace litehtml
         return names;
     }
 
+    // https://drafts.csswg.org/css-cascade-5/#cascade-sort
+    // Returns true when declaration a wins over declaration b. When both declarations have the same scope and
+    // layer, a is expected to have the later declaration order.
+    static bool cascade_wins(const property_value& a, const property_value& b)
+    {
+        if(a.m_important != b.m_important)
+        {
+            return a.m_important;
+        }
+        if(a.m_cascade_scope != b.m_cascade_scope)
+        {
+            return a.m_cascade_scope > b.m_cascade_scope;
+        }
+        if(a.m_cascade_rank != b.m_cascade_rank)
+        {
+            // Later layers win for normal declarations, earlier layers win for !important declarations.
+            return a.m_important ? a.m_cascade_rank < b.m_cascade_rank : a.m_cascade_rank > b.m_cascade_rank;
+        }
+        return a.m_order >= b.m_order;
+    }
+
     void style::add_parsed_property(string_id name, const property_value& propval)
     {
-        property_value value = propval;
-        value.m_order        = ++m_next_order;
+        property_value value  = propval;
+        value.m_order         = ++m_next_order;
+        value.m_cascade_scope = m_cascade_scope;
+        value.m_cascade_rank  = m_cascade_rank;
 
         auto prop = m_properties.find(name);
         if(prop != m_properties.end())
         {
-            if(!prop->second.m_important || (value.m_important && prop->second.m_important))
+            if(cascade_wins(value, prop->second))
             {
                 prop->second = value;
             }
@@ -3268,11 +3291,19 @@ namespace litehtml
 
     void style::combine(const style& src)
     {
+        // The declarations are added as if they were declared by src, so they keep src's origin scope and
+        // cascade layer instead of the ones of the style they are combined into.
+        const std::uint32_t scope = m_cascade_scope;
+        const std::uint32_t rank  = m_cascade_rank;
+        m_cascade_scope           = src.m_cascade_scope;
+        m_cascade_rank            = src.m_cascade_rank;
         // Copy in declaration order so shorthands and longhands keep their cascade order.
         for(const auto& name : src.ordered_property_names())
         {
             add_parsed_property(name, src.m_properties.at(name));
         }
+        m_cascade_scope = scope;
+        m_cascade_rank  = rank;
     }
 
     const property_value* style::find_property(string_id name) const
@@ -3285,9 +3316,7 @@ namespace litehtml
         auto it = m_properties.find(name);
         const auto logical = m_properties.find(logical_inline_for_physical(name, direction));
         if(logical != m_properties.end() && logical != it &&
-           (it == m_properties.end() ||
-            (logical->second.m_important != it->second.m_important ? logical->second.m_important
-                                                                   : logical->second.m_order >= it->second.m_order)))
+           (it == m_properties.end() || cascade_wins(logical->second, it->second)))
         {
             return &logical->second;
         }
@@ -3411,9 +3440,12 @@ namespace litehtml
 
         // Merges one resolved declaration. Values keep the cascade order they were declared with,
         // so a shorthand expanded here cannot override a later longhand (for example
-        // `border: var(...) solid` must not override a later `border-color`).
-        const auto merge = [this](string_id name, property_value value, std::uint32_t order) {
-            value.m_order = order;
+        // `border: var(...) solid` must not override a later `border-color`). The resolved value also keeps the
+        // origin scope and cascade layer of the declaration it replaces.
+        const auto merge = [this](string_id name, property_value value, const property_value& pending) {
+            value.m_order         = pending.m_order;
+            value.m_cascade_scope = pending.m_cascade_scope;
+            value.m_cascade_rank  = pending.m_cascade_rank;
 
             auto prop = m_properties.find(name);
             if(prop == m_properties.end())
@@ -3421,9 +3453,7 @@ namespace litehtml
                 m_properties[name] = std::move(value);
                 return;
             }
-            const bool wins =
-                prop->second.m_important != value.m_important ? value.m_important : order >= prop->second.m_order;
-            if(wins)
+            if(cascade_wins(value, prop->second))
             {
                 prop->second = std::move(value);
             }
@@ -3437,13 +3467,12 @@ namespace litehtml
                 continue;
             }
 
-            property_value      pending = prop->second;
-            const std::uint32_t order   = pending.m_order;
-            auto&               value   = pending.get<css_token_vector>();
+            property_value pending = prop->second;
+            auto&          value   = pending.get<css_token_vector>();
 
             if(!subst_vars_(name, value, el))
             {
-                merge(name, property_value(invalid(), pending.m_important), order);
+                merge(name, property_value(invalid(), pending.m_important), pending);
                 continue;
             }
             if(pending.m_var_shorthand)
@@ -3456,7 +3485,7 @@ namespace litehtml
                 {
                     parsed = property_value(invalid(), pending.m_important);
                 }
-                merge(name, parsed, order);
+                merge(name, parsed, pending);
                 continue;
             }
 
@@ -3469,7 +3498,7 @@ namespace litehtml
                 m_properties.erase(name);
                 for(const auto& longhand : resolved.ordered_property_names())
                 {
-                    merge(longhand, resolved.get_property(longhand), order);
+                    merge(longhand, resolved.get_property(longhand), pending);
                 }
                 continue;
             }
@@ -3478,7 +3507,7 @@ namespace litehtml
             {
                 parsed = property_value(invalid(), pending.m_important);
             }
-            merge(name, parsed, order);
+            merge(name, parsed, pending);
         }
     }
 

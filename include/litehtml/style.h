@@ -23,6 +23,18 @@ namespace litehtml
     {
     }; // "inherit" was specified as the value of this property
 
+    // https://drafts.csswg.org/css-cascade-5/#cascade-sort
+    // Cascade scopes (origins and other separately sorted sources) in ascending precedence. Declarations from
+    // different scopes are compared only by scope, so cascade layers stay local to their own stylesheet tree.
+    enum cascade_scope : std::uint32_t
+    {
+        cascade_scope_user_agent = 0,
+        cascade_scope_presentational_hints,
+        cascade_scope_author,
+        cascade_scope_inline,
+        cascade_scope_user,
+    };
+
     struct property_value
         : variant<invalid, inherit, int, int_vector, css_length, length_vector, float, web_color, color_vector,
                   std::vector<image>, std::string, std::vector<std::string>, size_vector, css_token_vector,
@@ -34,6 +46,10 @@ namespace litehtml
         // Declaration order within the style. It keeps shorthand/longhand cascade order when
         // styles are combined and when var() declarations are parsed later.
         std::uint32_t m_order = 0;
+        // Cascade origin and cascade layer of the declaration, see style::m_cascade_scope and
+        // style::m_cascade_rank.
+        std::uint32_t m_cascade_scope = cascade_scope_author;
+        std::uint32_t m_cascade_rank  = 0;
 
         property_value() = default;
         template <class T>
@@ -75,6 +91,13 @@ namespace litehtml
         static std::map<string_id, css_values> m_valid_values;
 
       public:
+        // Cascade data of the rules being parsed or combined: the origin scope of the declarations and their
+        // position in the flattened cascade layer order (see css::sort_selectors). A higher rank means the layer
+        // comes later, so it wins for normal declarations and loses for !important ones. Every declaration added
+        // to this style is stamped with these values.
+        std::uint32_t m_cascade_scope = cascade_scope_author;
+        std::uint32_t m_cascade_rank  = 0;
+
         void add(const css_token_vector& tokens, const std::string& baseurl = "",
                  document_container* container = nullptr);
         void add(const std::string& txt, const std::string& baseurl = "", document_container* container = nullptr);

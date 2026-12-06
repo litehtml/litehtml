@@ -134,6 +134,7 @@ namespace litehtml
 
     class css_selector;
     class html_tag;
+    class css_layer;
 
     // <subclass-selector> | <pseudo-element-selector>
     // = <id-selector> | <class-selector> | <attribute-selector> | <pseudo-class-selector> | <pseudo-element-selector>
@@ -204,6 +205,9 @@ namespace litehtml
         css_combinator             m_combinator = combinator_descendant;
         media_query_list_list::ptr m_media_query;
         style::ptr                 m_style;
+        // Cascade layer the rule belongs to; nullptr for rules that were not parsed from a stylesheet with
+        // layers (such rules are treated as unlayered).
+        css_layer* m_layer = nullptr;
 
         bool parse(const std::string& text, document_mode mode);
         void calc_specificity();
