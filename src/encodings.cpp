@@ -163,6 +163,63 @@ namespace litehtml
 
     decoder::ptr get_decoder(encoding _encoding);
 
+    // Returns true if the utf-8 decoder would decode input without errors, i.e. into an identical string.
+    static bool is_valid_utf8(const std::string& input)
+    {
+        const auto* p   = reinterpret_cast<const unsigned char*>(input.data());
+        const auto* end = p + input.size();
+        while(p < end)
+        {
+            unsigned char b = *p++;
+            if(b <= 0x7F)
+            {
+                continue;
+            }
+            int           needed;
+            unsigned char lower = 0x80;
+            unsigned char upper = 0xBF;
+            if(b >= 0xC2 && b <= 0xDF)
+            {
+                needed = 1;
+            } else if(b >= 0xE0 && b <= 0xEF)
+            {
+                needed = 2;
+                if(b == 0xE0)
+                {
+                    lower = 0xA0;
+                }
+                if(b == 0xED)
+                {
+                    upper = 0x9F;
+                }
+            } else if(b >= 0xF0 && b <= 0xF4)
+            {
+                needed = 3;
+                if(b == 0xF0)
+                {
+                    lower = 0x90;
+                }
+                if(b == 0xF4)
+                {
+                    upper = 0x8F;
+                }
+            } else
+            {
+                return false;
+            }
+            for(int i = 0; i < needed; i++, p++)
+            {
+                if(p == end || *p < lower || *p > upper)
+                {
+                    return false;
+                }
+                lower = 0x80;
+                upper = 0xBF;
+            }
+        }
+        return true;
+    }
+
     // https://encoding.spec.whatwg.org/#decode
     // input is copied because it can be modified by GB18030, ISO-2022-JP and UTF-16 decoders
     void decode(std::string input, encoding _encoding, std::string& output)
@@ -176,6 +233,12 @@ namespace litehtml
             _encoding = bom_encoding;
             int len   = (_encoding == encoding::utf_8 ? 3 : 2);
             input.erase(0, len); // remove BOM
+        }
+
+        if(_encoding == encoding::utf_8 && is_valid_utf8(input))
+        {
+            output += input;
+            return;
         }
 
         // 3.

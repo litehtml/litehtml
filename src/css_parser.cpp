@@ -136,7 +136,7 @@ namespace litehtml
 
     void componentize(css_token_vector& tokens)
     {
-        auto             parser = css_parser::borrow_tokens(tokens);
+        css_parser       parser(std::move(tokens));
         css_token_vector result;
         while(true)
         {
@@ -182,7 +182,7 @@ namespace litehtml
         // 2. Normalize input, and set input to the result.
         auto tokens = normalize(str);
 
-        return parse_stylesheet(tokens, top_level);
+        return parse_stylesheet(std::move(tokens), top_level);
     }
     raw_rule::vector css_parser::parse_stylesheet(const css_token_vector& input, bool top_level)
     {
@@ -191,6 +191,10 @@ namespace litehtml
         // result.
         // 5. Return the stylesheet.
         return css_parser::borrow_tokens(input).consume_list_of_rules(top_level);
+    }
+    raw_rule::vector css_parser::parse_stylesheet(css_token_vector&& input, bool top_level)
+    {
+        return css_parser(std::move(input)).consume_list_of_rules(top_level);
     }
 
     // https://www.w3.org/TR/css-syntax-3/#consume-the-next-input-token
@@ -204,14 +208,29 @@ namespace litehtml
         return token;
     }
 
+    static const css_token& eof_token()
+    {
+        static const css_token eof(css_token_type(EOF));
+        return eof;
+    }
+
     const css_token& css_parser::peek_token()
     {
         if(m_index == static_cast<int>(tokens().size()))
         {
-            static const css_token eof(css_token_type(EOF));
-            return eof;
+            return eof_token();
         }
         return tokens()[m_index];
+    }
+
+    css_token css_parser::take(const css_token& token)
+    {
+        if(!m_input && &token != &eof_token())
+        {
+            // The token is an element of m_tokens, which this parser owns. Callers never reconsume it.
+            return std::move(const_cast<css_token&>(token));
+        }
+        return token;
     }
 
     // https://www.w3.org/TR/css-syntax-3/#consume-list-of-rules
@@ -300,7 +319,7 @@ namespace litehtml
                 return rule;
             case CURLY_BLOCK:
                 // Assign the block to the qualified rule’s block. Return the qualified rule.
-                rule->block = token;
+                rule->block = take(token);
                 return rule;
             default:
                 // Reconsume the current input token. Consume a component value. Append the returned value to the
@@ -339,7 +358,7 @@ namespace litehtml
                 return rule;
             case CURLY_BLOCK:
                 // Assign the block to the at-rule’s block. Return the at-rule.
-                rule->block = token;
+                rule->block = take(token);
                 return rule;
             default:
                 // Reconsume the current input token. Consume a component value. Append the returned value to the
@@ -404,7 +423,7 @@ namespace litehtml
 
             // Otherwise, return the current input token.
         default:
-            return token;
+            return take(token);
         }
     }
 
@@ -555,7 +574,8 @@ namespace litehtml
             case IDENT:
                 {
                     // Initialize a temporary list initially filled with the current input token.
-                    css_token_vector temp = {token};
+                    css_token_vector temp;
+                    temp.push_back(take(token));
                     // As long as the next input token is anything other than a <semicolon-token> or <EOF-token>,
                     // consume a component value and append it to the temporary list.
                     while(!is_one_of(peek_token().type, ';', EOF))
@@ -563,7 +583,7 @@ namespace litehtml
                         temp.push_back(consume_component_value());
                     }
 
-                    auto parser = css_parser::borrow_tokens(temp);
+                    css_parser parser(std::move(temp));
                     // Consume a declaration from the temporary list.
                     auto decl = parser.consume_declaration();
                     // If anything was returned, append it to decls.

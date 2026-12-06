@@ -347,12 +347,25 @@ namespace
                     "borrowed parsing recovers nested blocks and functions at EOF");
         return ok;
     }
+
+    bool check_duplicate_stylesheets()
+    {
+        using namespace litehtml;
+        const std::string a = "<style>@layer l{@media all{.a{color:red}}}.b{color:red}</style>";
+        const std::string b = "<style>.a,.b{color:blue}</style>";
+        grid_test_container container;
+        const auto doc = document::createFromString(a + b + a + "<div class=a></div><div class=b></div>", &container);
+        return check(doc->root()->select_one(".a")->css().get_color() == web_color(255, 0, 0) &&
+                         doc->root()->select_one(".b")->css().get_color() == web_color(255, 0, 0),
+                     "a repeated stylesheet keeps the cascade position of its last copy");
+    }
 } // namespace
 
 int main()
 {
     using namespace litehtml;
     bool           ok = check_parser_inputs();
+    ok &= check_duplicate_stylesheets();
     math_container container;
     const auto     context = document::createFromString("<style>html{font-size:16px}</style>", &container);
     font_metrics   metrics;
