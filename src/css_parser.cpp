@@ -85,7 +85,7 @@ namespace litehtml
         tmp.reserve(keep_idx.size());
         for(auto idx : keep_idx)
         {
-            tmp.push_back(tokens[idx]);
+            tmp.push_back(std::move(tokens[idx]));
         }
         tokens.swap(tmp);
     }
@@ -136,7 +136,7 @@ namespace litehtml
 
     void componentize(css_token_vector& tokens)
     {
-        css_parser       parser(tokens);
+        auto             parser = css_parser::borrow_tokens(tokens);
         css_token_vector result;
         while(true)
         {
@@ -145,9 +145,9 @@ namespace litehtml
             {
                 break;
             }
-            result.push_back(tok);
+            result.push_back(std::move(tok));
         }
-        tokens = result;
+        tokens = std::move(result);
     }
 
     // https://www.w3.org/TR/css-syntax-3/#normalize-into-a-token-stream
@@ -167,7 +167,7 @@ namespace litehtml
     {
         filter_code_points(input);
         auto tokens = tokenize(input);
-        return normalize(tokens, options, keep_whitespace);
+        return normalize(std::move(tokens), options, keep_whitespace);
     }
 
     // https://www.w3.org/TR/css-syntax-3/#parse-stylesheet
@@ -190,26 +190,28 @@ namespace litehtml
         // 4. Consume a list of rules from input, with the top-level flag set, and set the stylesheet’s value to the
         // result.
         // 5. Return the stylesheet.
-        return css_parser(input).consume_list_of_rules(top_level);
+        return css_parser::borrow_tokens(input).consume_list_of_rules(top_level);
     }
 
     // https://www.w3.org/TR/css-syntax-3/#consume-the-next-input-token
-    css_token css_parser::next_token()
+    const css_token& css_parser::next_token()
     {
-        if(m_index == static_cast<int>(m_tokens.size()))
+        const auto& token = peek_token();
+        if(m_index < static_cast<int>(tokens().size()))
         {
-            return css_token_type(EOF);
+            m_index++;
         }
-        return m_tokens[m_index++];
+        return token;
     }
 
-    css_token css_parser::peek_token()
+    const css_token& css_parser::peek_token()
     {
-        if(m_index == static_cast<int>(m_tokens.size()))
+        if(m_index == static_cast<int>(tokens().size()))
         {
-            return css_token_type(EOF);
+            static const css_token eof(css_token_type(EOF));
+            return eof;
         }
-        return m_tokens[m_index];
+        return tokens()[m_index];
     }
 
     // https://www.w3.org/TR/css-syntax-3/#consume-list-of-rules
@@ -221,7 +223,7 @@ namespace litehtml
         while(true)
         {
             // Repeatedly consume the next input token:
-            css_token token = next_token();
+            const css_token& token = next_token();
 
             switch(token.type)
             {
@@ -284,7 +286,7 @@ namespace litehtml
         while(true)
         {
             // Repeatedly consume the next input token:
-            css_token token = next_token();
+            const css_token& token = next_token();
 
             switch(token.type)
             {
@@ -305,7 +307,7 @@ namespace litehtml
                 // qualified rule’s prelude.
                 m_index--;
                 css_token value = consume_component_value();
-                rule->prelude.push_back(value);
+                rule->prelude.push_back(std::move(value));
             }
         }
     }
@@ -315,13 +317,13 @@ namespace litehtml
     {
         // Consume the next input token. Create a new at-rule with its name set to the value of the current input token,
         // its prelude initially set to an empty list, and its value initially set to nothing.
-        css_token     token = next_token();
-        raw_rule::ptr rule  = std::make_shared<raw_rule>(raw_rule::at, token.str());
+        const css_token& token = next_token();
+        raw_rule::ptr    rule  = std::make_shared<raw_rule>(raw_rule::at, token.str());
 
         while(true)
         {
             // Repeatedly consume the next input token:
-            token = next_token();
+            const css_token& token = next_token();
 
             switch(token.type)
             {
@@ -344,7 +346,7 @@ namespace litehtml
                 // at-rule’s prelude.
                 m_index--;
                 css_token value = consume_component_value();
-                rule->prelude.push_back(value);
+                rule->prelude.push_back(std::move(value));
             }
         }
     }
@@ -364,7 +366,7 @@ namespace litehtml
         while(true)
         {
             // Repeatedly consume the next input token and process it as follows:
-            css_token token = next_token();
+            const css_token& token = next_token();
 
             if(token.type == closing_bracket)
             {
@@ -378,7 +380,7 @@ namespace litehtml
             // Reconsume the current input token. Consume a component value and append it to the value of the block.
             m_index--;
             css_token val = consume_component_value();
-            block.value.push_back(val);
+            block.value.push_back(std::move(val));
         }
     }
 
@@ -386,7 +388,7 @@ namespace litehtml
     css_token css_parser::consume_component_value()
     {
         // Consume the next input token.
-        css_token token = next_token();
+        const css_token& token = next_token();
 
         switch(token.type)
         {
@@ -416,7 +418,7 @@ namespace litehtml
         while(true)
         {
             // Repeatedly consume the next input token and process it as follows:
-            css_token token = next_token();
+            const css_token& token = next_token();
 
             switch(token.type)
             {
@@ -432,7 +434,7 @@ namespace litehtml
                 // function’s value.
                 m_index--;
                 css_token val = consume_component_value();
-                function.value.push_back(val);
+                function.value.push_back(std::move(val));
             }
         }
     }
@@ -457,9 +459,9 @@ namespace litehtml
     {
         // Consume the next input token. Create a new declaration with its name set to the value of
         // the current input token and its value initially set to an empty list.
-        css_token       token = next_token();
-        raw_declaration decl  = {token.name(), {}};
-        auto&           value = decl.value;
+        const css_token& token = next_token();
+        raw_declaration  decl  = {token.name(), {}};
+        auto&            value = decl.value;
 
         // 1. While the next input token is a <whitespace-token>, consume the next input token.
         while(peek_token().type == ' ')
@@ -526,7 +528,7 @@ namespace litehtml
         while(true)
         {
             // Repeatedly consume the next input token:
-            css_token token = next_token();
+            const css_token& token = next_token();
 
             switch(token.type)
             {
@@ -561,13 +563,13 @@ namespace litehtml
                         temp.push_back(consume_component_value());
                     }
 
-                    css_parser parser(temp);
+                    auto parser = css_parser::borrow_tokens(temp);
                     // Consume a declaration from the temporary list.
                     auto decl = parser.consume_declaration();
                     // If anything was returned, append it to decls.
                     if(decl)
                     {
-                        decls.push_back(decl);
+                        decls.push_back(std::move(decl));
                     }
                     break;
                 }
@@ -608,13 +610,13 @@ namespace litehtml
         {
             if(tok.type == ',') // Note: EOF token is not stored in arrays
             {
-                result.push_back(list);
+                result.push_back(std::move(list));
                 list.clear();
                 continue;
             }
             list.push_back(tok);
         }
-        result.push_back(list);
+        result.push_back(std::move(list));
 
         return result;
     }
