@@ -299,7 +299,7 @@ namespace litehtml
     // CSS units
     // ==========================================================
     inline constexpr auto css_units_strings =
-        split_css_values<17>("none;%;in;cm;mm;em;ex;pt;pc;px;vw;vh;vmin;vmax;rem;ch");
+        split_css_values<19>("none;%;in;cm;mm;em;ex;pt;pc;px;vw;vh;vmin;vmax;rem;ch;lh;rlh");
 
     enum css_units : uint8_t // see css_length
     {
@@ -319,6 +319,8 @@ namespace litehtml
         css_units_vmax,
         css_units_rem,
         css_units_ch,
+        css_units_lh,
+        css_units_rlh,
     };
 
     // ==========================================================

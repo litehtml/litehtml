@@ -177,6 +177,30 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     const css_length& none   = _auto;
     const css_length& normal = _auto;
 
+    // line-height is needed before other lengths are converted, because the lh unit refers to it.
+    m_line_height.css_value =
+        el->get_property<css_length>(_line_height_, true, normal, offset(m_line_height.css_value));
+    if(m_line_height.css_value.is_predefined())
+    {
+        m_line_height.computed_value = m_font_metrics.height;
+    } else if(m_line_height.css_value.units() == css_units_none)
+    {
+        if(m_line_height.css_value.is_expression())
+        {
+            const auto number = doc->to_pixels(m_line_height.css_value, m_font_metrics, m_font_metrics.font_size);
+            m_line_height.css_value.set_value(number.value(), css_units_none);
+        }
+        m_line_height.computed_value = pixel_t(
+            static_cast<float>(std::min(static_cast<double>(css_length::max_math_pixels),
+                                        static_cast<double>(m_line_height.css_value.val()) * font_size.value())));
+    } else
+    {
+        m_line_height.computed_value =
+            doc->to_pixels(m_line_height.css_value, m_font_metrics, m_font_metrics.font_size);
+        m_line_height.css_value = static_cast<float>(m_line_height.computed_value);
+    }
+    m_font_metrics.line_height = m_line_height.computed_value;
+
     m_css_width  = el->get_property<css_length>(_width_, false, _auto, offset(m_css_width));
     m_css_height = el->get_property<css_length>(_height_, false, _auto, offset(m_css_height));
 
@@ -350,28 +374,6 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
 
     m_css_text_indent = el->get_property<css_length>(_text_indent_, true, 0, offset(m_css_text_indent));
     doc->cvt_units(m_css_text_indent, m_font_metrics, 0_px);
-
-    m_line_height.css_value =
-        el->get_property<css_length>(_line_height_, true, normal, offset(m_line_height.css_value));
-    if(m_line_height.css_value.is_predefined())
-    {
-        m_line_height.computed_value = m_font_metrics.height;
-    } else if(m_line_height.css_value.units() == css_units_none)
-    {
-        if(m_line_height.css_value.is_expression())
-        {
-            const auto number = doc->to_pixels(m_line_height.css_value, m_font_metrics, m_font_metrics.font_size);
-            m_line_height.css_value.set_value(number.value(), css_units_none);
-        }
-        m_line_height.computed_value = pixel_t(
-            static_cast<float>(std::min(static_cast<double>(css_length::max_math_pixels),
-                                        static_cast<double>(m_line_height.css_value.val()) * font_size.value())));
-    } else
-    {
-        m_line_height.computed_value =
-            doc->to_pixels(m_line_height.css_value, m_font_metrics, m_font_metrics.font_size);
-        m_line_height.css_value = static_cast<float>(m_line_height.computed_value);
-    }
 
     m_list_style_type = static_cast<list_style_type>(
         el->get_property<int>(_list_style_type_, true, list_style_type_disc, offset(m_list_style_type)));

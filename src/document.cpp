@@ -821,6 +821,20 @@ namespace litehtml
         case css_units_ch:
             ret = pixel_t(metrics.ch_width.value() * val.val());
             break;
+        case css_units_lh:
+            {
+                const auto line_height = metrics.line_height > 0_px ? metrics.line_height : metrics.font_size;
+                ret                    = pixel_t(line_height.value() * val.val());
+                break;
+            }
+        case css_units_rlh:
+            {
+                const auto root_metrics = m_root ? m_root->css().get_font_metrics() : metrics;
+                const auto line_height =
+                    root_metrics.line_height > 0_px ? root_metrics.line_height : root_metrics.font_size;
+                ret = pixel_t(line_height.value() * val.val());
+                break;
+            }
         default:
             ret = pixel_t(val.val());
             break;

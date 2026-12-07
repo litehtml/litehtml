@@ -310,6 +310,8 @@ namespace litehtml
         pixel_t x_height;
         // Width of the symbol 0
         pixel_t ch_width;
+        // Computed line height in pixels (used by the lh/rlh CSS units).
+        pixel_t line_height = 0_px;
         // True to call draw text function for spaces. If False, just use space width without draw.
         bool draw_spaces = true;
         // The baseline shift for subscripts.

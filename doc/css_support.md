@@ -71,8 +71,10 @@ and fallbacks.
   cancellation: for example, `calc(100vw / 20px * 1em)`. The final type must
   match the property; `width: calc(10px / 2px)` and `width: calc(0)` are invalid.
 - Supported length units remain `px`, `in`, `cm`, `mm`, `pt`, `pc`, `em`, `rem`,
-  `ex`, `ch`, `vw`, `vh`, `vmin`, and `vmax`, plus percentages and numbers where
-  allowed (for example, unitless `line-height`).
+  `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, and `vmax`, plus percentages and
+  numbers where allowed (for example, unitless `line-height`). `lh` resolves
+  against the element's computed line-height and `rlh` against the root element's
+  computed line-height; unresolved `lh`/`rlh` values fall back to the font size.
 - Binary `+` and `-` require whitespace on both sides. Comments alone do not
   satisfy that requirement.
 - Percentages remain deferred until their property's reference size is
