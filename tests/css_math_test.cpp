@@ -403,9 +403,10 @@ int main()
     math_container container;
     const auto     context = document::createFromString("<style>html{font-size:16px}</style>", &container);
     font_metrics   metrics;
-    metrics.font_size = 20;
-    metrics.x_height  = 10;
-    metrics.ch_width  = 8;
+    metrics.font_size   = 20;
+    metrics.line_height = 30;
+    metrics.x_height    = 10;
+    metrics.ch_width    = 8;
     css_length length;
     struct example
     {
@@ -417,6 +418,10 @@ int main()
         {"calc(100% - 20px)",                        300, 280        },
         {"calc(10px + 2 * (3px - 1px))",             0,   14         },
         {"calc(1em + 2rem + 3ex + 4ch)",             0,   114        },
+        {"1lh",                                      0,   30         },
+        {"calc(1lh + 2px)",                          0,   32         },
+        {"calc(1lh / 1px * 4px)",                    0,   120        },
+        {"calc(1rlh + 2px)",                         0,   18         },
         {"calc(1in - 72pt + 2.54cm - 25.4mm + 1pc)", 0,   16         },
         {"calc(10vw + 10vh + 1vmin + 1vmax)",        0,   154        },
         {"calc((100vw / 20px) * 1px)",               0,   40         },
@@ -1026,6 +1031,42 @@ int main()
                         reverse->get_placement().x == 0_px && line1->get_placement().x == 140_px &&
                         line2->get_placement().x == 40_px,
                     "RTL column flex cross-axis auto margins handle fitting and overflowing items");
+    }
+    {
+        const auto lh_doc =
+            document::createFromString("<style>body{margin:0}.row{font-size:16px;line-height:1.5}"
+                                       "#margin{height:16px;margin-top:calc(8px + (1lh - 16px) / 2)}"
+                                       "#padding{height:0;padding-top:calc(1lh / 2)}</style>"
+                                       "<div class='row'><div id='margin'></div><div id='padding'></div></div>",
+                                       &container);
+        lh_doc->render(800);
+        const auto margin  = lh_doc->root()->select_one("#margin");
+        const auto padding = lh_doc->root()->select_one("#padding");
+        ok &= check(margin && padding && margin->get_placement().y == 12_px && padding->get_placement().y == 40_px,
+                    "line-height units should resolve against the element's computed line-height");
+        const auto rlh_doc = document::createFromString(
+            "<style>body{margin:0}html{font-size:16px}#root-line{height:16px;margin-top:calc(1rlh - 16px)}"
+            "</style><div id='root-line'></div>",
+            &container);
+        rlh_doc->render(800);
+        const auto root_line = rlh_doc->root()->select_one("#root-line");
+        ok &= check(root_line && root_line->get_placement().y == 0_px,
+                    "root line-height units should resolve against the root element's computed line-height");
+    }
+    {
+        const auto shrink_doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px}.steps{display:inline-block}"
+            ".page{display:inline-flex;height:32px;min-width:32px;padding:8px 6px;margin-right:4px;"
+            "line-height:1}</style>"
+            "<div class='steps' id='steps'><span class='page'>Previous</span>"
+            "<span class='page' id='second'>1</span></div>",
+            &container);
+        shrink_doc->render(800);
+        const auto steps  = shrink_doc->root()->select_one("#steps");
+        const auto second = shrink_doc->root()->select_one("#second");
+        ok &= check(steps && second && steps->get_placement().width == 128_px &&
+                        steps->get_placement().height == 48_px && second->get_placement().x == 86_px,
+                    "inline-flex min-width boxes should not shrink their inline-block container below the used width");
     }
     ok &= image_id_tests();
     ok &= element_dispatch_tests();
