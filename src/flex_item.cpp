@@ -230,8 +230,8 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
     }
     const auto& width       = el->css().get_width();
     const auto  width_value = [&](const css_length& value) {
-        return value.is_intrinsic_sizing() ? el->resolve_intrinsic_width(value, self_size.width)
-                                           : value.calc_percent(self_size.width);
+        return value.is_intrinsic_sizing() ? el->resolve_intrinsic_width(value, self_size.render_width)
+                                           : value.calc_percent(self_size.render_width);
     };
     if(!el->css().get_max_width().is_auto_or_none())
     {
@@ -458,13 +458,14 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
     // intrinsic size doesn't include width property processing, so we need to check it here
     if(el->css().get_width().is_intrinsic_sizing())
     {
-        render_width = el->resolve_intrinsic_width(el->css().get_width(), self_size.width);
+        render_width = el->resolve_intrinsic_width(el->css().get_width(), self_size.render_width);
     } else if(!el->css().get_width().is_predefined())
     {
-        render_width = el->css().get_width().calc_percent(self_size.width);
+        render_width = el->css().get_width().calc_percent(self_size.render_width);
     } else
     {
-        render_width = std::min(self_size.width.value, el->get_intrinsic_max_size().width) - el->render_offset_width();
+        render_width =
+            std::min(self_size.render_width.value, el->get_intrinsic_max_size().width) - el->render_offset_width();
         render_width = std::max(render_width, el->get_intrinsic_min_size().width - el->render_offset_width());
     }
 
