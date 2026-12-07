@@ -911,8 +911,9 @@ namespace litehtml
         {
             repeating = true;
         }
-        int  none_units      = 0;
-        bool has_transparent = false;
+        // Stops without a position, tracked apart from their offsets: a stop may be placed at 0.
+        std::vector<bool> unset;
+        bool              has_transparent = false;
         for(const auto& item : colors)
         {
             if(item.is_color_hint)
@@ -931,15 +932,15 @@ namespace litehtml
             if(item.length)
             {
                 color_points.emplace_back(normalize_length(*item.length, line_len), item.color);
+                unset.push_back(false);
             } else if(item.angle)
             {
                 color_points.emplace_back(*item.angle / 360, item.color);
+                unset.push_back(false);
             } else
             {
-                if(!color_points.empty())
-                {
-                    none_units++;
-                }
+                // (the first is at 0)
+                unset.push_back(!color_points.empty());
                 color_points.emplace_back(0.0f, item.color);
             }
         }
@@ -948,59 +949,46 @@ namespace litehtml
             return false;
         }
 
+        if(unset.back())
+        {
+            color_points.back().offset = 1;
+            unset.back()               = false;
+        }
         if(!repeating)
         {
             // Add color point with offset 0 if not exists
             if(pixel_t(color_points[0].offset) != 0_px)
             {
                 color_points.emplace(color_points.begin(), 0.0f, color_points[0].color);
+                unset.insert(unset.begin(), false);
             }
             // Add color point with offset 1.0 if not exists
             if(pixel_t(color_points.back().offset) < 1_px)
             {
-                if(pixel_t(color_points.back().offset) == 0_px)
-                {
-                    color_points.back().offset = 1;
-                    none_units--;
-                } else
-                {
-                    color_points.emplace_back(1.0f, color_points.back().color);
-                }
-            }
-        } else
-        {
-            // Add color point with offset 1.0 if not exists
-            if(pixel_t(color_points.back().offset) == 0_px)
-            {
-                color_points.back().offset = 1;
-                none_units--;
+                color_points.emplace_back(1.0f, color_points.back().color);
+                unset.push_back(false);
             }
         }
 
-        if(none_units > 0)
+        for(size_t i = 1; i < color_points.size();)
         {
-            size_t i = 1;
-            while(i < color_points.size())
+            if(!unset[i])
             {
-                if(pixel_t(color_points[i].offset) != 0_px)
-                {
-                    i++;
-                    continue;
-                }
-                // Find next defined offset
-                size_t j = i + 1;
-                while(pixel_t(color_points[j].offset) == 0_px)
-                {
-                    j++;
-                }
-                size_t num    = j - i;
-                float  sum    = color_points[i - 1].offset + color_points[j].offset;
-                float  offset = sum / static_cast<float>(num + 1);
-                while(i < j)
-                {
-                    color_points[i].offset = color_points[i - 1].offset + offset;
-                    i++;
-                }
+                color_points[i].offset = std::max(color_points[i].offset, color_points[i - 1].offset);
+                i++;
+                continue;
+            }
+            // the next placed stop (the last always is)
+            size_t j = i + 1;
+            while(unset[j])
+            {
+                j++;
+            }
+            const float from = color_points[i - 1].offset;
+            const float step = (std::max(color_points[j].offset, from) - from) / static_cast<float>(j - i + 1);
+            for(; i < j; i++)
+            {
+                color_points[i].offset = color_points[i - 1].offset + step;
             }
         }
 
