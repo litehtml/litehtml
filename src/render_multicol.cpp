@@ -32,10 +32,10 @@ namespace
     // doesn't fit an empty column is placed anyway and overflows it, since it cannot be broken.
     class column_filler
     {
-        int     m_columns     = 1;
-        bool    m_empty       = true;
-        pixel_t m_used        = 0_px;
-        pixel_t m_prev_bottom = 0_px;
+        int                m_columns     = 1;
+        bool               m_empty       = true;
+        pixel_t            m_used        = 0_px;
+        pixel_t            m_prev_bottom = 0_px;
         const render_item* m_root;
 
       public:

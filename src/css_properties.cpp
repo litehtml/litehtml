@@ -363,7 +363,7 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
 
     m_z_index = el->get_property<css_length>(_z_index_, false, _auto, offset(m_z_index));
     // The computed value of opacity is clamped to [0, 1]. https://drafts.csswg.org/css-color-4/#propdef-opacity
-    m_opacity = std::clamp(el->get_property<float>(_opacity_, false, 1.0f, offset(m_opacity)), 0.0f, 1.0f);
+    m_opacity   = std::clamp(el->get_property<float>(_opacity_, false, 1.0f, offset(m_opacity)), 0.0f, 1.0f);
     m_transform = el->get_property<length_vector>(_transform_, false, {}, offset(m_transform));
     for(auto& length : m_transform)
     {

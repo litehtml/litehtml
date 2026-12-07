@@ -78,12 +78,12 @@ namespace litehtml
                              litehtml::formatting_context* fmt_ctx);
         void            render(pixel_t x, pixel_t y, const containing_block_context& size, formatting_context* fmt_ctx);
         bool            can_reuse_layout() const;
-        virtual void    apply_main_auto_margins()                    = 0;
+        virtual void    apply_main_auto_margins()                     = 0;
         virtual bool    apply_cross_auto_margins(const flex_line& ln) = 0;
-        virtual void    set_main_position(pixel_t pos)               = 0;
-        virtual void    set_cross_position(pixel_t pos)              = 0;
-        virtual pixel_t get_el_main_size()                           = 0;
-        virtual pixel_t get_el_cross_size()                          = 0;
+        virtual void    set_main_position(pixel_t pos)                = 0;
+        virtual void    set_cross_position(pixel_t pos)               = 0;
+        virtual pixel_t get_el_main_size()                            = 0;
+        virtual pixel_t get_el_cross_size()                           = 0;
 
         void    place(flex_line& ln, pixel_t main_pos, const containing_block_context& self_size,
                       formatting_context* fmt_ctx);

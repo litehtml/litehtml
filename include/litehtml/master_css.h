@@ -660,5 +660,5 @@ table, caption {
 	font-variant: normal;
 }
 )##";
-}
+} // namespace litehtml
 #endif // LITEHTML_MASTER_CSS_H

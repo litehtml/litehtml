@@ -143,7 +143,7 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     const pixel_t bs_height = box_sizing_height();
     // The intrinsic aspect ratio of a form control does not couple its width and height: a wider
     // search box is not a taller one. Images keep the ratio.
-    const bool  keep_ratio  = src_el()->get_control_type() == control_type::none;
+    const bool keep_ratio = src_el()->get_control_type() == control_type::none;
     // Browsers stretch form controls as flex items, unlike replaced elements such as images.
     // The default stylesheet must not stop an auto-sized control from filling the flex line when
     // the layout passes an exact size for the stretched item.

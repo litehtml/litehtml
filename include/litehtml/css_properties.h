@@ -36,18 +36,18 @@ namespace litehtml
     class css_properties
     {
       private:
-        element_position        m_el_position    = element_position_static;
-        css_direction           m_direction      = css_direction_ltr;
-        text_align              m_text_align     = text_align_left;
-        overflow                m_overflow_x     = overflow_visible;
-        overflow                m_overflow_y     = overflow_visible;
-        white_space             m_white_space    = white_space_normal;
-        style_display           m_display        = display_inline;
-        visibility              m_visibility     = visibility_visible;
-        appearance              m_appearance     = appearance_none;
-        box_sizing              m_box_sizing     = box_sizing_content_box;
-        css_length              m_z_index        = 0;
-        float                   m_opacity        = 1.0f;
+        element_position m_el_position = element_position_static;
+        css_direction    m_direction   = css_direction_ltr;
+        text_align       m_text_align  = text_align_left;
+        overflow         m_overflow_x  = overflow_visible;
+        overflow         m_overflow_y  = overflow_visible;
+        white_space      m_white_space = white_space_normal;
+        style_display    m_display     = display_inline;
+        visibility       m_visibility  = visibility_visible;
+        appearance       m_appearance  = appearance_none;
+        box_sizing       m_box_sizing  = box_sizing_content_box;
+        css_length       m_z_index     = 0;
+        float            m_opacity     = 1.0f;
         // Alternating x/y translations; an empty list is transform:none.
         length_vector           m_transform;
         vertical_align          m_vertical_align = va_baseline;
@@ -199,11 +199,12 @@ namespace litehtml
         }
 
         float get_opacity() const;
+        void  set_opacity(float mOpacity);
+
         const length_vector& get_transform() const
         {
             return m_transform;
         }
-        void  set_opacity(float mOpacity);
 
         vertical_align get_vertical_align() const;
         void           set_vertical_align(vertical_align mVerticalAlign);

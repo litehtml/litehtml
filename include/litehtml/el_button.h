@@ -22,7 +22,10 @@ namespace litehtml
 
         bool         can_be_focused() const override;
         control_type get_control_type() const override;
-        bool         centers_in_flow_content() const override { return true; }
+        bool         centers_in_flow_content() const override
+        {
+            return true;
+        }
 
         void parse_attributes() override;
         void on_click() override;

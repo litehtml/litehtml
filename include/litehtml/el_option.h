@@ -19,7 +19,8 @@ namespace litehtml
         const std::string& value() const;
         const std::string& label_text() const;
         bool               selected() const;
-        void                              set_selected(bool selected) override;
+        void               set_selected(bool selected) override;
+
         std::optional<select_option_data> get_option_data() const override;
 
         std::string dump_get_name() override;

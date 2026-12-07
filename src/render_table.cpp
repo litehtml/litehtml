@@ -408,9 +408,9 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
             // The cell box starts on the row's grid line and holds the inner half of the collapsed
             // top border (CSS 2.1 17.6.2), so its baseline is already measured from the row top.
             const auto baseline = cell->el->get_first_in_flow_baseline();
-            cell->baseline = baseline ? *baseline : cell->el->content_offset_top() + cell->el->pos().height;
-            row_baseline = std::max(row_baseline, cell->baseline);
-            has_baseline = true;
+            cell->baseline      = baseline ? *baseline : cell->el->content_offset_top() + cell->el->pos().height;
+            row_baseline        = std::max(row_baseline, cell->baseline);
+            has_baseline        = true;
         }
         m_grid->row(row).baseline = has_baseline ? row_baseline : m_grid->row(row).height;
     }
@@ -422,7 +422,7 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
             const table_cell* cell = m_grid->cell(col, row);
             if(cell && cell->el && cell->rowspan <= 1 && cell_vertical_align(*cell->el) == va_baseline)
             {
-                const pixel_t shift = m_grid->row(row).baseline - cell->baseline;
+                const pixel_t shift     = m_grid->row(row).baseline - cell->baseline;
                 m_grid->row(row).height = std::max(m_grid->row(row).height, cell_height(col, row, shift));
             }
         }
@@ -440,11 +440,10 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                 continue;
             }
             const int     span_row = last_spanned_row(row, *cell);
-            const pixel_t shift    = cell_vertical_align(*cell->el) == va_baseline
-                                         ? m_grid->row(row).baseline - cell->baseline
-                                         : 0_px;
-            const pixel_t needed   = cell_height(col, row, shift);
-            const pixel_t height   = spanned_rows_height(row, span_row);
+            const pixel_t shift =
+                cell_vertical_align(*cell->el) == va_baseline ? m_grid->row(row).baseline - cell->baseline : 0_px;
+            const pixel_t needed = cell_height(col, row, shift);
+            const pixel_t height = spanned_rows_height(row, span_row);
             if(height < needed)
             {
                 m_grid->row(span_row).height += needed - height;
@@ -514,8 +513,7 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
             // The exact size is the wrapper's; the table box keeps the height left over after the
             // captions (and, with border-box sizing, after the table's own padding and borders).
             // A specified min-height applies to the flex/grid item, i.e. to the wrapper.
-            block_height =
-                std::max(self_size.height.value, min_height) - (top_captions + measured_bottom_captions);
+            block_height = std::max(self_size.height.value, min_height) - (top_captions + measured_bottom_captions);
             if(src_el()->css().get_box_sizing() == box_sizing_border_box)
             {
                 block_height -= (m_padding.height() + m_borders.height());
@@ -557,8 +555,8 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                 pixel_t box_bottom = m_grid->row(span_row).bottom;
                 // CSS 2.1 17.5.3: a baseline aligned cell is put on the baseline of the first row
                 // it spans.
-                pixel_t baseline_shift = -1_px;
-                const auto va = cell_vertical_align(*cell->el);
+                pixel_t    baseline_shift = -1_px;
+                const auto va             = cell_vertical_align(*cell->el);
                 if(va == va_baseline)
                 {
                     baseline_shift = m_grid->row(row).baseline - cell->baseline;
@@ -601,8 +599,7 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
             {
                 if(table_cell* cell = m_grid->cell(col, row); cell->el)
                 {
-                    cell->el->clear_borders_override(
-                        cell_border_halves(m_grid->collapsed_borders(col, row)));
+                    cell->el->clear_borders_override(cell_border_halves(m_grid->collapsed_borders(col, row)));
                 }
             }
         }
@@ -667,14 +664,14 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
         const auto& row_el = m_grid->row(row).el_row;
         if(row_el)
         {
-            fill_part_paint_boxes({std::static_pointer_cast<render_item_table_part>(row_el), row, 1, 0,
-                                   m_grid->cols_count()},
-                                  top_captions);
+            fill_part_paint_boxes(
+                {std::static_pointer_cast<render_item_table_part>(row_el), row, 1, 0, m_grid->cols_count()},
+                top_captions);
         }
     }
 
-    pixel_t bottom_captions    = 0_px;
-    pixel_t bottom_caption_y   = top_captions + table_height + m_padding.bottom + m_borders.bottom;
+    pixel_t bottom_captions  = 0_px;
+    pixel_t bottom_caption_y = top_captions + table_height + m_padding.bottom + m_borders.bottom;
 
     for(auto& caption : m_grid->captions())
     {
@@ -859,8 +856,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
         const int span = std::max(1, atoi(el->src_el()->get_attr("span", "1")));
         column_widths.insert(column_widths.end(), span, width);
         column_widths_from_col.insert(column_widths_from_col.end(), span, from_col);
-        m_column_areas.push_back(
-            {std::static_pointer_cast<render_item_table_part>(el), 0, 0, column_index, span});
+        m_column_areas.push_back({std::static_pointer_cast<render_item_table_part>(el), 0, 0, column_index, span});
         column_index += span;
     };
     for(const auto& el : m_children)
@@ -945,8 +941,8 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
     // 17.4) and stay clipped by the ancestors only.
     const clipping* parent_clipping = cur_clipping;
     clipping        own_clipping;
-    const clipping* child_clipping     = make_children_clipping(x, y, parent_clipping, own_clipping);
-    const clipping* child_abs_clipping = children_abs_clipping(child_clipping, abs_clipping);
+    const clipping* child_clipping       = make_children_clipping(x, y, parent_clipping, own_clipping);
+    const clipping* child_abs_clipping   = children_abs_clipping(child_clipping, abs_clipping);
     const clipping* child_fixed_clipping = has_transform() ? child_clipping : fixed_clipping;
 
     for(auto& caption : m_grid->captions())

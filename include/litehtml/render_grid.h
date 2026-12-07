@@ -9,7 +9,7 @@ namespace litehtml
     {
         std::optional<grid_inherited_axis> m_inherited_columns;
         std::optional<grid_inherited_axis> m_inherited_rows;
-        std::vector<grid_area>        m_placed_areas;
+        std::vector<grid_area>             m_placed_areas;
 
         struct positioned_axis
         {
