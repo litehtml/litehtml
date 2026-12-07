@@ -456,6 +456,7 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
 
     pixel_t render_width;
     // intrinsic size doesn't include width property processing, so we need to check it here
+    // Percentages resolve against the container's content box, not its border-box width.
     if(el->css().get_width().is_intrinsic_sizing())
     {
         render_width = el->resolve_intrinsic_width(el->css().get_width(), self_size.render_width);
