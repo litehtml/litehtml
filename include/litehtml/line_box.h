@@ -34,6 +34,11 @@ namespace litehtml
         }
     };
 
+    /**
+     * An item of a line box. Text parts take their geometry from the render item; inline elements
+     * keep the box they occupy on this line, so a wrapped inline element can contribute several
+     * boxes on several lines.
+     */
     class line_box_item
     {
       public:
@@ -45,56 +50,59 @@ namespace litehtml
             type_inline_end
         };
 
-      protected:
-        std::shared_ptr<render_item> m_element;
-        pixel_t                      m_rendered_min_width;
-        pixel_t                      m_items_top;
-        pixel_t                      m_items_bottom;
-        bool                         m_has_items_height = false;
+        struct text_part
+        {
+        };
+
+        struct inline_box
+        {
+            element_type type = type_inline_start;
+            position     pos;
+        };
+
+      private:
+        std::shared_ptr<render_item>   m_element;
+        pixel_t                        m_rendered_min_width = 0_px;
+        pixel_t                        m_items_top          = 0_px;
+        pixel_t                        m_items_bottom       = 0_px;
+        bool                           m_has_items_height   = false;
+        variant<text_part, inline_box> m_state;
 
       public:
-        explicit line_box_item(const std::shared_ptr<render_item>& element) :
-            m_element(element)
-        {
-        }
-        line_box_item(const line_box_item& el) = default;
-        line_box_item(line_box_item&&)         = default;
-        virtual ~line_box_item();
+        explicit line_box_item(const std::shared_ptr<render_item>& element);
+        line_box_item(const std::shared_ptr<render_item>& element, element_type type);
 
-        virtual pixel_t                     height() const;
         const std::shared_ptr<render_item>& get_el() const
         {
             return m_element;
         }
-        virtual position&    pos();
-        virtual void         place_to(pixel_t x, pixel_t y);
-        virtual pixel_t      width() const;
-        virtual pixel_t      top() const;
-        virtual pixel_t      bottom() const;
-        virtual pixel_t      right() const;
-        virtual pixel_t      left() const;
-        virtual element_type get_type() const
+
+        element_type get_type() const;
+        bool         is_inline_part() const
         {
-            return type_text_part;
+            return m_state.is<inline_box>();
         }
-        virtual pixel_t get_rendered_min_width() const
-        {
-            return m_rendered_min_width;
-        }
-        virtual void set_rendered_min_width(pixel_t min_width)
+
+        position&       pos();
+        const position& pos() const;
+        void            place_to(pixel_t x, pixel_t y);
+        pixel_t         width() const;
+        pixel_t         top() const;
+        pixel_t         bottom() const;
+        pixel_t         right() const;
+        pixel_t         left() const;
+        pixel_t         height() const;
+
+        pixel_t get_rendered_min_width() const;
+        void    set_rendered_min_width(pixel_t min_width)
         {
             m_rendered_min_width = min_width;
         }
-        virtual void y_shift(pixel_t shift);
+        void y_shift(pixel_t shift);
 
         // Moves only this item, without moving the boxes of the element it belongs to (a multi-column
         // break can move one line of an inline element and leave the others in place).
-        virtual void shift(pixel_t dx, pixel_t dy)
-        {
-            position& p  = pos();
-            p.x         += dx;
-            p.y         += dy;
-        }
+        void shift(pixel_t dx, pixel_t dy);
 
         void reset_items_height()
         {
@@ -117,67 +125,20 @@ namespace litehtml
         }
     };
 
-    class lbi_start : public line_box_item
+    inline line_box_item lbi_start(const std::shared_ptr<render_item>& element)
     {
-      protected:
-        position m_pos;
+        return {element, line_box_item::type_inline_start};
+    }
 
-      public:
-        explicit lbi_start(const std::shared_ptr<render_item>& element);
-        ~lbi_start() override;
-
-        void      place_to(pixel_t x, pixel_t y) override;
-        pixel_t   height() const override;
-        pixel_t   width() const override;
-        position& pos() override
-        {
-            return m_pos;
-        }
-        pixel_t      top() const override;
-        pixel_t      bottom() const override;
-        pixel_t      right() const override;
-        pixel_t      left() const override;
-        element_type get_type() const override
-        {
-            return type_inline_start;
-        }
-        pixel_t get_rendered_min_width() const override
-        {
-            return width();
-        }
-    };
-
-    class lbi_end : public lbi_start
+    inline line_box_item lbi_continue(const std::shared_ptr<render_item>& element)
     {
-      public:
-        explicit lbi_end(const std::shared_ptr<render_item>& element);
-        ~lbi_end() override;
+        return {element, line_box_item::type_inline_continue};
+    }
 
-        void         place_to(pixel_t x, pixel_t y) override;
-        pixel_t      right() const override;
-        pixel_t      left() const override;
-        element_type get_type() const override
-        {
-            return type_inline_end;
-        }
-        void y_shift(pixel_t) override {}
-    };
-
-    class lbi_continue : public lbi_start
+    inline line_box_item lbi_end(const std::shared_ptr<render_item>& element)
     {
-      public:
-        explicit lbi_continue(const std::shared_ptr<render_item>& element);
-        ~lbi_continue() override;
-
-        void         place_to(pixel_t x, pixel_t y) override;
-        pixel_t      right() const override;
-        pixel_t      left() const override;
-        pixel_t      width() const override;
-        element_type get_type() const override
-        {
-            return type_inline_continue;
-        }
-    };
+        return {element, line_box_item::type_inline_end};
+    }
 
     class line_box
     {
@@ -192,10 +153,10 @@ namespace litehtml
 
         struct va_context
         {
-            pixel_t        line_height;
-            pixel_t        baseline;
-            font_metrics   fm;
-            line_box_item* start_lbi = nullptr;
+            pixel_t               line_height;
+            pixel_t               baseline;
+            font_metrics          fm;
+            std::optional<size_t> start_item; // index of the inline item that opened the context
         };
 
         pixel_t           m_top;
@@ -211,8 +172,8 @@ namespace litehtml
         pixel_t           m_min_width;
         bool              m_has_cloned_inlines = false;
 
-        std::list<std::unique_ptr<line_box_item>> m_items;
-        std::vector<inline_box_record>            m_inline_boxes;
+        std::vector<line_box_item>     m_items;
+        std::vector<inline_box_record> m_inline_boxes;
 
       public:
         line_box(pixel_t top, pixel_t left, pixel_t right, const css_line_height_t& line_height, const font_metrics& fm,
@@ -226,8 +187,29 @@ namespace litehtml
             m_font_metrics(fm),
             m_baseline(0),
             m_text_align(align),
-            m_mode(mode)
+            m_mode(mode),
+            m_min_width(0)
         {
+        }
+
+        // Prepares a reused line box for a new line while keeping the item storage it already owns.
+        void reset(pixel_t top, pixel_t left, pixel_t right, const css_line_height_t& line_height,
+                   const font_metrics& fm, text_align align, document_mode mode)
+        {
+            m_top                 = top;
+            m_left                = left;
+            m_right               = right;
+            m_height              = 0_px;
+            m_width               = 0_px;
+            m_default_line_height = line_height;
+            m_font_metrics        = fm;
+            m_baseline            = 0_px;
+            m_text_align          = align;
+            m_mode                = mode;
+            m_min_width           = 0_px;
+            m_has_cloned_inlines  = false;
+            m_items.clear();
+            m_inline_boxes.clear();
         }
 
         pixel_t bottom() const
@@ -263,8 +245,8 @@ namespace litehtml
             return m_min_width;
         }
 
-        void    add_item(std::unique_ptr<line_box_item> item);
-        bool    can_hold(const std::unique_ptr<line_box_item>& item, white_space ws) const;
+        void    add_item(line_box_item item);
+        bool    can_hold(const line_box_item& item, white_space ws) const;
         bool    is_empty() const;
         pixel_t baseline() const;
         pixel_t top_margin() const;
@@ -273,12 +255,11 @@ namespace litehtml
         // Moves the line and the inline boxes it added by (dx, dy).
         void shift(pixel_t dx, pixel_t dy);
 
-        std::list<std::unique_ptr<line_box_item>>  finish(bool                            last_box,
-                                                          const containing_block_context& containing_block_size);
-        std::list<std::unique_ptr<line_box_item>>  new_width(pixel_t left, pixel_t right);
-        std::shared_ptr<render_item>               get_last_text_part() const;
-        std::shared_ptr<render_item>               get_first_text_part() const;
-        std::list<std::unique_ptr<line_box_item>>& items()
+        std::vector<line_box_item>   finish(bool last_box, const containing_block_context& containing_block_size);
+        std::vector<line_box_item>   new_width(pixel_t left, pixel_t right);
+        std::shared_ptr<render_item> get_last_text_part() const;
+        std::shared_ptr<render_item> get_first_text_part() const;
+        std::vector<line_box_item>&  items()
         {
             return m_items;
         }
