@@ -39,8 +39,10 @@ namespace litehtml
       protected:
         template <class Callback> void for_each_inline_impl(Callback&& callback, bool const_process) const;
 
-        std::vector<std::unique_ptr<litehtml::line_box>> m_line_boxes;
-        pixel_t                                          m_max_line_width;
+        std::vector<litehtml::line_box> m_line_boxes;
+        // Line boxes recycled from a previous layout pass, so their item storage is reused.
+        std::vector<litehtml::line_box> m_line_pool;
+        pixel_t                         m_max_line_width;
 
         void    calc_intrinsic_size() override;
         pixel_t _render_content(pixel_t x, pixel_t y, bool second_pass, const containing_block_context& self_size,
@@ -48,11 +50,9 @@ namespace litehtml
         void    fix_line_width(element_float flt, const containing_block_context& self_size,
                                formatting_context* fmt_ctx) override;
 
-        std::list<std::unique_ptr<line_box_item>> finish_last_box(bool                            end_of_render,
-                                                                  const containing_block_context& self_size);
-        void    place_inline(std::unique_ptr<line_box_item> item, const containing_block_context& self_size,
-                             formatting_context* fmt_ctx);
-        pixel_t new_box(const std::unique_ptr<line_box_item>& el, const containing_block_context& self_size,
+        std::vector<line_box_item> finish_last_box(bool end_of_render, const containing_block_context& self_size);
+        void place_inline(line_box_item item, const containing_block_context& self_size, formatting_context* fmt_ctx);
+        pixel_t new_box(const line_box_item& el, const containing_block_context& self_size,
                         formatting_context* fmt_ctx);
         void    apply_vertical_align(vertical_align va, pixel_t baseline_shift = -1_px) override;
 
