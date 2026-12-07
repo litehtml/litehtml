@@ -861,6 +861,17 @@ namespace litehtml
         auto align = css().get_flex_align_content();
         if(!subgrid_rows)
         {
+            if(stretch_rows && !definite_height)
+            {
+                // An auto height with a definite min-height is sized by its content: the min-height is a
+                // minimum, not the available space for intrinsic track sizing. Scroll containers have a
+                // zero automatic minimum, so their base size can stay below the growth limit and the
+                // content row would collapse when the min-height is used as the available space.
+                for(auto& track : rows)
+                {
+                    track.size = std::max(track.size, track.target);
+                }
+            }
             finish_tracks(rows, stretch_height, row_gap, stretch_rows,
                           is_one_of(align, flex_align_content_normal, flex_align_content_stretch));
         }

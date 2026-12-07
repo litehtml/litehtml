@@ -354,7 +354,9 @@ void litehtml::render_item_inline_context::place_inline(std::unique_ptr<line_box
                 // Shrink an auto-width inline box to the width its wrapped content actually uses
                 item->get_el()->render(0_px, 0_px, self_size.new_width(min_rendered_width), fmt_ctx);
             }
-            item->set_rendered_min_width(min_rendered_width);
+            // The line box needs the box's used width: width constraints such as min-width can keep the
+            // used width above the rendered content width, and the atomic box cannot shrink below it.
+            item->set_rendered_min_width(item->get_el()->width());
         } else if(item->get_el()->src_el()->css().get_display() == display_inline_text)
         {
             litehtml::size sz;

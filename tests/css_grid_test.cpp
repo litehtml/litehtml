@@ -1384,5 +1384,42 @@ int main()
                         ltr->get_placement().x == 0_px && fits->get_placement().x == 40_px,
                     "overflowing grid items with auto margins align to the container's inline start");
     }
+    {
+        const auto min_height_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:200px;min-height:32px;"
+            "grid-template-rows:repeat(2,auto);gap:4px}.a{height:24px}.b{height:16px;overflow:hidden}"
+            "</style><div class='grid' id='grid'><div class='a' id='row-a'></div>"
+            "<div class='b' id='row-b'></div></div>",
+            &container);
+        min_height_doc->render(800);
+        const auto grid  = min_height_doc->root()->select_one("#grid");
+        const auto row_a = min_height_doc->root()->select_one("#row-a");
+        const auto row_b = min_height_doc->root()->select_one("#row-b");
+        ok &= check(grid && row_a && row_b && grid->get_placement().height == 44_px &&
+                        row_b->get_placement().y == 28_px && row_b->get_placement().height == 16_px,
+                    "a min-height grid should not collapse the row of a scrollable item below its content height");
+        const auto stretched_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:200px;min-height:60px;"
+            "grid-template-rows:repeat(2,auto);gap:4px}.a{height:24px}.b{height:16px;overflow:hidden}"
+            "</style><div class='grid' id='grid'><div class='a' id='row-a'></div>"
+            "<div class='b' id='row-b'></div></div>",
+            &container);
+        stretched_doc->render(800);
+        const auto stretched_a = stretched_doc->root()->select_one("#row-a");
+        const auto stretched_b = stretched_doc->root()->select_one("#row-b");
+        ok &= check(stretched_a && stretched_b && stretched_b->get_placement().y == 36_px,
+                    "a min-height grid should still stretch its auto rows when there is free space");
+        const auto flexible_doc =
+            document::createFromString("<style>body{margin:0}.grid{display:grid;width:200px;min-height:300px;"
+                                       "grid-template-rows:1fr 1fr}.a,.b{height:10px}"
+                                       "</style><div class='grid' id='grid'><div class='a' id='row-a'></div>"
+                                       "<div class='b' id='row-b'></div></div>",
+                                       &container);
+        flexible_doc->render(800);
+        const auto flexible_a = flexible_doc->root()->select_one("#row-a");
+        const auto flexible_b = flexible_doc->root()->select_one("#row-b");
+        ok &= check(flexible_a && flexible_b && flexible_b->get_placement().y == 150_px,
+                    "a min-height grid should size its flexible rows against the definite min-height");
+    }
     return ok ? 0 : 1;
 }
