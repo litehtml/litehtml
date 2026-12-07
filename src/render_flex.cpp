@@ -183,7 +183,8 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
 
     pixel_t    free_cross_size = 0_px;
     const bool reverse_cross   = (css().get_flex_wrap() == flex_wrap_wrap_reverse) != logical_cross_reverse;
-    if(fit_container && container_main_size == 0_px)
+    // An auto-height column grows past its min-height to fit its items.
+    if(fit_container && container_main_size < sum_main_size)
     {
         container_main_size = sum_main_size;
     }
