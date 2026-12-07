@@ -197,13 +197,15 @@ namespace litebrowser
         void   transform_text(std::string& text, litehtml::text_transform tt) override;
 
         void show_fragment(const std::string& fragment);
-        void show_fragment_and_reset()
+        bool show_fragment_and_reset()
         {
             if(!m_fragment.empty() && m_html)
             {
                 show_fragment(m_fragment);
                 m_fragment = "";
+                return true;
             }
+            return false;
         }
 
         void on_mouse_over(int x, int y, int client_x, int client_y,

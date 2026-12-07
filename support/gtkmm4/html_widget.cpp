@@ -1334,8 +1334,14 @@ void html_widget::on_page_loaded(uint64_t web_page_id)
     if(page)
     {
         update_view_port(page);
+        if(!page->show_fragment_and_reset())
+        {
+            scroll_to(0, 0);
+        }
+    } else
+    {
+        scroll_to(0, 0);
     }
-    scroll_to(0, 0);
     on_redraw();
     m_sig_set_address.emit(url);
     m_sig_update_state.emit(get_state());

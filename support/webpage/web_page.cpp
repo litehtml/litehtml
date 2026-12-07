@@ -131,10 +131,11 @@ namespace
     {
         const auto c0_or_space = [](char ch) { return static_cast<unsigned char>(ch) <= 0x20; };
         auto       begin       = std::find_if_not(src.begin(), src.end(), c0_or_space);
-        auto       end         = std::find_if_not(src.rbegin(), std::string::const_reverse_iterator(begin), c0_or_space).base();
+        auto       end = std::find_if_not(src.rbegin(), std::string::const_reverse_iterator(begin), c0_or_space).base();
         std::string url;
         url.reserve(static_cast<size_t>(end - begin));
-        std::copy_if(begin, end, std::back_inserter(url), [](char ch) { return ch != '\t' && ch != '\n' && ch != '\r'; });
+        std::copy_if(begin, end, std::back_inserter(url),
+                     [](char ch) { return ch != '\t' && ch != '\n' && ch != '\r'; });
         if(lower_ascii(url.substr(0, 5)) != "data:")
         {
             return std::nullopt;
