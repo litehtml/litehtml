@@ -474,16 +474,16 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
             // intrinsic size doesn't include width property processing, so we need to check it here
             if(item->el->css().get_width().is_intrinsic_sizing())
             {
-                render_width = item->el->resolve_intrinsic_width(item->el->css().get_width(), self_size.width);
+                render_width = item->el->resolve_intrinsic_width(item->el->css().get_width(), self_size.render_width);
             } else if(!item->el->css().get_width().is_predefined())
             {
-                render_width = item->el->css().get_width().calc_percent(self_size.width);
+                render_width = item->el->css().get_width().calc_percent(self_size.render_width);
             } else if(item->stretch_full_width)
             {
                 render_width = item->stretch_render_width;
             } else
             {
-                render_width = std::min(self_size.width.value, item->el->get_intrinsic_max_size().width) -
+                render_width = std::min(self_size.render_width.value, item->el->get_intrinsic_max_size().width) -
                                item->el->render_offset_width();
                 render_width =
                     std::max(render_width, item->el->get_intrinsic_min_size().width - item->el->render_offset_width());
