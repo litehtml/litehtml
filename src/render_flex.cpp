@@ -164,15 +164,17 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
     /////////////////////////////////////////////////////////////////
     for(auto& ln : m_lines)
     {
-        if(is_row_direction)
-        {
-            ret_width += ln.base_size + ln.gap_size();
-        }
+        const auto base_size = ln.base_size;
         if(reverse)
         {
             ln.items.reverse();
         }
         ln.init(container_main_size, fit_container, is_row_direction, stretch_to_height, self_size, fmt_ctx);
+        if(is_row_direction)
+        {
+            // Items that grew past their base size use that width too
+            ret_width += std::max(base_size, ln.main_size) + ln.gap_size();
+        }
         sum_cross_size += ln.cross_size;
         sum_main_size   = std::max(sum_main_size, ln.main_size + ln.gap_size());
     }
