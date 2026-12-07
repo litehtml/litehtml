@@ -821,9 +821,21 @@ namespace litehtml
             }
             const auto  contribution = std::max(item->height(), automatic_minimum);
             const auto& item_css     = item->css();
-            if(is_scrollable_overflow(item_css.get_overflow_y()) && item_css.get_height().is_auto_or_none() &&
-               item_css.get_min_height().is_auto_or_none() &&
-               !is_one_of(item_css.get_display(), display_table, display_inline_table))
+            // An auto-height item with a definite min-height contributes that as its minimum; its content only
+            // counts towards the track's max-content size.
+            const auto& min_height  = item_css.get_min_height();
+            const bool  own_minimum = !min_height.is_auto_or_none() && !min_height.has_percentage() &&
+                                     !min_height.is_intrinsic_sizing() && item_css.get_height().is_auto_or_none() &&
+                                     !is_one_of(item_css.get_display(), display_table, display_inline_table);
+            if(own_minimum && contribution > item->content_offset_height())
+            {
+                const auto least = std::max(0_px, pixel_t(min_height.val()) - item->box_sizing_height()) +
+                                   item->content_offset_height();
+                add_contribution(rows, first, last, std::min(least, contribution), row_gap, height, definite_height);
+                add_contribution(rows, first, last, contribution, row_gap, height, definite_height, false, false, true);
+            } else if(is_scrollable_overflow(item_css.get_overflow_y()) && item_css.get_height().is_auto_or_none() &&
+                      item_css.get_min_height().is_auto_or_none() &&
+                      !is_one_of(item_css.get_display(), display_table, display_inline_table))
             {
                 // The automatic minimum does not include scrollable content, but intrinsic tracks still see it.
                 add_contribution(rows, first, last, item->content_offset_height(), row_gap, height, definite_height);
