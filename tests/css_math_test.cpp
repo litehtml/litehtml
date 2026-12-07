@@ -369,9 +369,22 @@ namespace
         const std::string a       = "<link rel=stylesheet href=a.css>";
         const std::string b       = "<link rel=stylesheet href=b.css>";
         const auto doc = document::createFromString(a + b + a + "<div class=a></div><div class=b></div>", &container);
-        bool       ok  = check(doc->root()->select_one(".a")->css().get_color() == web_color(255, 0, 0) &&
-                                   doc->root()->select_one(".b")->css().get_color() == web_color(255, 0, 0),
-                               "a repeated linked stylesheet keeps the cascade position of its last copy");
+        // .b proves the repeated sheet is applied at its last position: its unlayered .b{red} beats the earlier blue.
+        bool ok = check(doc->root()->select_one(".b")->css().get_color() == web_color(255, 0, 0),
+                        "a repeated linked stylesheet keeps the cascade position of its last copy");
+        // .a{red} is inside @layer l, so the unlayered .a{blue} of the sheet between the two copies wins.
+        ok &= check(doc->root()->select_one(".a")->css().get_color() == web_color(0, 0, 255),
+                    "a layered rule loses to the unlayered rule of the following stylesheet");
+
+        // A skipped earlier copy must not move the layers it declares: x.css declares a and b before y.css
+        // declares c, so c wins even though x.css is linked again afterwards.
+        container.sheets["x.css"]     = "@layer a; @layer b; @layer a{.t{color:red}} @layer b{.t{color:blue}}";
+        container.sheets["y.css"]     = "@layer c{.t{color:green}}";
+        const std::string x           = "<link rel=stylesheet href=x.css>";
+        const std::string y           = "<link rel=stylesheet href=y.css>";
+        const auto        layered_doc = document::createFromString(x + y + x + "<div class=t></div>", &container);
+        ok &= check(layered_doc->root()->select_one(".t")->css().get_color() == web_color(0, 128, 0),
+                    "a repeated linked stylesheet keeps the layer order of its first copy");
 
         const std::string sa = "<style>.c{color:red}</style>";
         const std::string sb = "<style>.c{color:blue}</style>";

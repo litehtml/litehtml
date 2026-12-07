@@ -47,8 +47,35 @@ namespace litehtml
 
     namespace
     {
+        // https://drafts.csswg.org/css-cascade-5/#layer-ordering
+        // Cascade layers are ordered by their first declaration, so an earlier copy of a repeated linked stylesheet
+        // still contributes to the layer order. @import can bring layer declarations from another stylesheet, so it
+        // counts as well. This is a best-effort check for standard @layer/@import syntax.
+        bool may_declare_layers(const std::string& css)
+        {
+            const auto contains = [&css](const char* keyword) {
+                const size_t length = strlen(keyword);
+                for(size_t i = 0; i + length <= css.size(); i++)
+                {
+                    size_t j = 0;
+                    while(j < length && lowcase(static_cast<unsigned char>(css[i + j])) == keyword[j])
+                    {
+                        j++;
+                    }
+                    if(j == length)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            return contains("@layer") || contains("@import");
+        }
+
         // Marks linked stylesheets that are loaded again later from the same URL, base URL and media. Every rule of
         // such a sheet is overridden by the same rule of the later copy, so skipping it doesn't change the cascade.
+        // Stylesheets that may declare cascade layers are not skipped: their first copy has to establish the layer
+        // order even though only the last copy's declarations survive.
         std::vector<bool> find_overridden_duplicates(const css_text::vector& sheets)
         {
             std::vector<bool>                                    skip(sheets.size(), false);
@@ -66,7 +93,7 @@ namespace litehtml
                     if(sheets[j].url == sheet.url && sheets[j].baseurl == sheet.baseurl &&
                        sheets[j].media == sheet.media)
                     {
-                        skip[i] = true;
+                        skip[i] = !may_declare_layers(sheet.text);
                         break;
                     }
                 }
