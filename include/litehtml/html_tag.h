@@ -133,8 +133,8 @@ namespace litehtml
         std::string dump_get_name() override;
 
       protected:
-        void         draw_list_marker(uint_ptr hdc, const position& pos, const clipping* clip_chain,
-                                      const std::shared_ptr<render_item>& ri);
+        void draw_list_marker(uint_ptr hdc, const position& pos, const clipping* clip_chain,
+                              const std::shared_ptr<render_item>& ri);
         // Draws the background, borders and outline of one box of the element. `border_box` is in
         // document coordinates. A box split across columns is drawn once per fragment, where the
         // top border belongs to the first fragment and the bottom border to the last one.
@@ -143,10 +143,10 @@ namespace litehtml
                                  const std::shared_ptr<render_item>& ri, const margins& border_widths,
                                  bool paint_own_borders, const position* part_box,
                                  const position* sliced_box = nullptr);
-        void         draw_outline(uint_ptr hdc, const position& border_box, const border_radiuses& radius, bool first,
-                                  bool last, const clipping* clip_chain) const;
-        void         draw_box_shadows(uint_ptr hdc, const position& box, const border_radiuses& radius, bool inset,
-                                      const clipping* clip_chain) const;
+        void draw_outline(uint_ptr hdc, const position& border_box, const border_radiuses& radius, bool first,
+                          bool last, const clipping* clip_chain) const;
+        void draw_box_shadows(uint_ptr hdc, const position& box, const border_radiuses& radius, bool inset,
+                              const clipping* clip_chain) const;
         std::string  get_list_marker_text(int index);
         element::ptr get_element_before(const style& style, bool create);
         element::ptr get_element_after(const style& style, bool create);

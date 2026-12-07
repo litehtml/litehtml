@@ -11,7 +11,7 @@ namespace
     {
         return el.src_el()->css().get_display() != litehtml::display_none &&
                !litehtml::is_one_of(el.src_el()->css().get_position(), litehtml::element_position_absolute,
-                                     litehtml::element_position_fixed);
+                                    litehtml::element_position_fixed);
     }
 } // namespace
 

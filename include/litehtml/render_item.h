@@ -60,8 +60,8 @@ namespace litehtml
         std::vector<std::shared_ptr<render_item>> m_stacking_contexts;
         std::weak_ptr<render_item>                m_stacking_context;
         // Rebuilt with stacking membership; includes fixed descendants outside this box's bounds.
-        bool                                     m_has_stacked_descendants = false;
-        std::shared_ptr<scroll_view>              m_scroll_view;
+        bool                         m_has_stacked_descendants = false;
+        std::shared_ptr<scroll_view> m_scroll_view;
 
         // Border boxes the box is painted in when it is split across columns.
         position::vector m_fragment_boxes;
@@ -128,9 +128,9 @@ namespace litehtml
                                         const std::shared_ptr<render_item>& stacking_parent, const position& viewport,
                                         render_type rt);
         void render_positioned_element(const std::shared_ptr<render_item>& el, const position& viewport);
-        void    reset_translations();
-        void    apply_translations(render_type rt);
-        int     stacking_z_index() const;
+        void reset_translations();
+        void apply_translations(render_type rt);
+        int  stacking_z_index() const;
 
         containing_block_context calculate_containing_block_context(const containing_block_context& cb_context) const;
         void                     calc_cb_length(const css_length& len, pixel_t percent_base,
@@ -915,7 +915,7 @@ namespace litehtml
                                    const render_item* stacking_context = nullptr,
                                    const clipping* cur_clipping = nullptr, const clipping* abs_clipping = nullptr,
                                    const clipping* fixed_clipping = nullptr);
-        bool uses_element_overflow() const
+        bool         uses_element_overflow() const
         {
             // The host manages the viewport; the root is not an element scrollport.
             return !is_root() && css().get_display() != display_inline;

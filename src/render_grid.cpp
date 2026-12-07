@@ -108,13 +108,13 @@ namespace litehtml
                 int     growable = 0;
                 for(int index = first; index < last; ++index)
                 {
-                    auto& track     = tracks[static_cast<size_t>(index)];
-                    current        += track.size;
-                    bool capped = track.definition.min.type == grid_breadth_type::automatic &&
-                                  (track.definition.max.type == grid_breadth_type::length ||
-                                   (max_intrinsic && track.definition.max.type == grid_breadth_type::fit_content)) &&
-                                  (!track.definition.max.length.has_percentage() || definite) &&
-                                  track.size >= breadth_length(track.definition.max, available, definite);
+                    auto& track  = tracks[static_cast<size_t>(index)];
+                    current     += track.size;
+                    bool capped  = track.definition.min.type == grid_breadth_type::automatic &&
+                                   (track.definition.max.type == grid_breadth_type::length ||
+                                    (max_intrinsic && track.definition.max.type == grid_breadth_type::fit_content)) &&
+                                   (!track.definition.max.length.has_percentage() || definite) &&
+                                   track.size >= breadth_length(track.definition.max, available, definite);
                     if(eligible(track.definition) && !capped)
                     {
                         ++growable;
@@ -127,8 +127,8 @@ namespace litehtml
                 auto addition = (contribution - current) / growable;
                 for(int index = first; index < last; ++index)
                 {
-                    auto& track     = tracks[static_cast<size_t>(index)];
-                    auto  type      = track.definition.min.type;
+                    auto& track = tracks[static_cast<size_t>(index)];
+                    auto  type  = track.definition.min.type;
                     if(!eligible(track.definition))
                     {
                         continue;
@@ -819,7 +819,7 @@ namespace litehtml
                     return;
                 }
             }
-            const auto contribution = std::max(item->height(), automatic_minimum);
+            const auto  contribution = std::max(item->height(), automatic_minimum);
             const auto& item_css     = item->css();
             if(is_scrollable_overflow(item_css.get_overflow_y()) && item_css.get_height().is_auto_or_none() &&
                item_css.get_min_height().is_auto_or_none() &&
@@ -959,7 +959,7 @@ namespace litehtml
             context.height.type = containing_block_context::cbc_value_type_absolute;
             const bool child_subgrid_columns = children[index]->is_subgrid(true);
             const bool child_subgrid_rows    = children[index]->is_subgrid(false);
-            auto       horizontal         = children[index]->css().get_grid_justify_self();
+            auto       horizontal            = children[index]->css().get_grid_justify_self();
             if(horizontal == flex_align_items_auto)
             {
                 horizontal = css().get_grid_justify_items();
@@ -995,8 +995,7 @@ namespace litehtml
                 context.size_mode          |= containing_block_context::size_mode_exact_width;
             }
             const bool auto_width = children[index]->css().get_width().is_auto_or_none();
-            const bool is_table =
-                is_one_of(children[index]->css().get_display(), display_table, display_inline_table);
+            const bool is_table = is_one_of(children[index]->css().get_display(), display_table, display_inline_table);
             if(!stretch_width && auto_width && !children[index]->src_el()->is_replaced())
             {
                 auto natural                = std::min(area_width, children[index]->get_intrinsic_max_size().width);
@@ -1009,10 +1008,10 @@ namespace litehtml
                       !children[index]->src_el()->is_replaced())
             {
                 // Tables and buttons shrink to fit an auto width, so stretch them explicitly.
-                context.width.value        = std::max(0_px, area_width - children[index]->content_offset_width() +
+                context.width.value         = std::max(0_px, area_width - children[index]->content_offset_width() +
                                                                  children[index]->box_sizing_width());
-                context.render_width.value = context.width.value;
-                context.size_mode         |= containing_block_context::size_mode_exact_width;
+                context.render_width.value  = context.width.value;
+                context.size_mode          |= containing_block_context::size_mode_exact_width;
             }
             if((child_subgrid_rows || (stretch_height && children[index]->css().get_height().is_auto_or_none())) &&
                !children[index]->src_el()->is_replaced())

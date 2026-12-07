@@ -15,7 +15,7 @@ namespace litehtml
 {
 
     static std::unordered_map<std::string, string_id> map;
-    static std::vector<std::string>         array;
+    static std::vector<std::string>                   array;
 
     static int init()
     {

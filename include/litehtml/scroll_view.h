@@ -8,8 +8,8 @@ namespace litehtml
     class scroll_view : std::enable_shared_from_this<scroll_view>
     {
       protected:
-        position m_viewport;    // Viewport position and size
-        size     m_scroll_size; // Size of the scrollable area, not the viewport
+        position m_viewport;            // Viewport position and size
+        size     m_scroll_size;         // Size of the scrollable area, not the viewport
         pixel_t  m_left         = 0_px; // Horizontal scroll position
         pixel_t  m_top          = 0_px; // Vertical scroll position
         pixel_t  m_min_left     = 0_px;

@@ -102,9 +102,9 @@ litehtml::render_item::render_item(std::shared_ptr<element> _src_el) :
 
 litehtml::borders litehtml::render_item::css_styled_borders() const
 {
-    const auto& css_borders = src_el()->css().get_borders();
-    const auto  fm          = css().get_font_metrics();
-    document::ptr doc       = src_el()->get_document();
+    const auto&   css_borders = src_el()->css().get_borders();
+    const auto    fm          = css().get_font_metrics();
+    document::ptr doc         = src_el()->get_document();
 
     borders ret;
     ret.left.width   = doc->to_pixels(css_borders.left.width, fm, 0_px);
@@ -151,8 +151,8 @@ void litehtml::render_item::update_height_dependency(uint64_t generation)
     {
         return;
     }
-    const auto& style  = css();
-    const bool  flex   = is_one_of(style.get_display(), display_flex, display_inline_flex);
+    const auto& style = css();
+    const bool  flex  = is_one_of(style.get_display(), display_flex, display_inline_flex);
     // A multi-column container's layout depends on whether its height is definite: it changes the
     // used column height and how much content flows into each column.
     m_height_dependent = style.is_multicol_container() || style.get_height().has_percentage() ||
@@ -641,8 +641,7 @@ void litehtml::render_item::calc_outlines(pixel_t parent_width)
     {
         m_padding.top    = m_element->css().get_padding().top.calc_percent(parent_width);
         m_padding.bottom = m_element->css().get_padding().bottom.calc_percent(parent_width);
-    }
-    else
+    } else
     {
         m_padding = margins();
     }
@@ -698,7 +697,7 @@ litehtml::position litehtml::render_item::relative_shift(const containing_block_
     position shift;
     if(src_el()->css().get_position() == element_position_relative)
     {
-        css_offsets offsets = src_el()->css().get_offsets();
+        css_offsets offsets          = src_el()->css().get_offsets();
         const auto  containing_block = parent();
         const bool  rtl              = containing_block && containing_block->css().get_direction() == css_direction_rtl;
         if(!offsets.right.is_predefined() && (offsets.left.is_predefined() || rtl))
@@ -1510,7 +1509,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         // An exact width is specified in the box sizing of the element, like the css width is,
         // because calculate_containing_block_context() subtracts the paddings and the borders
         // from it for a border-box element.
-        position pos = el->m_pos;
+        position pos     = el->m_pos;
         auto     context = containing_block_size.new_width(el->m_pos.width + el->box_sizing_width(),
                                                            containing_block_context::size_mode_exact_width);
         if(el->src_el()->centers_in_flow_content())
@@ -1596,7 +1595,7 @@ void litehtml::render_item::calc_bounds()
 void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pixel_t y, bool transformed_ancestor,
                                                pixel_t* min_x)
 {
-    m_bounds = {content_left(), content_top(), content_width(), content_height()};
+    m_bounds                    = {content_left(), content_top(), content_width(), content_height()};
     const bool scroll_container = uses_overflow_scroll_view();
     if(!scroll_container)
     {
@@ -1635,8 +1634,8 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                 // Negative margins cannot exclude the border box from an element's scrollable overflow.
                 const pixel_t overflow_left  = std::min(left(), content_left());
                 const pixel_t overflow_right = min_x ? std::max(right(), content_right()) : right();
-                sz.width  = std::max(sz.width, x + overflow_right);
-                sz.height = std::max(sz.height, y + bottom());
+                sz.width                     = std::max(sz.width, x + overflow_right);
+                sz.height                    = std::max(sz.height, y + bottom());
                 if(min_x)
                 {
                     *min_x = std::min(*min_x, x + overflow_left);
@@ -1656,7 +1655,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
 
             if(scroll_container)
             {
-                size child_size;
+                size    child_size;
                 pixel_t child_min_x = 0_px;
                 for(const auto& el : m_children)
                 {
@@ -1868,7 +1867,7 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
     const clipping* child_cur_clipping = make_children_clipping(x, y, cur_clipping, own_clipping);
     // Positioned elements are containing blocks for absolutely positioned descendants, so the
     // clipping chain restarts at them. In-flow (static/relative) elements inherit the chain.
-    const clipping* child_abs_clipping = children_abs_clipping(child_cur_clipping, abs_clipping);
+    const clipping* child_abs_clipping   = children_abs_clipping(child_cur_clipping, abs_clipping);
     const clipping* child_fixed_clipping = has_transform() ? child_cur_clipping : fixed_clipping;
 
     for(const auto& el : m_children)

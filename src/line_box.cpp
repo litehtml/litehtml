@@ -292,8 +292,8 @@ std::list<std::unique_ptr<litehtml::line_box_item>> litehtml::line_box::finish(
 
     const pixel_t closing_width  = clone_closing_width();
     m_width                     += closing_width;
-    pixel_t spacing_x = 0_px; // Number of pixels to distribute between elements
-    pixel_t shift_x   = 0_px; // Shift elements by X to apply the text-align
+    pixel_t spacing_x            = 0_px; // Number of pixels to distribute between elements
+    pixel_t shift_x              = 0_px; // Shift elements by X to apply the text-align
 
     switch(m_text_align)
     {

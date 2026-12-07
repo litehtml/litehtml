@@ -552,7 +552,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                     if(el->src_el()->css().get_display() == display_inline_text && !el->src_el()->is_float())
                     {
                         // Plain text can be glued to the adjacent text without a break opportunity.
-                        min_run_width              += el->get_intrinsic_min_size().width;
+                        min_run_width += el->get_intrinsic_min_size().width;
                         m_intrinsic_min_size.width = std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
                     } else
                     {

@@ -122,8 +122,8 @@ namespace litehtml
         _mask_position_, _mask_position_x_, _mask_position_y_, _mask_mode_, _mask_composite_,
 
         // Logical properties are appended here for the same reason.
-        _padding_inline_, _padding_block_, _padding_inline_start_, _padding_inline_end_,
-        _padding_block_start_, _padding_block_end_,
+        _padding_inline_, _padding_block_, _padding_inline_start_, _padding_inline_end_, _padding_block_start_,
+        _padding_block_end_,
 
         _margin_inline_, _margin_block_, _margin_inline_start_, _margin_inline_end_, _margin_block_start_,
         _margin_block_end_,
@@ -136,13 +136,13 @@ namespace litehtml
         _border_inline_, _border_block_, _border_inline_start_, _border_inline_end_, _border_block_start_,
         _border_block_end_,
 
-        _border_inline_width_, _border_inline_style_, _border_inline_color_, _border_block_width_,
-        _border_block_style_, _border_block_color_,
+        _border_inline_width_, _border_inline_style_, _border_inline_color_, _border_block_width_, _border_block_style_,
+        _border_block_color_,
 
         _border_inline_start_width_, _border_inline_start_style_, _border_inline_start_color_,
-        _border_inline_end_width_, _border_inline_end_style_, _border_inline_end_color_,
-        _border_block_start_width_, _border_block_start_style_, _border_block_start_color_,
-        _border_block_end_width_, _border_block_end_style_, _border_block_end_color_,
+        _border_inline_end_width_, _border_inline_end_style_, _border_inline_end_color_, _border_block_start_width_,
+        _border_block_start_style_, _border_block_start_color_, _border_block_end_width_, _border_block_end_style_,
+        _border_block_end_color_,
 
         // Interaction media features are appended here for the same reason.
         _any_hover_, _pointer_, _any_pointer_, _coarse_, _fine_,

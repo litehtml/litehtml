@@ -58,31 +58,31 @@ namespace litehtml
         using weak_ptr = std::weak_ptr<document>;
 
       private:
-        std::shared_ptr<element>                m_root;
-        std::shared_ptr<render_item>            m_root_render;
-        document_container*                     m_container;
-        fonts_map                               m_fonts;
-        css_text::vector                        m_css;
-        litehtml::css                           m_styles;
-        litehtml::web_color                     m_def_color;
-        litehtml::css                           m_master_css;
-        litehtml::css                           m_user_css;
-        litehtml::size                          m_size;
-        std::optional<pixel_t>                  m_render_width;
-        position::vector                        m_fixed_boxes;
-        std::shared_ptr<element>                m_over_element;
-        std::shared_ptr<element>                m_active_element;
-        std::weak_ptr<element>                  m_focused_element;
-        media_query_list_list::vector           m_media_lists;
-        media_features                          m_media;
-        std::string                             m_lang;
-        std::string                             m_culture;
-        std::string                             m_text;
-        document_mode                           m_mode              = no_quirks_mode;
-        bool                                    m_finalized         = false;
-        bool                                    m_focus_visible     = false;
-        bool                                    m_redraw_requested  = false;
-        uint64_t                                m_layout_generation = 0;
+        std::shared_ptr<element>      m_root;
+        std::shared_ptr<render_item>  m_root_render;
+        document_container*           m_container;
+        fonts_map                     m_fonts;
+        css_text::vector              m_css;
+        litehtml::css                 m_styles;
+        litehtml::web_color           m_def_color;
+        litehtml::css                 m_master_css;
+        litehtml::css                 m_user_css;
+        litehtml::size                m_size;
+        std::optional<pixel_t>        m_render_width;
+        position::vector              m_fixed_boxes;
+        std::shared_ptr<element>      m_over_element;
+        std::shared_ptr<element>      m_active_element;
+        std::weak_ptr<element>        m_focused_element;
+        media_query_list_list::vector m_media_lists;
+        media_features                m_media;
+        std::string                   m_lang;
+        std::string                   m_culture;
+        std::string                   m_text;
+        document_mode                 m_mode              = no_quirks_mode;
+        bool                          m_finalized         = false;
+        bool                          m_focus_visible     = false;
+        bool                          m_redraw_requested  = false;
+        uint64_t                      m_layout_generation = 0;
 
       public:
         document(document_container* objContainer);
@@ -107,16 +107,15 @@ namespace litehtml
         {
             return m_def_color;
         }
-        void                       cvt_units(css_length& val, const font_metrics& metrics, pixel_t size) const;
-        pixel_t                    to_pixels(const css_length& val, const font_metrics& metrics, pixel_t size) const;
-        pixel_t                    width() const;
-        pixel_t                    height() const;
-        pixel_t                    content_width() const;
-        pixel_t                    content_height() const;
-        void                       add_stylesheet(const char* str, const char* baseurl, const char* media,
-                                                  const char* url = nullptr);
-        bool                       on_mouse_over(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
-                                                 const std::function<void(const position&)>& redraw_box);
+        void    cvt_units(css_length& val, const font_metrics& metrics, pixel_t size) const;
+        pixel_t to_pixels(const css_length& val, const font_metrics& metrics, pixel_t size) const;
+        pixel_t width() const;
+        pixel_t height() const;
+        pixel_t content_width() const;
+        pixel_t content_height() const;
+        void    add_stylesheet(const char* str, const char* baseurl, const char* media, const char* url = nullptr);
+        bool    on_mouse_over(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
+                              const std::function<void(const position&)>& redraw_box);
         std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,
                                              pixel_t client_y) const;
         bool                       on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
@@ -211,28 +210,26 @@ namespace litehtml
         // Regenerates all ::before/::after content in document order, resolving the quote keywords of the
         // `content` property against the document-wide quote nesting level. Returns true when any content
         // was regenerated.
-        bool                         resolve_generated_quotes();
-        void                         resolve_generated_quotes_in(element* el, int& quote_depth, bool& regenerated);
-        void                         fix_tables_layout();
+        bool resolve_generated_quotes();
+        void resolve_generated_quotes_in(element* el, int& quote_depth, bool& regenerated);
+        void fix_tables_layout();
         // One stage of CSS 2.1 17.2.1 for one box. Each returns true when the tree changed.
         bool drop_irrelevant_table_boxes(const std::shared_ptr<render_item>& box);
         bool fix_table_child_wrappers(const std::shared_ptr<render_item>& box);
         bool fix_table_cell_rows(const std::shared_ptr<render_item>& box);
         bool fix_table_parents(const std::shared_ptr<render_item>& box);
-        bool walk_render_tree(const std::shared_ptr<render_item>&                                      box,
+        bool walk_render_tree(const std::shared_ptr<render_item>&                             box,
                               const std::function<bool(const std::shared_ptr<render_item>&)>& process);
         // Wrappers for the anonymous boxes of CSS 2.1 17.2.1.
         std::shared_ptr<render_item> create_anonymous_table_box(const std::shared_ptr<render_item>& parent,
                                                                 style_display                       display);
-        bool wrap_children_in_anonymous_box(const std::shared_ptr<render_item>&               parent,
-                                            style_display                                     wrapper_display,
+        bool wrap_children_in_anonymous_box(const std::shared_ptr<render_item>& parent, style_display wrapper_display,
                                             const std::vector<std::shared_ptr<render_item>>& items);
-        bool wrap_improper_children(const std::shared_ptr<render_item>&     box,
+        bool wrap_improper_children(const std::shared_ptr<render_item>&       box,
                                     const std::function<bool(style_display)>& is_content,
                                     style_display                             wrapper_display);
-        bool wrap_siblings(const std::shared_ptr<render_item>&     el,
-                           const std::function<bool(style_display)>& in_run,
-                           style_display                             wrapper_display);
+        bool wrap_siblings(const std::shared_ptr<render_item>& el, const std::function<bool(style_display)>& in_run,
+                           style_display wrapper_display);
     };
 
     inline std::shared_ptr<element> document::root()

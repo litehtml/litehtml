@@ -25,9 +25,9 @@ namespace litehtml
         pixel_t                      bottom;
         // Distance from the row's top to its baseline (CSS 2.1 17.5.3). The bottom of the row is
         // used when no cell of the row is aligned at the baseline.
-        pixel_t                      baseline;
-        css_length                   css_height;
-        pixel_t                      min_height;
+        pixel_t    baseline;
+        css_length css_height;
+        pixel_t    min_height;
 
         table_row()
         {
@@ -176,8 +176,8 @@ namespace litehtml
         pixel_t                      width;
         pixel_t                      height;
         // Distance from the top of the cell's row to the cell's baseline (CSS 2.1 17.5.3).
-        pixel_t                      baseline;
-        margins                      borders;
+        pixel_t baseline;
+        margins borders;
 
         table_cell()
         {
@@ -332,10 +332,10 @@ namespace litehtml
                                  pixel_t& min_table_width, pixel_t& max_table_width);
         pixel_t calc_fixed_table_width(pixel_t table_width, pixel_t& min_table_width, pixel_t& max_table_width);
         void calc_horizontal_positions(const margins& table_borders, border_collapse bc, pixel_t bdr_space_x, bool rtl);
-        void    calc_vertical_positions(const margins& table_borders, border_collapse bc, pixel_t bdr_space_y);
-        void    calc_collapsed_borders(const borders& table_borders, const std::vector<borders>& column_borders,
-                                       const std::vector<borders>& column_group_borders, bool rtl);
-        void    calc_rows_height(pixel_t blockHeight, pixel_t borderSpacingY);
+        void calc_vertical_positions(const margins& table_borders, border_collapse bc, pixel_t bdr_space_y);
+        void calc_collapsed_borders(const borders& table_borders, const std::vector<borders>& column_borders,
+                                    const std::vector<borders>& column_group_borders, bool rtl);
+        void calc_rows_height(pixel_t blockHeight, pixel_t borderSpacingY);
     };
 } // namespace litehtml
 

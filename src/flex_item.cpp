@@ -503,7 +503,7 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
     const pixel_t captions_height = is_table ? el->captions_height() : 0_px;
     // A table's height and flex-basis size the table box; the flex item is the table wrapper box,
     // which also contains the captions (CSS 2.1 17.4). box-sizing applies to the table box.
-    const pixel_t table_offsets = el->content_offset_height() - el->get_margins().height();
+    const pixel_t table_offsets  = el->content_offset_height() - el->get_margins().height();
     const auto    table_box_size = [&](pixel_t value) {
         if(el->css().get_box_sizing() == box_sizing_border_box)
         {
@@ -603,7 +603,7 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
         } else
         {
             const pixel_t basis = el->css().get_flex_basis().val();
-            base_size           = is_table ? table_box_size(basis) + captions_height : basis + el->render_offset_height();
+            base_size = is_table ? table_box_size(basis) + captions_height : basis + el->render_offset_height();
         }
     }
 

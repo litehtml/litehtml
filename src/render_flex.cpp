@@ -181,7 +181,7 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         sum_cross_size += cross_gap * static_cast<int>(m_lines.size() - 1);
     }
 
-    pixel_t free_cross_size = 0_px;
+    pixel_t    free_cross_size = 0_px;
     const bool reverse_cross   = (css().get_flex_wrap() == flex_wrap_wrap_reverse) != logical_cross_reverse;
     if(fit_container && container_main_size == 0_px)
     {
@@ -386,8 +386,8 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
             pixel_t cross_pos =
                 static_cross_position(align, cross_free, reverse_cross, logical_cross_reverse,
                                       !is_row_direction && el->css().get_direction() == css_direction_rtl);
-            el->pos().x        = (is_row_direction ? main_pos : cross_pos) + el->content_offset_left();
-            el->pos().y        = (is_row_direction ? cross_pos : main_pos) + el->content_offset_top();
+            el->pos().x = (is_row_direction ? main_pos : cross_pos) + el->content_offset_left();
+            el->pos().y = (is_row_direction ? cross_pos : main_pos) + el->content_offset_top();
         }
     }
 
@@ -420,7 +420,7 @@ std::list<litehtml::flex_line> litehtml::render_item_flex::get_lines(
     }
     reverse_main = reverse_main != logical_main_reverse;
 
-    std::list<flex_line>                  lines;
+    std::list<flex_line> lines;
     flex_line line(reverse_main, reverse_cross, logical_main_reverse, logical_cross_reverse, !is_row_direction,
                    main_gap);
     std::list<std::shared_ptr<flex_item>> items;

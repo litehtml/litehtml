@@ -1119,10 +1119,10 @@ void litehtml::table_grid::calc_collapsed_borders(const borders&              ta
     };
 
     m_collapsed_borders.assign(owners.size(), borders());
-    m_collapsed_top    = 0_px;
-    m_collapsed_bottom = 0_px;
-    m_collapsed_left   = 0_px;
-    m_collapsed_right  = 0_px;
+    m_collapsed_top       = 0_px;
+    m_collapsed_bottom    = 0_px;
+    m_collapsed_left      = 0_px;
+    m_collapsed_right     = 0_px;
     const auto start_side = rtl ? &borders::right : &borders::left;
     const auto end_side   = rtl ? &borders::left : &borders::right;
     for(int row = 0; row < m_rows_count; row++)
@@ -1284,12 +1284,11 @@ void litehtml::table_grid::calc_collapsed_borders(const borders&              ta
             {
                 continue;
             }
-            const borders& collapsed = m_collapsed_borders[row * m_cols_count + col];
-            const pixel_t  half      = (collapsed.left.width + collapsed.right.width) / 2;
-            m_columns[col].css_width_offset =
-                c->el->css().get_box_sizing() == box_sizing_content_box
-                    ? c->el->get_paddings().width() + half
-                    : half - c->borders.left - c->borders.right;
+            const borders& collapsed        = m_collapsed_borders[row * m_cols_count + col];
+            const pixel_t  half             = (collapsed.left.width + collapsed.right.width) / 2;
+            m_columns[col].css_width_offset = c->el->css().get_box_sizing() == box_sizing_content_box
+                                                  ? c->el->get_paddings().width() + half
+                                                  : half - c->borders.left - c->borders.right;
         }
     }
 }

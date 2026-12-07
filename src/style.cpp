@@ -247,63 +247,62 @@ namespace litehtml
     };
 
     std::map<string_id, std::vector<string_id>> shorthands = {
-        {_font_,            {_font_style_, _font_variant_, _font_weight_, _font_size_, _line_height_, _font_family_}  },
+        {_font_,                {_font_style_, _font_variant_, _font_weight_, _font_size_, _line_height_, _font_family_}  },
 
         {_background_,
          {_background_color_, _background_position_x_, _background_position_y_, _background_repeat_,
           _background_attachment_, _background_image_, _background_image_baseurl_, _background_size_,
-          _background_origin_, _background_clip_}                                                                     },
+          _background_origin_, _background_clip_}                                                                         },
 
         {_mask_,
          {_mask_image_, _mask_image_baseurl_, _mask_position_x_, _mask_position_y_, _mask_size_, _mask_repeat_,
-          _mask_origin_, _mask_clip_, _mask_mode_, _mask_composite_}                                                  },
+          _mask_origin_, _mask_clip_, _mask_mode_, _mask_composite_}                                                      },
 
-        {_list_style_,      {_list_style_image_, _list_style_image_baseurl_, _list_style_position_, _list_style_type_}},
+        {_list_style_,          {_list_style_image_, _list_style_image_baseurl_, _list_style_position_, _list_style_type_}},
 
-        {_margin_,          {_margin_top_, _margin_right_, _margin_bottom_, _margin_left_}                            },
-        {_padding_,         {_padding_top_, _padding_right_, _padding_bottom_, _padding_left_}                        },
-        {_inset_,           {_top_, _right_, _bottom_, _left_}                                                         },
+        {_margin_,              {_margin_top_, _margin_right_, _margin_bottom_, _margin_left_}                            },
+        {_padding_,             {_padding_top_, _padding_right_, _padding_bottom_, _padding_left_}                        },
+        {_inset_,               {_top_, _right_, _bottom_, _left_}                                                        },
 
-        {_border_width_,    {_border_top_width_, _border_right_width_, _border_bottom_width_, _border_left_width_}    },
-        {_border_style_,    {_border_top_style_, _border_right_style_, _border_bottom_style_, _border_left_style_}    },
-        {_border_color_,    {_border_top_color_, _border_right_color_, _border_bottom_color_, _border_left_color_}    },
-        {_border_top_,      {_border_top_width_, _border_top_style_, _border_top_color_}                              },
-        {_border_right_,    {_border_right_width_, _border_right_style_, _border_right_color_}                        },
-        {_border_bottom_,   {_border_bottom_width_, _border_bottom_style_, _border_bottom_color_}                     },
-        {_border_left_,     {_border_left_width_, _border_left_style_, _border_left_color_}                           },
+        {_border_width_,        {_border_top_width_, _border_right_width_, _border_bottom_width_, _border_left_width_}    },
+        {_border_style_,        {_border_top_style_, _border_right_style_, _border_bottom_style_, _border_left_style_}    },
+        {_border_color_,        {_border_top_color_, _border_right_color_, _border_bottom_color_, _border_left_color_}    },
+        {_border_top_,          {_border_top_width_, _border_top_style_, _border_top_color_}                              },
+        {_border_right_,        {_border_right_width_, _border_right_style_, _border_right_color_}                        },
+        {_border_bottom_,       {_border_bottom_width_, _border_bottom_style_, _border_bottom_color_}                     },
+        {_border_left_,         {_border_left_width_, _border_left_style_, _border_left_color_}                           },
         {_border_inline_start_,
-         {_border_inline_start_width_, _border_inline_start_style_, _border_inline_start_color_}},
-        {_border_inline_end_,
-         {_border_inline_end_width_, _border_inline_end_style_, _border_inline_end_color_}},
+         {_border_inline_start_width_, _border_inline_start_style_, _border_inline_start_color_}                          },
+        {_border_inline_end_,   {_border_inline_end_width_, _border_inline_end_style_, _border_inline_end_color_}         },
         {_border_,
          {_border_top_width_, _border_right_width_, _border_bottom_width_, _border_left_width_, _border_top_style_,
           _border_right_style_, _border_bottom_style_, _border_left_style_, _border_top_color_, _border_right_color_,
-          _border_bottom_color_, _border_left_color_}                                                                 },
+          _border_bottom_color_, _border_left_color_}                                                                     },
 
-        {_outline_,         {_outline_width_, _outline_style_, _outline_color_}                                       },
+        {_outline_,             {_outline_width_, _outline_style_, _outline_color_}                                       },
 
         {_box_shadow_,
-         {_box_shadow_color_, _box_shadow_offset_, _box_shadow_blur_, _box_shadow_spread_, _box_shadow_position_}     },
+         {_box_shadow_color_, _box_shadow_offset_, _box_shadow_blur_, _box_shadow_spread_, _box_shadow_position_}         },
 
-        {_flex_,            {_flex_grow_, _flex_shrink_, _flex_basis_}                                                },
-        {_flex_flow_,       {_flex_direction_, _flex_wrap_}                                                           },
+        {_flex_,                {_flex_grow_, _flex_shrink_, _flex_basis_}                                                },
+        {_flex_flow_,           {_flex_direction_, _flex_wrap_}                                                           },
 
         {_grid_,
          {_grid_template_rows_, _grid_template_columns_, _grid_template_areas_, _grid_auto_rows_, _grid_auto_columns_,
-          _grid_auto_flow_}                                                                                           },
-        {_grid_template_,   {_grid_template_rows_, _grid_template_columns_, _grid_template_areas_}                    },
-        {_grid_area_,       {_grid_row_start_, _grid_column_start_, _grid_row_end_, _grid_column_end_}                },
-        {_grid_column_,     {_grid_column_start_, _grid_column_end_}                                                  },
-        {_grid_row_,        {_grid_row_start_, _grid_row_end_}                                                        },
-        {_gap_,             {_row_gap_, _column_gap_}                                                                 },
-        {_overflow_,        {_overflow_x_, _overflow_y_}                                                              },
+          _grid_auto_flow_}                                                                                               },
+        {_grid_template_,       {_grid_template_rows_, _grid_template_columns_, _grid_template_areas_}                    },
+        {_grid_area_,           {_grid_row_start_, _grid_column_start_, _grid_row_end_, _grid_column_end_}                },
+        {_grid_column_,         {_grid_column_start_, _grid_column_end_}                                                  },
+        {_grid_row_,            {_grid_row_start_, _grid_row_end_}                                                        },
+        {_gap_,                 {_row_gap_, _column_gap_}                                                                 },
+        {_overflow_,            {_overflow_x_, _overflow_y_}                                                              },
 
         {_text_decoration_,
-         {_text_decoration_color_, _text_decoration_line_, _text_decoration_style_, _text_decoration_thickness_}      },
-        {_text_emphasis_,   {_text_emphasis_style_, _text_emphasis_color_}                                            },
+         {_text_decoration_color_, _text_decoration_line_, _text_decoration_style_, _text_decoration_thickness_}          },
+        {_text_emphasis_,       {_text_emphasis_style_, _text_emphasis_color_}                                            },
 
-        {_columns_,         {_column_count_, _column_width_}                                                          },
-        {_column_rule_,     {_column_rule_width_, _column_rule_style_, _column_rule_color_}                           },
+        {_columns_,             {_column_count_, _column_width_}                                                          },
+        {_column_rule_,         {_column_rule_width_, _column_rule_style_, _column_rule_color_}                           },
     };
 
     void style::add(const std::string& txt, const std::string& baseurl, document_container* container)
@@ -539,9 +538,8 @@ namespace litehtml
                     return keyword == "overlay" ? std::optional<int>{overflow_auto}
                                                 : css_values(overflow_strings).value_index(keyword);
                 };
-                const auto first = is_one_of(ident, "initial", "unset")
-                                       ? std::optional<int>{overflow_visible}
-                                       : parse_overflow(value.front().ident());
+                const auto first  = is_one_of(ident, "initial", "unset") ? std::optional<int>{overflow_visible}
+                                                                         : parse_overflow(value.front().ident());
                 const auto second = value.size() == 2 ? parse_overflow(value[1].ident()) : first;
                 if(first && second)
                 {
@@ -3313,7 +3311,7 @@ namespace litehtml
 
     const property_value* style::find_property(string_id name, css_direction direction) const
     {
-        auto it = m_properties.find(name);
+        auto       it      = m_properties.find(name);
         const auto logical = m_properties.find(logical_inline_for_physical(name, direction));
         if(logical != m_properties.end() && logical != it &&
            (it == m_properties.end() || cascade_wins(logical->second, it->second)))

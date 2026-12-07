@@ -162,11 +162,14 @@ namespace litehtml
             return std::nullopt;
         }
         // Sets the selected state of an option.
-        virtual void        set_selected(bool /*selected*/) {}
+        virtual void set_selected(bool /*selected*/) {}
         // Returns this option group's label, falling back to its label attribute.
         virtual std::string get_option_group_label() const;
         // Center in-flow content in spare block height, independently of outer vertical-align.
-        virtual bool centers_in_flow_content() const { return false; }
+        virtual bool centers_in_flow_content() const
+        {
+            return false;
+        }
         // Line height of the single line of text a form control paints vertically centred in its content
         // box. Zero for controls without such a line, which are aligned by their bottom margin edge.
         virtual pixel_t centered_text_line_height() const;
@@ -224,7 +227,7 @@ namespace litehtml
         virtual void              add_style(const style& style);
         virtual const background* get_background(bool own_only = false);
         // Gets the computed custom property tokens, including inherited values; returns false if unavailable.
-        virtual bool              get_custom_property(string_id /*name*/, css_token_vector& /*result*/) const
+        virtual bool get_custom_property(string_id /*name*/, css_token_vector& /*result*/) const
         {
             return false;
         }
