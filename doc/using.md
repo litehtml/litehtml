@@ -157,13 +157,39 @@ The render is repeated when:
 * the media features or the language changed (```media_changed```, ```lang_changed```) and the
   styles had to be re-applied - this also rebuilds the render tree;
 * a table resolved different collapsed borders, because the intrinsic sizes of its cells depend
-  on them.
+  on them;
+* the layout cache was invalidated with ```document::invalidate_layout_cache()```, for example
+  because an image used by the layout finished loading.
 
 The shortcuts rely on litehtml knowing about the change. If your application modifies the element
 tree directly (for example with ```element::set_attr``` followed by ```refresh_styles```), the
 document cannot see it: call ```render``` instead of ```render_if_needed```, or use the document
-functions listed above, which track the changes for you. For the same reason asynchronous image
-loads must trigger a real ```render``` when the new image changes the layout.
+functions listed above, which track the changes for you.
+
+```render``` itself reuses the intrinsic sizes cached by the previous render, so a change litehtml
+cannot observe must also be announced with ```document::invalidate_layout_cache()```:
+
+```cpp
+void invalidate_layout_cache();
+```
+
+It marks the cached intrinsic sizes and the last render state stale, so the next ```render```
+recomputes the intrinsic sizes and the next ```render_if_needed``` cannot return the previous
+result. Call it for changes made outside litehtml's update functions; the most common case is an
+image used by the layout that finished loading asynchronously. Replaced elements are sized from
+the decoded image dimensions, and without the invalidation floats, inline blocks, table cells and
+flex items keep the dimensions of the previous render. A lazily loaded image that was laid out as
+0x0, for example, leaves zero-width floats that all overlap and hide each other:
+
+```cpp
+// the image requested with redraw_on_ready=false is decoded now
+m_doc->invalidate_layout_cache();
+m_doc->render(window_width);
+```
+
+A redraw-only image (```redraw_on_ready=true```, for example a CSS background) does not change the
+layout: update it and redraw. Style, DOM (through the document functions above), media and font
+changes invalidate the cache themselves. See [Images](#images) for the container side.
 
 ```render``` always lays the document out again, so it is also the right call when you measure or
 profile the layout itself.
@@ -423,8 +449,13 @@ without re-resolving URLs during layout or drawing.
 For delayed loading, reserve the ID before starting the download. Until ready,
 report zero or placeholder dimensions and draw nothing or a placeholder. Update
 the same entry when decoding completes. If any caller passed
-`redraw_on_ready=false`, call `document::render` and redraw; otherwise a redraw
-is sufficient. The separate inline SVG callbacks retain their existing contract.
+`redraw_on_ready=false`, call `document::invalidate_layout_cache()` and then
+`document::render`, and redraw; otherwise a redraw is sufficient. The
+invalidation is required because `document::render` reuses the intrinsic sizes
+cached by the previous render: without it, floats, inline blocks, table cells
+and flex items keep the placeholder dimensions, so an image laid out as 0x0
+leaves zero-width floats that overlap. The separate inline SVG callbacks retain
+their existing contract.
 
 ## Support for CSS media features
 

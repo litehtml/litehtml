@@ -86,8 +86,9 @@ namespace litehtml
         uint64_t                      m_layout_generation = 0;
 
         // Cached state of the last render. The intrinsic sizes depend only on the computed styles,
-        // the text and the font metrics, not on the render width, so the whole-tree walk that
-        // recomputes them runs only after the styles or the DOM changed.
+        // the text, the font metrics and the dimensions of the loaded images, not on the render
+        // width, so the whole-tree walk that recomputes them runs only after the styles, the DOM,
+        // the media, the fonts or the available images changed.
         bool m_intrinsic_sizes_valid = false;
         // Layout feature flags, maintained while the intrinsic sizes are recomputed: they let
         // render() skip the post-layout passes that would otherwise walk the tree for nothing.
@@ -142,7 +143,8 @@ namespace litehtml
         {
             return m_has_fixed_boxes;
         }
-        // Marks the cached layout state stale after a style, DOM, media or font change.
+        // Marks the cached layout state stale after a style, DOM, media or font change, or after an
+        // image used by the layout finished loading.
         void      invalidate_layout_cache();
         void      draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip);
         web_color get_def_color() const

@@ -566,6 +566,58 @@ namespace
         return ok;
     }
 
+    // A page laid out before its images were decoded must use their dimensions when they arrive:
+    // floats, inline blocks and table cells are sized from the intrinsic sizes cached by render().
+    bool image_layout_invalidation_tests()
+    {
+        bool       ok = true;
+        const auto dir =
+            std::filesystem::temp_directory_path() / ("litehtml-webpage-images-" + std::to_string(getpid()));
+        std::filesystem::create_directories(dir);
+        {
+            std::ofstream(dir / "a.png") << "a";
+            std::ofstream(dir / "b.png") << "b";
+            std::ofstream(dir / "page.html") << "<!doctype html><style>body,ul{margin:0;padding:0}"
+                                                "li{float:left}</style><ul>"
+                                                "<li id=\"first\"><img src=\"a.png\"></li>"
+                                                "<li id=\"second\"><img src=\"b.png\"></li></ul>";
+        }
+        // The decoder blocks until the page is loaded, so the first layout always sees 0x0 images.
+        auto host     = std::make_shared<image_test_host>();
+        auto notifier = std::make_shared<test_notifier>();
+        auto page     = std::make_shared<litebrowser::web_page>(host.get(), notifier, 2);
+        auto loaded   = notifier->loaded.get_future();
+        page->open((dir / "page.html").string(), "");
+        ok &= check(loaded.wait_for(std::chrono::seconds(10)) == std::future_status::ready,
+                    "the image layout page loads");
+        host->release_decoder.set_value();
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while((page->is_downloading() || host->decodes < 2) && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        ok &= check(host->decodes == 2 && !page->is_downloading(), "both layout images are downloaded");
+        // This is what html_widget::render() runs for the render notification of a finished image.
+        page->render(800);
+        litehtml::position first;
+        litehtml::position second;
+        page->run_with_document([&](const std::shared_ptr<litehtml::document>& doc) {
+            if(auto el = doc->root()->select_one("#first"))
+            {
+                first = el->get_placement();
+            }
+            if(auto el = doc->root()->select_one("#second"))
+            {
+                second = el->get_placement();
+            }
+        });
+        ok &= check(first.width == 20_px && second.x == 20_px && second.width == 20_px,
+                    "floated images are laid out with the decoded dimensions after the late render");
+        page->stop_loading();
+        std::filesystem::remove_all(dir);
+        return ok;
+    }
+
     // More font files than cairo-ft keeps open (10), so faces are evicted while other threads use them.
     std::string many_fonts_html(int size_offset)
     {
@@ -700,6 +752,7 @@ int main()
     ok      &= image_id_tests();
     ok      &= request_pool_tests();
     ok      &= single_worker_page_tests();
+    ok      &= image_layout_invalidation_tests();
     ok      &= concurrent_text_tests();
 
     const auto html_path =

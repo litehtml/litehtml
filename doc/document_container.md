@@ -282,7 +282,11 @@ Loading may be synchronous or delayed. **redraw_on_ready** is true when a redraw
 is sufficient, and false when the image's intrinsic dimensions require a new
 layout. For shared asynchronous loads, re-layout takes precedence if any caller
 passes false. On completion, update the resource associated with the same ID and
-notify the host to render/redraw as appropriate.
+notify the host to render/redraw as appropriate. A layout-affecting completion
+must also invalidate the cached layout state with
+`document::invalidate_layout_cache()` before the next render, because the
+document reuses the intrinsic sizes computed by the previous render; see
+[Images](using.md#images).
 
 ### get_image_size
 ```cpp

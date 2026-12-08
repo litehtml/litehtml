@@ -327,6 +327,9 @@ namespace litebrowser
                                 const std::string& err_text, const std::string& url);
         void on_image_downloaded(const std::shared_ptr<image_file>& data, u_int32_t http_status, u_int32_t err_code,
                                  const std::string& err_text, const std::string& url);
+        // The decoded image dimensions are an input of the intrinsic sizes the document caches, so an
+        // image that becomes available for the layout after the last render makes that cache stale.
+        void invalidate_layout_cache();
         void on_pool_update_state();
         void open_internal(const std::string& url, const std::string& fragment,
                            const std::vector<litehtml::form_field>* post_data);

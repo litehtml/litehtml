@@ -1228,6 +1228,15 @@ void litebrowser::web_page::on_page_downloaded(const std::shared_ptr<text_file>&
     m_notify->on_page_loaded(id());
 }
 
+void litebrowser::web_page::invalidate_layout_cache()
+{
+    std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
+    if(m_html)
+    {
+        m_html->invalidate_layout_cache();
+    }
+}
+
 void litebrowser::web_page::on_image_downloaded(const std::shared_ptr<image_file>& data, u_int32_t http_status,
                                                 u_int32_t err_code, const std::string& /*err_text*/,
                                                 const std::string& /*url*/)
@@ -1243,6 +1252,9 @@ void litebrowser::web_page::on_image_downloaded(const std::shared_ptr<image_file
                 m_notify->redraw();
             } else
             {
+                // The image was requested with redraw_on_ready == false, so the document was laid out
+                // without its dimensions. Only a render recomputes the intrinsic sizes from them.
+                invalidate_layout_cache();
                 m_notify->render();
             }
         }
@@ -1267,6 +1279,9 @@ litehtml::uint_ptr litebrowser::web_page::load_image(const std::string& src, con
     const auto reservation = m_images.reserve(url, redraw_on_ready);
     if(reservation.render_ready)
     {
+        // A decoded image is now used by a layout-affecting element, but the document may have been
+        // laid out before it became available.
+        invalidate_layout_cache();
         m_notify->render();
     }
     if(reservation.inserted)
