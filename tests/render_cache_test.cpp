@@ -183,6 +183,30 @@ int main()
         ok &= check(box_width(*doc, "#box") == 150_px, "render_if_needed must keep the current style state");
     }
 
+    // A middle aligned table cell whose laid out content is kept stays where its alignment puts it
+    // when the table is laid out again: a floated table in a cell is measured, then laid out, and
+    // the second pass moved the already aligned content down a second time.
+    {
+        cache_test_container container;
+        const auto           doc =
+            document::createFromString("<style>body{margin:0}table{border-spacing:0}td{padding:0;vertical-align:middle}"
+                                       "p{margin:16px 0;border-top:1px solid #000}</style>"
+                                       "<table><tr><td><div><table align=left><tr><td id=cell><p id=para></p></td></tr>"
+                                       "<tr><td style='width:600px'></td></tr></table></div></td></tr></table>",
+                                       &container);
+        doc->render(800);
+
+        const auto cell = doc->root()->select_one("#cell")->get_placement();
+        const auto para = doc->root()->select_one("#para")->get_placement();
+        ok &= check(cell.y == 0_px && cell.height == 33_px, "the cell is as tall as its paragraph and margins");
+        // The paragraph's content box: below its 16px margin and 1px border
+        ok &= check(para.y - cell.y == 17_px, "content that fills its cell must not be moved by middle alignment");
+
+        doc->render(800);
+        ok &= check(doc->root()->select_one("#para")->get_placement().y == para.y,
+                    "a repeated render must not move the aligned cell content");
+    }
+
     if(ok)
     {
         std::cout << "render cache tests passed\n";
