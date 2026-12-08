@@ -851,6 +851,25 @@ namespace litehtml
             }
             break;
 
+        // fill = <paint> = <color> | <url> [none | <color>]? | none
+        // https://www.w3.org/TR/SVG2/painting.html#SpecifyingPaint
+        // Only the url without a fallback color is supported.
+        case _fill_:
+            if(value.size() == 1)
+            {
+                if(ident == "none")
+                {
+                    add_parsed_property(name, property_value(svg_paint::none(), important));
+                } else if(parse_color(val, clr[0], container))
+                {
+                    add_parsed_property(name, property_value(svg_paint(clr[0]), important));
+                } else if(parse_url(val, str))
+                {
+                    add_parsed_property(name, property_value(svg_paint::from_url(str), important));
+                }
+            }
+            break;
+
             //  =============================  BACKGROUND  =============================
 
         case _background_:

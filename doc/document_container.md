@@ -19,7 +19,7 @@ public:
     virtual void                draw_image(litehtml::uint_ptr hdc, const background_layer& layer, litehtml::uint_ptr image_id, const litehtml::clipping* clip) = 0;
     virtual litehtml::uint_ptr svg_load(const char* svg_code) { return 0; }
     virtual litehtml::size svg_size(litehtml::uint_ptr svg_id) { return {}; }
-    virtual void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos, const litehtml::web_color& current_color, const litehtml::clipping* clip) {}
+    virtual void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos, const litehtml::web_color& current_color, const litehtml::svg_paint& fill, const litehtml::clipping* clip) {}
     virtual void                draw_solid_fill(litehtml::uint_ptr hdc, const background_layer& layer, const web_color& color, const litehtml::clipping* clip) = 0;
     virtual void                draw_linear_gradient(litehtml::uint_ptr hdc, const background_layer& layer, const background_layer::linear_gradient& gradient, const litehtml::clipping* clip) = 0;
     virtual void                draw_radial_gradient(litehtml::uint_ptr hdc, const background_layer& layer, const background_layer::radial_gradient& gradient, const litehtml::clipping* clip) = 0;
@@ -314,11 +314,18 @@ sizing exactly like an image size from [get_image_size](#get_image_size).
 
 ### svg_draw
 ```cpp
-virtual void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos, const litehtml::web_color& current_color, const litehtml::clipping* clip);
+virtual void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos, const litehtml::web_color& current_color, const litehtml::svg_paint& fill, const litehtml::clipping* clip);
 ```
 
 Draw the SVG identified by **svg_id** into **pos**. **current_color** is the computed CSS
-`color` of the SVG element and should be used to resolve SVG `currentColor` values. SVG has no
+`color` of the SVG element and should be used to resolve SVG `currentColor` values. **fill** is
+the computed CSS `fill` of the `<svg>` element: a color (possibly `web_color::current_color`),
+`svg_paint::paint_none`, or `svg_paint::paint_url` with the `url()` argument. It belongs to the
+root of the image and is inherited by the shapes that don't set their own `fill`, so a container
+should replace the root element's fill in the markup with **fill** before parsing or drawing it.
+The `fill` presentation attribute of the element is already part of the computed value, so it
+must not be applied a second time. A color's alpha is not part of the `fill` the image is parsed
+with; apply it as opacity, e.g. through the root's `fill-opacity`. SVG has no
 equivalent of `draw_image`'s `background_layer`; the container is responsible for scaling the
 document into `pos` and honouring the element's `viewBox`/`preserveAspectRatio`. Apply
 **clip** as with the other draw callbacks. A container may treat `svg_draw` as a no-op when it

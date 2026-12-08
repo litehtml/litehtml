@@ -13,6 +13,7 @@ option(LITEHTML_BUILD_STACKING_TESTS "build stacking context hit-test regression
 option(LITEHTML_BUILD_REFLOW_TESTS "build incremental re-layout regression tests" OFF)
 option(LITEHTML_BUILD_FOCUS_TESTS "build focus and keyboard navigation tests" OFF)
 option(LITEHTML_BUILD_CONTROLS_TESTS "build form controls tests" OFF)
+option(LITEHTML_BUILD_SVG_TESTS "build inline SVG tests" OFF)
 option(LITEHTML_BUILD_TABLE_TESTS "build table layout tests" OFF)
 option(LITEHTML_BUILD_CACHE_TESTS "build render cache regression tests" OFF)
 option(LITEHTML_ENABLE_PERF "instrument the render path with the litehtml::perf counters" OFF)
@@ -116,6 +117,7 @@ set(SOURCE_LITEHTML
 	src/url_path.cpp
 	src/utf8_strings.cpp
 	src/web_color.cpp
+	src/svg_paint.cpp
 	src/num_cvt.cpp
 	src/strtod.cpp
 	src/string_id.cpp
@@ -197,6 +199,7 @@ set(HEADER_LITEHTML
 	include/litehtml/media_query.h
 	include/litehtml/os_types.h
 	include/litehtml/style.h
+	include/litehtml/svg_paint.h
 	include/litehtml/stylesheet.h
 	include/litehtml/table.h
 	include/litehtml/types.h
@@ -360,6 +363,14 @@ if(LITEHTML_BUILD_CONTROLS_TESTS)
 	add_test(NAME litehtml-controls-tests COMMAND litehtml-controls-tests)
 endif()
 
+if(LITEHTML_BUILD_SVG_TESTS)
+	enable_testing()
+	add_executable(litehtml-svg-tests tests/svg_test.cpp)
+	target_include_directories(litehtml-svg-tests PRIVATE tests)
+	target_link_libraries(litehtml-svg-tests PRIVATE litehtml)
+	add_test(NAME litehtml-svg-tests COMMAND litehtml-svg-tests)
+endif()
+
 if(LITEHTML_BUILD_TABLE_TESTS)
 	enable_testing()
 	add_executable(litehtml-table-tests tests/table_layout_test.cpp)
@@ -418,7 +429,7 @@ else ()
 	ExternalProject_Add(
 			litehtml-tests
 			GIT_REPOSITORY      https://github.com/litehtml/litehtml-tests.git
-			GIT_TAG             06bb365f132a77b22e6676e147aaa12488560d8d
+			GIT_TAG             ec430e04d3e608a3dae6f9c492db4c957bdef964
 			SOURCE_DIR          "${CMAKE_BINARY_DIR}/litehtml-tests-src"
 			BINARY_DIR          "${CMAKE_BINARY_DIR}/litehtml-tests-build"
 			CMAKE_ARGS          -DLITEHTML_PATH=${CMAKE_CURRENT_SOURCE_DIR}
