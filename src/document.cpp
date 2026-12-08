@@ -36,6 +36,7 @@
 #include "render_item.h"
 #include "render_table.h"
 #include "stylesheet.h"
+#include "perf.h"
 #include "types.h"
 #include <algorithm>
 #include <map>
@@ -633,6 +634,8 @@ namespace litehtml
 
     uint_ptr document::add_font(const font_description& descr, font_metrics* fm)
     {
+        // A new font does not invalidate the cached intrinsic sizes: the metrics are copied into the
+        // computed styles when they are computed, so an already styled document keeps its metrics.
         uint_ptr ret = 0;
 
         std::string key = descr.hash();
@@ -680,11 +683,12 @@ namespace litehtml
         {
             m_render_width = max_width;
         }
+        position viewport;
+        m_container->get_viewport(viewport);
         pixel_t ret = 0_px;
         if(m_root && m_root_render)
         {
-            position viewport;
-            m_container->get_viewport(viewport);
+            LITEHTML_PERF_SCOPE("document::render");
             containing_block_context cb_context;
             cb_context.width         = max_width;
             cb_context.width.type    = containing_block_context::cbc_value_type_absolute;
@@ -693,8 +697,20 @@ namespace litehtml
             cb_context.quirks_height = cb_context.height;
             cb_context.render_width  = cb_context.width;
 
-            m_root_render->reset_translations();
-            m_root_render->update_intrinsic_size();
+            // Only documents that applied a transform carry a translation in m_pos.
+            if(m_translations_applied)
+            {
+                m_root_render->reset_translations();
+                m_translations_applied = false;
+            }
+            if(!m_intrinsic_sizes_valid)
+            {
+                LITEHTML_PERF_SCOPE("render: intrinsic sizes");
+                m_has_transforms  = false;
+                m_has_fixed_boxes = false;
+                m_root_render->update_intrinsic_size();
+                m_intrinsic_sizes_valid = true;
+            }
             ++m_layout_generation;
 
             if(rt == render_fixed_only)
@@ -703,23 +719,67 @@ namespace litehtml
                 m_root_render->render_positioned(rt);
                 m_root_render->apply_translations(rt);
                 m_root_render->calc_bounds();
+                m_translations_applied = m_has_transforms;
             } else
             {
-                ret = m_root_render->render(0_px, 0_px, cb_context, nullptr);
-                m_root_render->ensure_layout_tree();
+                {
+                    LITEHTML_PERF_SCOPE("render: layout");
+                    ret = m_root_render->render(0_px, 0_px, cb_context, nullptr);
+                    m_root_render->ensure_layout_tree();
+                }
                 m_fixed_boxes.clear();
-                m_root_render->render_positioned(rt);
-                m_root_render->apply_translations(rt);
-                m_size.width  = 0;
-                m_size.height = 0;
-                m_root_render->calc_document_size(m_size);
+                {
+                    LITEHTML_PERF_SCOPE("render: positioned");
+                    m_root_render->render_positioned(rt);
+                }
+                {
+                    LITEHTML_PERF_SCOPE("render: bounds");
+                    m_size.width  = 0;
+                    m_size.height = 0;
+                    m_root_render->finalize_layout(m_size, rt);
+                }
+                m_translations_applied = m_has_transforms;
             }
         } else if(rt != render_fixed_only)
         {
             m_size = {};
             m_fixed_boxes.clear();
         }
+
+        // Only a complete render with a valid intrinsic size cache is a reusable state for
+        // render_if_needed(); a table may have invalidated the cache while it was laid out.
+        m_last_render.valid =
+            rt == render_all && m_root != nullptr && m_root_render != nullptr && m_intrinsic_sizes_valid;
+        m_last_render.width           = max_width;
+        m_last_render.viewport_height = viewport.height;
+        m_last_render.generation      = m_state_generation;
+        m_last_render.result          = ret;
         return ret;
+    }
+
+    pixel_t document::render_if_needed(pixel_t max_width, render_type rt)
+    {
+        position viewport;
+        m_container->get_viewport(viewport);
+        if(rt == render_all && m_last_render.valid && m_last_render.width == max_width &&
+           m_last_render.viewport_height == viewport.height && m_last_render.generation == m_state_generation)
+        {
+            return m_last_render.result;
+        }
+        return render(max_width, rt);
+    }
+
+    void document::note_layout_features(const css_properties& style)
+    {
+        m_has_transforms  = m_has_transforms || !style.get_transform().empty();
+        m_has_fixed_boxes = m_has_fixed_boxes || style.get_position() == element_position_fixed;
+    }
+
+    void document::invalidate_layout_cache()
+    {
+        m_intrinsic_sizes_valid = false;
+        m_last_render.valid     = false;
+        ++m_state_generation;
     }
 
     void document::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip)
@@ -1449,6 +1509,9 @@ namespace litehtml
 
     void document::rebuild_render_tree()
     {
+        LITEHTML_PERF_COUNT("document: render tree rebuilds");
+        // New render items have no computed intrinsic sizes and no layout yet.
+        invalidate_layout_cache();
         // Reuse scroll state for surviving boxes; layout will clamp it to their new sizes.
         std::map<element::ptr, std::shared_ptr<scroll_view>> scroll_views;
         const auto save_scroll_views = [&](const auto& self, const std::shared_ptr<render_item>& item) -> void {
@@ -1503,6 +1566,11 @@ namespace litehtml
         {
             // The quote text of the generated content changed, so the render tree has to be rebuilt.
             update.render_tree_changed = true;
+        }
+        if(update.render_tree_changed || update.layout_changed)
+        {
+            // The cached intrinsic sizes and the layout feature flags describe the old styles.
+            invalidate_layout_cache();
         }
 
         const auto redraw_everything = [&]() {
@@ -1638,7 +1706,15 @@ namespace litehtml
             return box;
         };
 
-        m_root_render->reset_translations();
+        if(m_translations_applied)
+        {
+            m_root_render->reset_translations();
+            m_translations_applied = false;
+        }
+        // A style change may add a transform even when the document had none before; the flags are
+        // recomputed by the next full render.
+        m_has_transforms  = true;
+        m_has_fixed_boxes = true;
         ++m_layout_generation;
         for(const auto& root : roots)
         {
@@ -1669,9 +1745,9 @@ namespace litehtml
         // Positioned descendants and fixed boxes may depend on the new layout of the subtrees.
         m_fixed_boxes.clear();
         m_root_render->render_positioned(render_all);
-        m_root_render->apply_translations(render_all);
         m_size = {};
-        m_root_render->calc_document_size(m_size);
+        m_root_render->finalize_layout(m_size, render_all);
+        m_translations_applied = m_has_transforms;
 
         // Report the new areas; the old ones were reported before the styles were recomputed.
         for(const auto& root : roots)

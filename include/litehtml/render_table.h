@@ -74,6 +74,9 @@ namespace litehtml
         // Resolves the collapsed borders and gives the table the half of the outer ones that its box
         // holds (CSS 2.1 17.6.2); restores the style's borders in the separated model.
         void update_collapsed_borders();
+        // Gives every cell the outlines of its style again; the previous layout left the cells with
+        // the collapsed halves of their borders, which the table's width measurement does not expect.
+        void reset_cell_outlines();
         // Sets the box a part's background is positioned in and the cell areas it is painted over
         // (CSS 2.1 17.5.1).
         void fill_part_paint_boxes(const part_paint_area& area, pixel_t top_offset);

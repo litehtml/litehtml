@@ -49,6 +49,7 @@ namespace litehtml
 
     class html_tag;
     class render_item;
+    class css_properties;
     struct styles_update;
 
     class document : public std::enable_shared_from_this<document>
@@ -84,6 +85,29 @@ namespace litehtml
         bool                          m_redraw_requested  = false;
         uint64_t                      m_layout_generation = 0;
 
+        // Cached state of the last render. The intrinsic sizes depend only on the computed styles,
+        // the text and the font metrics, not on the render width, so the whole-tree walk that
+        // recomputes them runs only after the styles or the DOM changed.
+        bool m_intrinsic_sizes_valid = false;
+        // Layout feature flags, maintained while the intrinsic sizes are recomputed: they let
+        // render() skip the post-layout passes that would otherwise walk the tree for nothing.
+        bool m_has_transforms  = false;
+        bool m_has_fixed_boxes = false;
+        // Non-zero translations are part of m_pos after a render with transforms.
+        bool m_translations_applied = false;
+        // Bumped by every change that can affect the layout, the bounds or the drawing order.
+        uint64_t m_state_generation = 0;
+        // Inputs and result of the last successful render, used by render_if_needed().
+        struct render_state
+        {
+            pixel_t  width           = 0;
+            pixel_t  viewport_height = 0;
+            uint64_t generation      = 0;
+            pixel_t  result          = 0;
+            bool     valid           = false;
+        };
+        render_state m_last_render;
+
       public:
         document(document_container* objContainer);
         virtual ~document();
@@ -100,8 +124,26 @@ namespace litehtml
         {
             return m_layout_generation;
         }
-        uint_ptr  get_font(const font_description& descr, font_metrics* fm);
-        pixel_t   render(pixel_t max_width, render_type rt = render_all);
+        uint_ptr get_font(const font_description& descr, font_metrics* fm);
+        pixel_t  render(pixel_t max_width, render_type rt = render_all);
+        // Like render(), but returns the previous result when nothing that affects the layout changed
+        // since the last render: same render width, same viewport height and no style, DOM, media or
+        // font change. render() always lays the document out again.
+        pixel_t render_if_needed(pixel_t max_width, render_type rt = render_all);
+        // Called for every render item while the intrinsic sizes are recomputed; keeps the layout
+        // feature flags that let render() skip unnecessary post-layout passes up to date.
+        void note_layout_features(const css_properties& style);
+        // True when some render item carries a css transform or may be a viewport fixed box.
+        bool layout_has_transforms() const
+        {
+            return m_has_transforms;
+        }
+        bool layout_has_fixed_boxes() const
+        {
+            return m_has_fixed_boxes;
+        }
+        // Marks the cached layout state stale after a style, DOM, media or font change.
+        void      invalidate_layout_cache();
         void      draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip);
         web_color get_def_color() const
         {

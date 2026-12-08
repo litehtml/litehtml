@@ -2,6 +2,7 @@
 #include "css_values.h"
 #include "document.h"
 #include "document_container.h"
+#include "perf.h"
 #include "types.h"
 #include <algorithm>
 #include <memory>
@@ -204,6 +205,14 @@ void litehtml::render_item::update_height_dependency(uint64_t generation)
     }
 }
 
+void litehtml::render_item::invalidate_intrinsic_sizes() const
+{
+    if(const document::ptr doc = src_el()->get_document())
+    {
+        doc->invalidate_layout_cache();
+    }
+}
+
 void litehtml::render_item::update_intrinsic_size()
 {
     m_intrinsic_max_size.width  = 0_px;
@@ -217,6 +226,9 @@ void litehtml::render_item::update_intrinsic_size()
 
     document::ptr doc = src_el()->get_document();
     auto          fm  = css().get_font_metrics();
+
+    // Collect the layout features the post-layout passes depend on while the whole tree is visited.
+    doc->note_layout_features(css());
 
     // Calculate outlines for this element first, because it is needed for intrisict size calculation
     // Percent based outlines should be calculated to the zero
@@ -482,6 +494,7 @@ litehtml::pixel_t litehtml::render_item::execute_render(pixel_t x, pixel_t y,
     m_pos.x += content_offset_left();
     m_pos.y += content_offset_top();
 
+    LITEHTML_PERF_COUNT("layout: block layouts");
     formatting_context fmt;
     auto               ret = _render(x, y, containing_block_size, &fmt, second_pass);
     fmt.apply_relative_shift(containing_block_size);
@@ -532,6 +545,7 @@ void litehtml::render_item::ensure_layout()
     {
         return;
     }
+    LITEHTML_PERF_COUNT("layout: stale re-layouts");
     const int           slot  = m_layout_cache->used;
     const layout_entry& entry = m_layout_cache->entries[slot];
     // Restore the item's own box afterwards: the parent may have moved or resized it.
@@ -845,7 +859,7 @@ void litehtml::render_item::reset_translations()
     }
 }
 
-void litehtml::render_item::apply_translations(render_type rt)
+void litehtml::render_item::apply_translation()
 {
     if(has_transform())
     {
@@ -863,6 +877,11 @@ void litehtml::render_item::apply_translations(render_type rt)
             fragment.y += m_translation.height;
         }
     }
+}
+
+void litehtml::render_item::apply_translations(render_type rt)
+{
+    apply_translation();
     for(const auto& child : m_children)
     {
         child->apply_translations(rt);
@@ -1592,9 +1611,41 @@ void litehtml::render_item::calc_bounds()
     }
 }
 
+void litehtml::render_item::finalize_layout(litehtml::size& sz, render_type rt)
+{
+    finalize_options options;
+    options.rt         = rt;
+    options.transforms = src_el()->get_document()->layout_has_transforms();
+    options.fixed      = src_el()->get_document()->layout_has_fixed_boxes();
+    calc_document_size_impl(sz, 0_px, 0_px, false, nullptr, &options);
+}
+
 void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pixel_t y, bool transformed_ancestor,
                                                pixel_t* min_x)
 {
+    calc_document_size_impl(sz, x, y, transformed_ancestor, min_x, nullptr);
+}
+
+void litehtml::render_item::calc_document_size_impl(litehtml::size& sz, pixel_t x, pixel_t y, bool transformed_ancestor,
+                                                    pixel_t* min_x, const finalize_options* options)
+{
+    // The post-layout work of apply_translations() and calc_bounds() is folded into this traversal:
+    // the transforms must be applied before the bounds use m_pos, and the fixed boxes are registered
+    // exactly where apply_translations() used to do it.
+    if(options != nullptr)
+    {
+        if(options->transforms)
+        {
+            apply_translation();
+        }
+        if(options->fixed && options->rt != render_no_fixed && css().get_display() != display_none &&
+           is_viewport_fixed())
+        {
+            calc_bounds();
+            src_el()->get_document()->add_fixed_box(m_bounds);
+        }
+    }
+
     m_bounds                    = {content_left(), content_top(), content_width(), content_height()};
     const bool scroll_container = uses_overflow_scroll_view();
     if(!scroll_container)
@@ -1659,7 +1710,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                 pixel_t child_min_x = 0_px;
                 for(const auto& el : m_children)
                 {
-                    el->calc_document_size(child_size, 0_px, 0_px, false, &child_min_x);
+                    el->calc_document_size_impl(child_size, 0_px, 0_px, false, &child_min_x, options);
                     add_bounds(el);
                 }
                 if(!is_scrollable_overflow(css().get_overflow_x()))
@@ -1700,8 +1751,9 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                     auto& contribution = clip_x || clip_y ? child_size : sz;
                     for(const auto& el : m_children)
                     {
-                        el->calc_document_size(contribution, x + m_pos.x, y + m_pos.y,
-                                               transformed_ancestor || has_transform(), clip_x ? nullptr : min_x);
+                        el->calc_document_size_impl(contribution, x + m_pos.x, y + m_pos.y,
+                                                    transformed_ancestor || has_transform(), clip_x ? nullptr : min_x,
+                                                    options);
                         add_bounds(el);
                     }
                     if(clip_x)
@@ -1717,7 +1769,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
                     size child_size;
                     for(const auto& el : m_children)
                     {
-                        el->calc_document_size(child_size, 0_px, 0_px);
+                        el->calc_document_size_impl(child_size, 0_px, 0_px, false, nullptr, options);
                         add_bounds(el);
                     }
                 }
@@ -1728,7 +1780,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
         size child_size;
         for(const auto& el : m_children)
         {
-            el->calc_document_size(child_size, 0_px, 0_px);
+            el->calc_document_size_impl(child_size, 0_px, 0_px, false, nullptr, options);
             add_bounds(el);
         }
     }

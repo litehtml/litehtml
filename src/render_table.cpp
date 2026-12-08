@@ -1,4 +1,5 @@
 #include "render_table.h"
+#include "perf.h"
 #include "clipping.h"
 #include "document.h"
 #include "iterators.h"
@@ -6,6 +7,13 @@
 
 namespace
 {
+    // The collapsed borders a table resolves only exist after a table layout, so a change of the
+    // table's overridden borders also changes the intrinsic size the table computed earlier.
+    bool same_margins(const litehtml::margins& a, const litehtml::margins& b)
+    {
+        return a.left == b.left && a.right == b.right && a.top == b.top && a.bottom == b.bottom;
+    }
+
     // The part of its slot's collapsed borders a cell box holds, one half on each edge; the borders
     // themselves are painted centered on those edges (CSS 2.1 17.6.2).
     litehtml::margins cell_border_halves(const litehtml::borders& collapsed)
@@ -112,6 +120,8 @@ void litehtml::render_item_table::update_collapsed_borders()
         {
             // The style no longer collapses the borders; give the item its own ones back.
             clear_borders_override(own_widths);
+            LITEHTML_PERF_COUNT("cache: table override cleared");
+            invalidate_intrinsic_sizes();
         }
         return;
     }
@@ -127,6 +137,8 @@ void litehtml::render_item_table::update_collapsed_borders()
         if(m_borders_overridden)
         {
             clear_borders_override(own_widths);
+            LITEHTML_PERF_COUNT("cache: empty table override cleared");
+            invalidate_intrinsic_sizes();
         }
         return;
     }
@@ -138,7 +150,26 @@ void litehtml::render_item_table::update_collapsed_borders()
     outer.right  = m_grid->collapsed_right() / 2;
     outer.top    = m_grid->collapsed_top() / 2;
     outer.bottom = m_grid->collapsed_bottom() / 2;
+    if(!m_borders_overridden || !same_margins(m_borders, outer))
+    {
+        LITEHTML_PERF_COUNT("cache: table borders changed");
+        invalidate_intrinsic_sizes();
+    }
     override_borders(outer);
+}
+
+void litehtml::render_item_table::reset_cell_outlines()
+{
+    for(int row = 0; row < m_grid->rows_count(); row++)
+    {
+        for(int col = 0; col < m_grid->cols_count(); col++)
+        {
+            if(table_cell* cell = m_grid->cell(col, row); cell->el)
+            {
+                cell->el->calc_outlines(0_px);
+            }
+        }
+    }
 }
 
 void litehtml::render_item_table::collect_column_borders(std::vector<borders>& column_borders,
@@ -225,6 +256,12 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
     }
 
     update_collapsed_borders();
+
+    // calc_table_width() measures the cells with the outlines of their styles and adds the collapsed
+    // borders as a delta (CSS 2.1 17.6.2). The previous layout left the cells with the collapsed
+    // halves of their borders, so restore the style outlines here; that keeps the layout independent
+    // of whether the intrinsic sizes were recomputed since the last render.
+    reset_cell_outlines();
 
     containing_block_context self_size = calculate_containing_block_context(containing_block_size);
 

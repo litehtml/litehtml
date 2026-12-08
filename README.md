@@ -76,6 +76,9 @@ the optional library targets. See their guides below for source-tree integration
 | `LITEHTML_BUILD_GRID_TESTS` | `OFF` | Build the local CSS Grid regression tests. |
 | `LITEHTML_BUILD_MATH_TESTS` | `OFF` | Build the local CSS calculation regression tests. |
 | `LITEHTML_BUILD_STACKING_TESTS` | `OFF` | Build the local stacking, drawing, and hit-testing regression tests. |
+| `LITEHTML_BUILD_CACHE_TESTS` | `OFF` | Build the regression tests for the render state cached between `document::render()` calls. |
+| `LITEHTML_BUILD_RENDER_BENCHMARK` | `OFF` | Build the `document::render()` benchmark; enables the Pango container and `LITEHTML_ENABLE_PERF`. |
+| `LITEHTML_ENABLE_PERF` | `OFF` | Instrument the render path with the `litehtml::perf` phase counters. |
 | `LITEHTML_ENABLE_LINT` | `ON` | Run clang-tidy for litehtml and local tests when it is available. |
 | `EXTERNAL_GUMBO` | `OFF` | Link against a system-installed gumbo instead of the bundled copy. |
 
@@ -210,6 +213,33 @@ ctest --test-dir build-stacking -R litehtml-stacking-tests --output-on-failure
 These checks cover independent containing blocks and flex/grid stacking contexts,
 including refreshed stacking ownership during fixed-only rendering. Positioned
 layout and stacking collection share one traversal in every render mode.
+
+The render state tests check the caches that `document::render()` keeps between calls:
+repeated renders, style and media invalidation, width changes, and the
+`document::render_if_needed()` shortcut:
+
+```sh
+cmake -S . -B build-cache -DLITEHTML_BUILD_CACHE_TESTS=ON
+cmake --build build-cache --target litehtml-cache-tests
+ctest --test-dir build-cache -R litehtml-cache-tests --output-on-failure
+```
+
+### Benchmark
+
+`litehtml-render-benchmark` measures parsing, style computation and repeated
+`document::render()` calls on a local HTML file. It drives the Pango container, so the
+text metrics are the same as in the GTK widget:
+
+```sh
+cmake -S . -B build-bench -DLITEHTML_BUILD_RENDER_BENCHMARK=ON
+cmake --build build-bench --target litehtml-render-benchmark
+./build-bench/litehtml-render-benchmark page.html 1260 10 --phases
+```
+
+`--json` prints machine-readable results, `--phases` prints the per-phase counters
+collected during the measured renders. The build option enables `LITEHTML_ENABLE_PERF`,
+which compiles the `litehtml::perf` counters into the library; without it the counters
+stay empty.
 
 ## HTML Parser
 

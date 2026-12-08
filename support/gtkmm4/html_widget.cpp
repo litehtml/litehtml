@@ -1065,7 +1065,9 @@ void html_widget::size_allocate_vfunc(int width, int height, int /* baseline */)
             m_rendered_height = height;
             m_draw_buffer.on_size_allocate(get_draw_function(page), width, height);
             page->media_changed();
-            page->render(m_rendered_width);
+            // A resize that keeps the render width and leaves the styles untouched does not need a
+            // new layout; only the buffer and the viewport changed.
+            page->render_if_needed(m_rendered_width);
             update_view_port(page);
             m_draw_buffer.redraw(get_draw_function(page));
             queue_draw();
