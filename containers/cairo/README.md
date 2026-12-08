@@ -140,6 +140,9 @@ The container resolves SVG `currentColor` from the `current_color` argument pass
 changes, such as on `:hover` or a theme switch, the source is re-parsed and the same SVG id
 is updated. Alpha in the computed color is not represented by nanosvg's color parser.
 
+The implementation lives in [`svg.cpp`](svg.cpp); [`svg.h`](svg.h) declares the cached
+`container_cairo_svg_image` entry and keeps nanosvg out of the other container sources.
+
 Limitations: only inline `<svg>` is supported (not `<img src="image.svg">`); external
 resources referenced by the SVG, filters, animation and scripting are not implemented by
 nanosvg. Parsed images live for the lifetime of the container.
