@@ -51,6 +51,10 @@ namespace litehtml
         // Alternating x/y translations; an empty list is transform:none.
         length_vector           m_transform;
         vertical_align          m_vertical_align = va_baseline;
+        // vertical-align: <length-percentage>: the length (predefined otherwise), and how far it
+        // raises the box (negative: lowers it)
+        css_length              m_vertical_align_length;
+        pixel_t                 m_vertical_align_shift = 0_px;
         element_float           m_float          = float_none;
         element_clear           m_clear          = clear_none;
         css_margins             m_css_margins;
@@ -207,6 +211,7 @@ namespace litehtml
         }
 
         vertical_align get_vertical_align() const;
+        pixel_t        get_vertical_align_shift() const;
         void           set_vertical_align(vertical_align mVerticalAlign);
 
         element_float get_float() const;
@@ -536,6 +541,13 @@ namespace litehtml
     inline vertical_align css_properties::get_vertical_align() const
     {
         return m_vertical_align;
+    }
+
+    // How far vertical-align: <length-percentage> raises the box above the parent's baseline
+    // (0 for the keywords; get_vertical_align() is then va_baseline)
+    inline pixel_t css_properties::get_vertical_align_shift() const
+    {
+        return m_vertical_align_shift;
     }
 
     inline void css_properties::set_vertical_align(vertical_align mVerticalAlign)

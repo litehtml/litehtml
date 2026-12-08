@@ -652,10 +652,10 @@ namespace litehtml
                 add_parsed_property(name, property_value(*index, important));
             } else if(css_length offset; offset.from_token(val, f_length_percentage, css_values()))
             {
-                // Table cells align at the baseline for sub/super/text-top/text-bottom and for
-                // <length>/<percentage> (CSS 2.1 17.5.3). Raising or lowering an inline box by the
-                // given length is not modelled, so the value computes to the baseline everywhere.
-                add_parsed_property(name, property_value(static_cast<int>(va_baseline), important));
+                // Raises (positive) or lowers the box by the length, or by the percentage of its
+                // line-height (css_properties::get_vertical_align_shift()). It computes to the
+                // baseline for the alignment itself, which table cells use (CSS 2.1 17.5.3).
+                add_parsed_property(name, property_value(offset, important));
             }
             break;
 

@@ -441,13 +441,15 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
                 const line_box_item& start_item = m_items[*current_context.start_item];
                 current_context.baseline =
                     calc_va_baseline(current_context, lbi.get_el()->css().get_vertical_align(),
-                                     lbi.get_el()->css().get_font_metrics(), start_item.top(), start_item.bottom());
+                                     lbi.get_el()->css().get_font_metrics(), start_item.top(), start_item.bottom()) -
+                    lbi.get_el()->css().get_vertical_align_shift();
             } else
             {
                 current_context.start_item = std::nullopt;
                 current_context.baseline = calc_va_baseline(current_context, lbi.get_el()->css().get_vertical_align(),
                                                             lbi.get_el()->css().get_font_metrics(), line_max_height.top,
-                                                            line_max_height.bottom);
+                                                            line_max_height.bottom) -
+                                           lbi.get_el()->css().get_vertical_align_shift();
             }
             current_context.fm          = lbi.get_el()->css().get_font_metrics();
             current_context.line_height = lbi.get_el()->css().line_height().computed_value;
@@ -488,9 +490,11 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
                 break;
 
             default:
+                // vertical-align: <length-percentage> raises the box by the shift
                 bl = calc_va_baseline(current_context, lbi.get_el()->css().get_vertical_align(),
                                       lbi.get_el()->css().get_font_metrics(), line_max_height.top,
-                                      line_max_height.bottom);
+                                      line_max_height.bottom) -
+                     lbi.get_el()->css().get_vertical_align_shift();
                 break;
             }
         }

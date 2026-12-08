@@ -201,6 +201,15 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     }
     m_font_metrics.line_height = m_line_height.computed_value;
 
+    // A length or percentage: aligned on the baseline, raised by it (the percentage is of the
+    // element's own line-height, CSS 2.1 10.8.1)
+    m_vertical_align_length =
+        el->get_property<css_length>(_vertical_align_, false, _auto, offset(m_vertical_align_length));
+    m_vertical_align_shift =
+        m_vertical_align_length.is_predefined()
+            ? 0_px
+            : doc->to_pixels(m_vertical_align_length, m_font_metrics, m_line_height.computed_value);
+
     m_css_width  = el->get_property<css_length>(_width_, false, _auto, offset(m_css_width));
     m_css_height = el->get_property<css_length>(_height_, false, _auto, offset(m_css_height));
 
