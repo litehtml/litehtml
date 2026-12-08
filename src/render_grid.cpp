@@ -532,6 +532,7 @@ namespace litehtml
     {
         m_positioned_columns.reset();
         m_positioned_rows.reset();
+        m_first_baseline.reset();
         std::vector<std::shared_ptr<render_item>> children;
         std::vector<grid_item_placement>          placements;
         for(const auto& child : m_children)
@@ -1088,6 +1089,32 @@ namespace litehtml
         m_pos.width = width;
         m_pos.height =
             definite_height ? track_extent(rows, 0, static_cast<int>(rows.size()), row_gap) : intrinsic_height;
+
+        // The container baseline is the baseline of the first grid item of the first row.
+        size_t first_baseline_item = children.size();
+        for(size_t index = 0; index < children.size(); ++index)
+        {
+            if(areas[index].row_start - bounds.row_start != 0)
+            {
+                continue;
+            }
+            if(first_baseline_item == children.size() ||
+               areas[index].column_start < areas[first_baseline_item].column_start)
+            {
+                first_baseline_item = index;
+            }
+        }
+        if(first_baseline_item < children.size())
+        {
+            m_first_baseline = content_offset_top() + children[first_baseline_item]->top() +
+                               children[first_baseline_item]->get_first_baseline();
+        }
         return std::max(width, track_extent(columns, 0, static_cast<int>(columns.size()), column_gap));
     }
 } // namespace litehtml
+
+litehtml::pixel_t litehtml::render_item_grid::get_last_baseline()
+{
+    ensure_layout();
+    return m_first_baseline ? *m_first_baseline : height();
+}

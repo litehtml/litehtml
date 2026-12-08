@@ -429,12 +429,13 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
     };
 
     // CSS 2.1 17.5.3: the row baseline is the largest distance between the top of the row and the
-    // baseline over the cells aligned at the baseline. A row without such cells uses the bottom
-    // content edge of its lowest cell.
+    // baseline over the cells aligned at the baseline. A row whose cells have no in-flow lines uses
+    // the bottom of the row; the row height is known only after the table height is distributed, so
+    // those baselines are filled in below.
+    std::vector<bool> row_content_baseline(static_cast<size_t>(m_grid->rows_count()), false);
     for(int row = 0; row < m_grid->rows_count(); row++)
     {
         pixel_t row_baseline = 0_px;
-        bool    has_baseline = false;
         for(int col = 0; col < m_grid->cols_count(); col++)
         {
             table_cell* cell = m_grid->cell(col, row);
@@ -444,12 +445,16 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
             }
             // The cell box starts on the row's grid line and holds the inner half of the collapsed
             // top border (CSS 2.1 17.6.2), so its baseline is already measured from the row top.
-            const auto baseline = cell->el->get_first_in_flow_baseline();
-            cell->baseline      = baseline ? *baseline : cell->el->content_offset_top() + cell->el->pos().height;
-            row_baseline        = std::max(row_baseline, cell->baseline);
-            has_baseline        = true;
+            cell->has_content_baseline = false;
+            if(const auto baseline = cell->el->get_first_in_flow_baseline())
+            {
+                cell->baseline                                 = *baseline;
+                cell->has_content_baseline                     = true;
+                row_baseline                                   = std::max(row_baseline, cell->baseline);
+                row_content_baseline[static_cast<size_t>(row)] = true;
+            }
         }
-        m_grid->row(row).baseline = has_baseline ? row_baseline : m_grid->row(row).height;
+        m_grid->row(row).baseline = row_baseline;
     }
 
     for(int row = 0; row < m_grid->rows_count(); row++)
@@ -457,7 +462,8 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
         for(int col = 0; col < m_grid->cols_count(); col++)
         {
             const table_cell* cell = m_grid->cell(col, row);
-            if(cell && cell->el && cell->rowspan <= 1 && cell_vertical_align(*cell->el) == va_baseline)
+            if(cell && cell->el && cell->rowspan <= 1 && cell->has_content_baseline &&
+               cell_vertical_align(*cell->el) == va_baseline)
             {
                 const pixel_t shift     = m_grid->row(row).baseline - cell->baseline;
                 m_grid->row(row).height = std::max(m_grid->row(row).height, cell_height(col, row, shift));
@@ -477,8 +483,9 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                 continue;
             }
             const int     span_row = last_spanned_row(row, *cell);
-            const pixel_t shift =
-                cell_vertical_align(*cell->el) == va_baseline ? m_grid->row(row).baseline - cell->baseline : 0_px;
+            const pixel_t shift = cell->has_content_baseline && cell_vertical_align(*cell->el) == va_baseline
+                                      ? m_grid->row(row).baseline - cell->baseline
+                                      : 0_px;
             const pixel_t needed = cell_height(col, row, shift);
             const pixel_t height = spanned_rows_height(row, span_row);
             if(height < needed)
@@ -573,6 +580,15 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
     m_grid->calc_rows_height(minimum_table_height - table_height_spacing, m_border_spacing_y);
     m_grid->calc_vertical_positions(m_borders, src_el()->css().get_border_collapse(), m_border_spacing_y);
 
+    // A row without in-flow cell baselines uses its final bottom as the baseline.
+    for(int row = 0; row < m_grid->rows_count(); row++)
+    {
+        if(!row_content_baseline[static_cast<size_t>(row)])
+        {
+            m_grid->row(row).baseline = m_grid->row(row).height;
+        }
+    }
+
     pixel_t table_height = 0_px;
 
     // place cells vertically
@@ -594,7 +610,7 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                 // it spans.
                 pixel_t    baseline_shift = -1_px;
                 const auto va             = cell_vertical_align(*cell->el);
-                if(va == va_baseline)
+                if(va == va_baseline && cell->has_content_baseline)
                 {
                     baseline_shift = m_grid->row(row).baseline - cell->baseline;
                 }
