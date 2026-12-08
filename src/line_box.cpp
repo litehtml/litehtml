@@ -1,5 +1,6 @@
 #include "html.h"
 #include "line_box.h"
+#include "perf.h"
 #include "element.h"
 #include "render_item.h"
 #include "types.h"
@@ -234,6 +235,7 @@ litehtml::pixel_t litehtml::line_box::calc_va_baseline(const va_context& current
 std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool                            last_box,
                                                                 const containing_block_context& containing_block_size)
 {
+    LITEHTML_PERF_COUNT("layout: line boxes");
     std::vector<line_box_item> ret_items;
     const auto                 last_text           = get_last_text_part();
     const bool                 finished_with_break = last_text && last_text->src_el()->is_break();
@@ -335,8 +337,10 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
     float offj    = static_cast<float>(spacing_x) / std::max(1.f, static_cast<float>(m_items.size()) - 1.f);
     float cixx    = 0.0f;
 
-    va_context              current_context;
-    std::vector<va_context> contexts;
+    va_context current_context;
+    // The line box is reused from the pool, so the context storage is too.
+    auto& contexts = m_contexts;
+    contexts.clear();
 
     current_context.baseline    = 0;
     current_context.fm          = m_font_metrics;

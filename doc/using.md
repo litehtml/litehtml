@@ -128,6 +128,46 @@ First, you render document with the maximum possible width and ```document::rend
 
 You can use this technique to show HTML tooltips in your application or to create the HTML widgets.
 
+## Re-rendering
+
+```document::render``` lays the document out every time it is called. Laying out a large document
+is expensive, and a widget resize that keeps the render width does not change the layout at all.
+For those cases litehtml offers ```document::render_if_needed```:
+
+```cpp
+pixel_t render_if_needed(pixel_t max_width, render_type rt = render_all);
+```
+
+It has the same signature and return value as ```render``` (the best width), but it returns the
+result of the previous render when the render width, the viewport height and the layout state are
+unchanged. Otherwise it renders exactly like ```render```. Only complete renders are reusable, so
+a ```render_type``` other than ```render_all``` is always executed:
+
+```cpp
+// in a resize handler: only the window geometry changed
+m_doc->render_if_needed(window_width);
+```
+
+The render is repeated when:
+
+* the render width or the viewport height (```document_container::get_viewport```) changed;
+* a style change that affects the layout happened, for example through ```on_mouse_over```,
+  ```on_lbutton_down```, ```set_focus``` or ```update_focused``` (paint-only changes are redrawn
+  through the redraw callbacks and do not need a new layout);
+* the media features or the language changed (```media_changed```, ```lang_changed```) and the
+  styles had to be re-applied - this also rebuilds the render tree;
+* a table resolved different collapsed borders, because the intrinsic sizes of its cells depend
+  on them.
+
+The shortcuts rely on litehtml knowing about the change. If your application modifies the element
+tree directly (for example with ```element::set_attr``` followed by ```refresh_styles```), the
+document cannot see it: call ```render``` instead of ```render_if_needed```, or use the document
+functions listed above, which track the changes for you. For the same reason asynchronous image
+loads must trigger a real ```render``` when the new image changes the layout.
+
+```render``` always lays the document out again, so it is also the right call when you measure or
+profile the layout itself.
+
 ## Scrolling and Clipping
 
 Scrolling of html document is released via x,y parameters of the document::draw function. For example, if you want to scroll document on 50px horizontally and 100px vertically:

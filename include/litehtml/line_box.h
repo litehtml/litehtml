@@ -174,6 +174,8 @@ namespace litehtml
 
         std::vector<line_box_item>     m_items;
         std::vector<inline_box_record> m_inline_boxes;
+        // Nested vertical-align contexts of finish(); kept so repeated lines do not allocate.
+        std::vector<va_context> m_contexts;
 
       public:
         line_box(pixel_t top, pixel_t left, pixel_t right, const css_line_height_t& line_height, const font_metrics& fm,

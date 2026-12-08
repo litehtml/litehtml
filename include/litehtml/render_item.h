@@ -132,6 +132,16 @@ namespace litehtml
         void apply_translations(render_type rt);
         int  stacking_z_index() const;
 
+        // Work done by finalize_layout(); nullptr when calc_document_size() is called directly.
+        struct finalize_options
+        {
+            render_type rt         = render_all;
+            bool        transforms = false; // apply the css transforms while walking
+            bool        fixed      = false; // register the viewport fixed boxes while walking
+        };
+        void calc_document_size_impl(litehtml::size& sz, pixel_t x, pixel_t y, bool transformed_ancestor,
+                                     pixel_t* min_x, const finalize_options* options);
+        void apply_translation();
         containing_block_context calculate_containing_block_context(const containing_block_context& cb_context) const;
         void                     calc_cb_length(const css_length& len, pixel_t percent_base,
                                                 containing_block_context::typed_pixel& out_value) const;
@@ -250,7 +260,10 @@ namespace litehtml
             }
         }
 
-        void    update_intrinsic_size();
+        void update_intrinsic_size();
+        // Drops the cached intrinsic sizes after a layout step changed the borders a box is laid out
+        // with; the intrinsic size of a table cell depends on the collapsed borders of its slot.
+        void    invalidate_intrinsic_sizes() const;
         pixel_t resolve_intrinsic_width(const css_length& value, pixel_t available_width) const;
 
         pixel_t h_scroll(pixel_t dx)
@@ -484,6 +497,11 @@ namespace litehtml
         {
             m_borders            = val;
             m_borders_overridden = true;
+        }
+
+        bool borders_overridden() const
+        {
+            return m_borders_overridden;
         }
 
         // Restores the borders the box is laid out with once the cell is laid out.
@@ -881,6 +899,9 @@ namespace litehtml
         void calc_bounds();
         void calc_document_size(litehtml::size& sz, pixel_t x = 0_px, pixel_t y = 0_px,
                                 bool transformed_ancestor = false, pixel_t* min_x = nullptr);
+        // Applies the css transforms, registers the viewport fixed boxes and computes the bounds and
+        // the document size in a single traversal of the tree.
+        void finalize_layout(litehtml::size& sz, render_type rt = render_all);
 
         /**
          * @brief Call func for all inline boxes

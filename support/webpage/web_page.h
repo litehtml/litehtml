@@ -244,6 +244,14 @@ namespace litebrowser
             return m_html ? m_html->render(max_width).value() : 0;
         }
 
+        // Lays the page out only when something that affects the layout changed since the last
+        // render: the same width, viewport and no style, DOM, media or font change.
+        int render_if_needed(int max_width)
+        {
+            std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
+            return m_html ? m_html->render_if_needed(max_width).value() : 0;
+        }
+
         [[nodiscard]]
         const std::string& url() const
         {
