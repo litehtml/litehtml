@@ -48,6 +48,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
         static_cast<white_space>(el->get_property<int>(_white_space_, true, white_space_normal, offset(m_white_space)));
     m_caption_side = static_cast<caption_side>(
         el->get_property<int>(_caption_side_, true, caption_side_top, offset(m_caption_side)));
+    m_mix_blend_mode = static_cast<mix_blend_mode>(
+        el->get_property<int>(_mix_blend_mode_, false, mix_blend_mode_normal, offset(m_mix_blend_mode)));
     m_container_type = static_cast<container_type>(
         el->get_property<int>(_container_type_, false, container_type_normal, offset(m_container_type)));
 
@@ -1082,6 +1084,7 @@ std::string litehtml::css_properties::layout_signature() const
     add_int("text_transform", static_cast<int>(m_text_transform));
     add_int("vertical_align", static_cast<int>(m_vertical_align));
     add_int("caption_side", static_cast<int>(m_caption_side));
+    add_int("mix_blend_mode", static_cast<int>(m_mix_blend_mode));
     add_length("text_indent", m_css_text_indent);
 
     add_box("margin", m_css_margins);

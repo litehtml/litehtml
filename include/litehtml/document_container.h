@@ -99,6 +99,16 @@ namespace litehtml
         virtual void push_mask(litehtml::uint_ptr /*hdc*/, const std::vector<mask_layer>& /*layers*/) {}
         virtual void pop_mask(litehtml::uint_ptr /*hdc*/) {}
 
+        // Blending (https://drafts.fxtf.org/compositing-1/#mix-blend-mode). litehtml calls
+        // push_blend() before drawing everything an element paints (its own box and its whole
+        // subtree, after its opacity and mask are applied) when its mix-blend-mode is not normal,
+        // and pop_blend() after it. The container must paint everything drawn between the two
+        // calls into an isolated surface and composite that surface onto what is below it with the
+        // given blend mode. Calls nest. A container that cannot blend may ignore both calls; such
+        // elements are then drawn normally. Blending never affects layout, hit testing or focus.
+        virtual void push_blend(litehtml::uint_ptr /*hdc*/, litehtml::mix_blend_mode /*mode*/) {}
+        virtual void pop_blend(litehtml::uint_ptr /*hdc*/) {}
+
         // Draw the dropdown marker of a one-line select (a down-pointing chevron) inside pos.
         virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
                                           const litehtml::web_color& color, const litehtml::clipping* clip) = 0;

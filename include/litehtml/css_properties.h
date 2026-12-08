@@ -132,6 +132,7 @@ namespace litehtml
         css_length          m_column_gap;
 
         caption_side m_caption_side = caption_side_top;
+        mix_blend_mode m_mix_blend_mode = mix_blend_mode_normal;
 
         container_type m_container_type = container_type_normal;
 
@@ -321,6 +322,7 @@ namespace litehtml
         void              set_border_spacing_y(const css_length& mBorderSpacingY);
 
         caption_side get_caption_side() const;
+        mix_blend_mode get_mix_blend_mode() const;
         void         set_caption_side(caption_side side);
 
         container_type get_container_type() const;
@@ -933,6 +935,11 @@ namespace litehtml
     inline caption_side css_properties::get_caption_side() const
     {
         return m_caption_side;
+    }
+
+    inline mix_blend_mode css_properties::get_mix_blend_mode() const
+    {
+        return m_mix_blend_mode;
     }
     inline void css_properties::set_caption_side(caption_side side)
     {

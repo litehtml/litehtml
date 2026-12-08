@@ -789,6 +789,36 @@ namespace litehtml
     };
 
     // ==========================================================
+    // CSS Property: mix-blend-mode
+    // https://drafts.fxtf.org/compositing-1/#mix-blend-mode
+    // ==========================================================
+    inline constexpr auto mix_blend_mode_strings = split_css_values<18>(
+        "normal;multiply;screen;overlay;darken;lighten;color-dodge;color-burn;hard-light;soft-light;difference;"
+        "exclusion;hue;saturation;color;luminosity;plus-darker;plus-lighter");
+
+    enum mix_blend_mode
+    {
+        mix_blend_mode_normal,
+        mix_blend_mode_multiply,
+        mix_blend_mode_screen,
+        mix_blend_mode_overlay,
+        mix_blend_mode_darken,
+        mix_blend_mode_lighten,
+        mix_blend_mode_color_dodge,
+        mix_blend_mode_color_burn,
+        mix_blend_mode_hard_light,
+        mix_blend_mode_soft_light,
+        mix_blend_mode_difference,
+        mix_blend_mode_exclusion,
+        mix_blend_mode_hue,
+        mix_blend_mode_saturation,
+        mix_blend_mode_color,
+        mix_blend_mode_luminosity,
+        mix_blend_mode_plus_darker,
+        mix_blend_mode_plus_lighter
+    };
+
+    // ==========================================================
     // CSS Property: container-type
     // ==========================================================
     inline constexpr auto container_type_strings = split_css_values<4>("normal;none;size;inline-size");
