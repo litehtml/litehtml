@@ -132,6 +132,15 @@ namespace litehtml
         virtual void split_text(const char* text, const std::function<void(const char*)>& on_word,
                                 const std::function<void(const char*)>& on_space);
 
+        // Text selection. litehtml calls on_selection_start when a selection gesture begins on
+        // selectable text, on_selection_change whenever the selected range changes, and
+        // on_selection_end when the gesture is finished (the mouse button is released or the
+        // gesture is cancelled). document::get_selection() returns the selected text. Containers
+        // that do not need these notifications can keep the default empty implementations.
+        virtual void on_selection_start() {}
+        virtual void on_selection_change() {}
+        virtual void on_selection_end() {}
+
         // Form controls integration. All of these functions have default implementations, so
         // containers that do not support controls keep working.
 

@@ -228,6 +228,22 @@ namespace litehtml
                 }
             }
 
+            if(has_selection_pseudo_element(sel->m_right))
+            {
+                // Universal ::selection rules are collected once by the document; the scoped ones
+                // (for example p::selection) are kept per element.
+                if(!is_universal_selection_selector(*sel))
+                {
+                    bool matched = false;
+                    if(sel->is_media_valid())
+                    {
+                        matched = apply_selection_rule(*sel);
+                    }
+                    m_selection_used_styles.push_back(std::make_unique<used_selector>(sel, matched));
+                }
+                continue;
+            }
+
             uint32_t apply = select(*sel, false);
 
             if(apply != select_no_match)
@@ -405,6 +421,7 @@ namespace litehtml
         }
 
         m_style.subst_vars(this);
+        m_selection_style.subst_vars(this);
 
         m_css->compute(this, doc);
 
@@ -1980,6 +1997,22 @@ namespace litehtml
         handle_counter_properties();
     }
 
+    bool litehtml::html_tag::apply_selection_rule(const css_selector& selector)
+    {
+        css_selector stripped = selector_without_selection_pseudo_element(selector);
+        if(select(stripped, true) == select_no_match)
+        {
+            return false;
+        }
+        m_selection_style.combine(*selector.m_style, is_selection_property);
+        return true;
+    }
+
+    const litehtml::style* litehtml::html_tag::get_selection_style() const
+    {
+        return m_selection_style.empty() ? nullptr : &m_selection_style;
+    }
+
     void litehtml::html_tag::apply_placeholder_style(const style& /*style*/) {}
 
     void litehtml::html_tag::refresh_styles(bool recursive)
@@ -1993,6 +2026,7 @@ namespace litehtml
         }
 
         m_style.clear();
+        m_selection_style.clear();
 
         // Presentational hints must be applied after the UA rules and before the author rules, the
         // same position they had when parse_attributes() ran.
@@ -2081,6 +2115,15 @@ namespace litehtml
         }
 
         apply_hints();
+
+        for(auto& usel : m_selection_used_styles)
+        {
+            usel->m_used = false;
+            if(usel->m_selector->is_media_valid() && apply_selection_rule(*usel->m_selector))
+            {
+                usel->m_used = true;
+            }
+        }
     }
 
     const litehtml::background* litehtml::html_tag::get_background(bool own_only)

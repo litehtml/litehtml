@@ -240,6 +240,7 @@ bool litehtml::document::on_mouse_over( pixel_t x,
                                         pixel_t y,
                                         pixel_t client_x,
                                         pixel_t client_y,
+                                        mouse_modifiers modifiers,
                                         const std::function<void(const litehtml::position&)>& redraw_box );
 bool litehtml::document::on_mouse_leave( pixel_t x, 
                                          pixel_t y,
@@ -250,18 +251,33 @@ bool litehtml::document::on_lbutton_down( pixel_t x,
                                          pixel_t y,
                                          pixel_t client_x,
                                          pixel_t client_y,
+                                         mouse_modifiers modifiers,
                                          const std::function<void(const litehtml::position&)>& redraw_box );
 bool litehtml::document::on_lbutton_up( pixel_t x, 
                                         pixel_t y,
                                         pixel_t client_x,
                                         pixel_t client_y,
+                                        mouse_modifiers modifiers,
                                         const std::function<void(const litehtml::position&)>& redraw_box );
+bool litehtml::document::on_lbutton_double_click( pixel_t x,
+                                                  pixel_t y,
+                                                  pixel_t client_x,
+                                                  pixel_t client_y,
+                                                  mouse_modifiers modifiers,
+                                                  const std::function<void(const litehtml::position&)>& redraw_box );
 bool litehtml::document::on_mouse_leave( pixel_t x, 
                                          pixel_t y,
                                          pixel_t client_x,
                                          pixel_t client_y,
                                          const std::function<void(const litehtml::position&)>& redraw_box );
 ```
+
+The ```mouse_modifiers``` argument is a bitmask of the keyboard modifiers held during the event
+(```mouse_modifier_none```, ```mouse_modifier_shift```, ```mouse_modifier_ctrl```). The compatibility overloads
+without the argument forward with no modifiers.
+
+Over selectable text the document calls ```document_container::set_cursor``` with ```"text"``` unless a CSS
+```cursor``` was specified (links keep ```"pointer"```).
 
 All these functions accept the ```redraw_box``` function to be called when you need to redraw some part of the document.
 The parameter of the ```redraw_box``` is the rectangle that you need to redraw. Functions call ```redraw_box``` multiple
@@ -276,6 +292,41 @@ All functions returns the ```bool``` to indicate that you have to redraw somethi
 are relative to the HTML layout. So ```0,0``` is the top-left corner.
 The parameters ```client_x``` and ```client_y``` are the mouse position in the client area (draw area). These parameters
 are used to handle the elements with **fixed** position.
+
+## Text selection
+
+litehtml implements word-level text selection over the text elements of the document. The text nodes are split into
+words by `document_container::split_text`, so every selectable word is one `el_text` element; whitespace between the
+selected words is part of the selection.
+
+Mouse behavior:
+
+* a plain left click clears the previous selection and stores the clicked word as the anchor; dragging selects the
+  word range between the anchor and the word under the cursor;
+* a double click (`document::on_lbutton_double_click`) selects the word under the cursor;
+* Shift+click extends the selection from the current anchor; Ctrl is accepted in `mouse_modifiers` but does not change
+  the selection behavior yet;
+* clicking outside text clears the selection;
+* the selection is finished on `on_lbutton_up` (or cancelled with `on_button_cancel`).
+
+Containers are notified through three callbacks (all have empty default implementations):
+`document_container::on_selection_start()`, `on_selection_change()` and `on_selection_end()`.
+
+The selected text can be read and changed programmatically:
+```cpp
+std::string litehtml::document::get_selection() const;
+bool litehtml::document::select_all_text( const std::function<void(const litehtml::position&)>& redraw_box = nullptr );
+bool litehtml::document::clear_selection( const std::function<void(const litehtml::position&)>& redraw_box = nullptr );
+bool litehtml::document::is_selected( const litehtml::element* el ) const;
+```
+`get_selection` returns plain text: words are separated by single spaces, `<br>` and block boundaries become `'\n'`.
+`select_all_text` is what a browser should call for Ctrl+A. Both functions return whether the selection changed and call
+`redraw_box` for the area to repaint.
+
+Selected text is painted from the `::selection` pseudo-element. Only `color`, `background-color` and `text-decoration`
+apply to `::selection`; other declarations are ignored. Universal rules (`::selection`, `*::selection`) apply to the whole
+document and scoped rules such as `p::selection` apply to the matching subtree. The built-in stylesheet provides a default
+highlight (`background-color: #b4d5ff`), which author rules can override.
 
 ## Keyboard navigation and focus
 
