@@ -32,7 +32,7 @@ namespace litehtml
         __tag_after_,
 
         // CSS pseudo-elements
-        _before_, _after_, _placeholder_,
+        _before_, _after_, _placeholder_, _selection_,
 
         // CSS pseudo-classes
         _root_, _only_child_, _only_of_type_, _first_child_, _first_of_type_, _last_child_, _last_of_type_, _nth_child_,

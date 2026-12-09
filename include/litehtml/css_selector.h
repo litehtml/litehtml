@@ -279,6 +279,14 @@ namespace litehtml
         forbid_pseudo_elements = 1u << 1u,
     };
 
+    // True when the compound selector contains the ::selection pseudo-element.
+    bool has_selection_pseudo_element(const css_element_selector& selector);
+    // True for selectors such as `::selection` or `*::selection` that match every element.
+    bool is_universal_selection_selector(const css_selector& selector);
+    // Returns a copy of the selector with the ::selection pseudo-element removed, so the rest of
+    // the selector can be matched against an element.
+    css_selector selector_without_selection_pseudo_element(const css_selector& selector);
+
     css_selector::vector parse_selector_list(const css_token_vector& tokens, int options, document_mode mode);
 } // namespace litehtml
 

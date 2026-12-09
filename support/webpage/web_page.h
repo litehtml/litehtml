@@ -208,12 +208,14 @@ namespace litebrowser
             return false;
         }
 
-        void on_mouse_over(int x, int y, int client_x, int client_y,
+        void on_mouse_over(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
                            const std::function<void(const litehtml::position&)>& redraw_box);
-        void on_lbutton_down(int x, int y, int client_x, int client_y,
+        void on_lbutton_down(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
                              const std::function<void(const litehtml::position&)>& redraw_box);
-        void on_lbutton_up(int x, int y, int client_x, int client_y,
+        void on_lbutton_up(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
                            const std::function<void(const litehtml::position&)>& redraw_box);
+        void on_lbutton_double_click(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
+                                     const std::function<void(const litehtml::position&)>& redraw_box);
         std::optional<litehtml::position> focus_next(const std::function<void(const litehtml::position&)>& redraw_box);
         std::optional<litehtml::position> focus_prev(const std::function<void(const litehtml::position&)>& redraw_box);
         void                              update_focused(const litehtml::control_data& data);

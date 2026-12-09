@@ -50,6 +50,10 @@ public:
     virtual std::string    resolve_color(const std::string& /*color*/) const { return std::string(); }
     virtual void                split_text(const char* text, const std::function<void(const char*)>& on_word, const std::function<void(const char*)>& on_space);
 
+    virtual void                on_selection_start() {}
+    virtual void                on_selection_change() {}
+    virtual void                on_selection_end() {}
+
     virtual void                on_focus_change(const litehtml::element::ptr& el, const char* element_id,
                                                 litehtml::control_type type, const litehtml::control_data& data);
     virtual void                get_text_data(const litehtml::element::ptr& el, litehtml::text_control_data& data);
@@ -102,6 +106,9 @@ Below is the list of member functions you have to implement:
   - [on_anchor_click](#on_anchor_click)
   - [on_element_click](#on_element_click)
   - [on_mouse_event](#on_mouse_event)
+  - [on_selection_start](#on_selection_start)
+  - [on_selection_change](#on_selection_change)
+  - [on_selection_end](#on_selection_end)
 
 5. **CSS and Styling**
   - [import_css](#import_css)
@@ -592,7 +599,28 @@ litehtml calls this function on mouse event. The parameter **el** is the element
 ```cpp
 virtual void set_cursor(const char* cursor);
 ```
-Define this function to handle the CSS cursor property.
+Define this function to handle the CSS cursor property. litehtml passes `"text"` when the pointer is over selectable
+text, unless the element has an explicit CSS `cursor`.
+
+### on_selection_start
+```cpp
+virtual void on_selection_start();
+```
+Called when a text selection gesture begins on selectable text. The default implementation does nothing.
+
+### on_selection_change
+```cpp
+virtual void on_selection_change();
+```
+Called whenever the selected text range changes. The new text can be read with `document::get_selection()`. The default
+implementation does nothing.
+
+### on_selection_end
+```cpp
+virtual void on_selection_end();
+```
+Called when the selection gesture is finished (the left button is released or the gesture is cancelled). The default
+implementation does nothing.
 
 ### transform_text
 ```cpp

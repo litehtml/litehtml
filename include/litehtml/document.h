@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <optional>
+#include <unordered_set>
 #include <vector>
 
 using GumboOutput = struct GumboInternalOutput;
@@ -109,6 +110,18 @@ namespace litehtml
         };
         render_state m_last_render;
 
+        // Text selection. A word is an el_text element that is neither a space nor a break.
+        std::weak_ptr<element> m_sel_anchor;          // word where the current gesture started
+        std::weak_ptr<element> m_sel_start;           // first word of the selection in document order
+        std::weak_ptr<element> m_sel_end;             // last word of the selection in document order
+        bool                   m_sel_gesture = false; // left button is down and selecting
+        // Text and space elements that belong to the selection; rebuilt when the range changes.
+        std::unordered_set<const element*> m_selected_text;
+        // Universal ::selection declarations (::selection, *::selection), collected from the
+        // stylesheets once so the default rule does not allocate a style object per element.
+        style                m_selection_style;
+        css_selector::vector m_selection_selectors;
+
       public:
         document(document_container* objContainer);
         virtual ~document();
@@ -158,16 +171,35 @@ namespace litehtml
         pixel_t content_width() const;
         pixel_t content_height() const;
         void    add_stylesheet(const char* str, const char* baseurl, const char* media, const char* url = nullptr);
-        bool    on_mouse_over(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
+        bool    on_mouse_over(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y, mouse_modifiers modifiers,
                               const std::function<void(const position&)>& redraw_box);
+        // Compatibility overload: no keyboard modifiers are pressed.
+        bool on_mouse_over(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
+                           const std::function<void(const position&)>& redraw_box)
+        {
+            return on_mouse_over(x, y, client_x, client_y, mouse_modifier_none, redraw_box);
+        }
         std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,
                                              pixel_t client_y) const;
-        bool                       on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
-                                                   const std::function<void(const position&)>& redraw_box);
-        bool                       on_lbutton_up(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
-                                                 const std::function<void(const position&)>& redraw_box);
-        bool                       on_button_cancel(const std::function<void(const position&)>& redraw_box);
-        bool                       on_mouse_leave(const std::function<void(const position&)>& redraw_box);
+        bool on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y, mouse_modifiers modifiers,
+                             const std::function<void(const position&)>& redraw_box);
+        bool on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
+                             const std::function<void(const position&)>& redraw_box)
+        {
+            return on_lbutton_down(x, y, client_x, client_y, mouse_modifier_none, redraw_box);
+        }
+        bool on_lbutton_up(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y, mouse_modifiers modifiers,
+                           const std::function<void(const position&)>& redraw_box);
+        bool on_lbutton_up(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
+                           const std::function<void(const position&)>& redraw_box)
+        {
+            return on_lbutton_up(x, y, client_x, client_y, mouse_modifier_none, redraw_box);
+        }
+        // Double click on the primary button: selects the word under the cursor.
+        bool on_lbutton_double_click(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
+                                     mouse_modifiers modifiers, const std::function<void(const position&)>& redraw_box);
+        bool on_button_cancel(const std::function<void(const position&)>& redraw_box);
+        bool on_mouse_leave(const std::function<void(const position&)>& redraw_box);
         // Move the focus to the next/previous focusable element in the sequential focus navigation order.
         // The returned position is the document relative position of the focused element, so the caller can
         // scroll it into view. The optional is empty when the document has no focusable elements.
@@ -197,6 +229,20 @@ namespace litehtml
         std::shared_ptr<element> get_focused_element() const
         {
             return m_focused_element.lock();
+        }
+        // Returns the text of the current selection; empty when nothing is selected.
+        std::string get_selection() const;
+        // Selects all text in the document. The redraw_box callback (may be empty) is called for
+        // the area to repaint. Returns true when the selection changed.
+        bool select_all_text(const std::function<void(const position&)>& redraw_box = nullptr);
+        // Clears the text selection. Returns true when something was selected.
+        bool clear_selection(const std::function<void(const position&)>& redraw_box = nullptr);
+        // True when the element is part of the current text selection.
+        bool is_selected(const element* el) const;
+        // Declarations of the universal ::selection rules (::selection, *::selection).
+        const style& get_selection_style() const
+        {
+            return m_selection_style;
         }
         std::shared_ptr<element>       create_element(const char* tag_name, const string_map& attributes);
         std::shared_ptr<element>       root();
@@ -245,6 +291,29 @@ namespace litehtml
         std::vector<std::shared_ptr<element>> tabbable_elements() const;
         position                              element_document_position(const std::shared_ptr<element>& el) const;
         std::optional<position> focus_step(bool forward, const std::function<void(const position&)>& redraw_box);
+
+        // Text selection helpers.
+        static bool is_selectable_word(const std::shared_ptr<element>& el);
+
+        void collect_text_elements(const std::shared_ptr<element>&        root,
+                                   std::vector<std::shared_ptr<element>>& texts) const;
+        void collect_words(const std::shared_ptr<element>&                             root,
+                           const std::function<bool(const std::shared_ptr<element>&)>& process) const;
+
+        std::shared_ptr<render_item> text_part_at(const std::shared_ptr<element>& parent, pixel_t x, pixel_t y) const;
+        std::shared_ptr<element>     word_at(pixel_t x, pixel_t y, const std::shared_ptr<element>& over_el) const;
+        std::shared_ptr<element>     adjacent_word(const std::shared_ptr<element>& el, bool forward) const;
+
+        void collect_selection_styles(const css& stylesheet);
+        void rebuild_selection_style();
+        void redraw_element(const std::shared_ptr<element>&             el,
+                            const std::function<void(const position&)>& redraw_box) const;
+        bool set_selection_range(const std::vector<std::shared_ptr<element>>& texts, size_t first, size_t last,
+                                 const std::function<void(const position&)>& redraw_box);
+        // Extends the selection from anchor to word and reports the change. Returns true when the
+        // selected range changed.
+        bool update_selection_range(const std::shared_ptr<element>& word, const std::shared_ptr<element>& anchor,
+                                    const std::function<void(const position&)>& redraw_box);
         // Lays out again only the subtrees whose content changed. Returns false when the change
         // cannot be contained in a subtree and the whole document has to be laid out again.
         bool relayout_after_style_change(styles_update& update, const std::function<void(const position&)>& redraw_box);

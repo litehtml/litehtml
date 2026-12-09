@@ -1104,7 +1104,11 @@ their own:
 - ✅ `::placeholder` — paints the placeholder text of text-like `<input>` controls (except `number`) and
   `<textarea>`. It generates no box; the built-in stylesheet sets `color: darkgray` and author rules
   (including `:focus::placeholder`) can override the colour and font.
-- ❌ `::first-line`, `::first-letter`, `::selection`, `::marker`, `::backdrop`,
+- ✅ `::selection` — styles the text selected with the mouse. Only `color`, `background-color` and the
+  `text-decoration` longhands apply; other declarations are ignored. Universal rules (`::selection`,
+  `*::selection`) style the whole document, scoped rules such as `p::selection` style the matching
+  subtree, and the built-in stylesheet provides a default highlight.
+- ❌ `::first-line`, `::first-letter`, `::marker`, `::backdrop`,
   `::file-selector-button` — parsed but never match (no box generated).
 
 ### Test coverage
@@ -1122,6 +1126,7 @@ their own:
 | `:hover` | [test6.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/test6.htm), [test27.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/test27.htm) |
 | `:enabled` | [pseudo-enabled.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/pseudo-enabled.htm) |
 | `::before` / `::after` | [text-before-after.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-before-after.htm), [counter.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/counter.htm) |
+| `::selection` | `tests/selection_test.cpp` (unit) |
 
 No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`, `:disabled`,
 `:where()`, `:nth-last-child()`, `:nth-last-of-type()`, `:only-child`, `:first-of-type`,
