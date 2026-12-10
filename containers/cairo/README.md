@@ -101,7 +101,11 @@ retain a separate reference if your application caches the surface. The default
 your application needs relative URL resolution.
 Resolution belongs in `load_image`, not sizing/drawing. The supplied
 [`cairo_images_cache`](cairo_images_cache.h) reserves stable IDs and supports
-ID-based lookup and completion, including null pending/failed resources.
+ID-based lookup and completion, including null pending/failed resources. When an
+image requested with `redraw_on_ready=false` completes, invalidate the document
+layout cache with `document::invalidate_layout_cache()` before rendering, so the
+decoded dimensions replace the zeros or placeholders of the previous render; see
+[Images](../../doc/using.md#images).
 
 Once the host container is complete, create and lay out a document, then pass
 a valid Cairo context as the drawing handle:
@@ -139,6 +143,9 @@ The container resolves SVG `currentColor` from the `current_color` argument pass
 `svg_draw`. The initial parse uses black (the CSS initial value); when the computed color
 changes, such as on `:hover` or a theme switch, the source is re-parsed and the same SVG id
 is updated. Alpha in the computed color is not represented by nanosvg's color parser.
+
+The implementation lives in [`svg.cpp`](svg.cpp); [`svg.h`](svg.h) declares the cached
+`container_cairo_svg_image` entry and keeps nanosvg out of the other container sources.
 
 Limitations: only inline `<svg>` is supported (not `<img src="image.svg">`); external
 resources referenced by the SVG, filters, animation and scripting are not implemented by

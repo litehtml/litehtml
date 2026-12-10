@@ -647,6 +647,11 @@ figcaption {
 	display: block;
 }
 
+/* Default text selection highlight; author ::selection rules override it. */
+::selection {
+	background-color: #b4d5ff;
+}
+
 )##";
 
     // Quirks mode only (see document::finalize_from_external_root). Browsers keep the font of the

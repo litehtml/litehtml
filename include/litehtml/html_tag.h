@@ -35,6 +35,10 @@ namespace litehtml
         size_t                 m_attr_style_position = 0;
         string_map             m_attrs;
         std::vector<string_id> m_pseudo_classes;
+        // Declarations of the element-scoped ::selection rules that matched this element.
+        style m_selection_style;
+        // Those rules, re-evaluated by refresh_styles() when media or pseudo classes change.
+        used_selector::vector m_selection_used_styles;
 
         void select_all(const css_selector& selector, elements_list& res) override;
 
@@ -120,8 +124,9 @@ namespace litehtml
         void         get_text(std::string& text) const override;
         void         parse_attributes() override;
 
-        void get_content_size(size& sz, pixel_t max_width) override;
-        void add_style(const style& style) override;
+        void         get_content_size(size& sz, pixel_t max_width) override;
+        void         add_style(const style& style) override;
+        const style* get_selection_style() const override;
 
         bool              is_nth_child(const element::ptr& el, int num, int off, bool of_type,
                                        const css_selector::vector& selector_list) const override;
@@ -150,6 +155,9 @@ namespace litehtml
         std::string  get_list_marker_text(int index);
         element::ptr get_element_before(const style& style, bool create);
         element::ptr get_element_after(const style& style, bool create);
+        // Matches a ::selection rule against this element and adds its allowed declarations.
+        // Returns whether the rule matched.
+        bool apply_selection_rule(const css_selector& selector);
 
         // Adds a presentational-hint declaration. Hints are applied after the UA rules and before the
         // author rules, both on the first style computation and on refresh_styles().

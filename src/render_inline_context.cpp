@@ -516,6 +516,11 @@ litehtml::pixel_t litehtml::render_item_inline_context::get_last_baseline()
     return bl;
 }
 
+bool litehtml::render_item_inline_context::has_in_flow_line_boxes() const
+{
+    return !m_line_boxes.empty();
+}
+
 void litehtml::render_item_inline_context::calc_intrinsic_size()
 {
     pixel_t line_max_width = 0_px;

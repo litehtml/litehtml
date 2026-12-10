@@ -25,6 +25,11 @@ namespace litehtml
         el_text(const char* text, const document::ptr& doc);
 
         void get_text(std::string& text) const override;
+
+        const std::string* rendered_text() const override
+        {
+            return &display_text();
+        }
         void compute_styles(bool recursive) override;
         bool is_text() const override
         {

@@ -52,6 +52,30 @@ namespace litehtml
         limited_quirks_mode
     };
 
+    // Keyboard modifiers held during a mouse event. The values form a bitmask.
+    enum mouse_modifiers : std::uint32_t
+    {
+        mouse_modifier_none  = 0,
+        mouse_modifier_shift = 1u << 0u,
+        mouse_modifier_ctrl  = 1u << 1u,
+    };
+
+    inline mouse_modifiers operator|(mouse_modifiers a, mouse_modifiers b)
+    {
+        return static_cast<mouse_modifiers>(static_cast<std::uint32_t>(a) | static_cast<std::uint32_t>(b));
+    }
+
+    inline mouse_modifiers operator&(mouse_modifiers a, mouse_modifiers b)
+    {
+        return static_cast<mouse_modifiers>(static_cast<std::uint32_t>(a) & static_cast<std::uint32_t>(b));
+    }
+
+    // True when the flag is set in the modifier bitmask.
+    inline bool has_modifier(mouse_modifiers value, mouse_modifiers flag)
+    {
+        return (value & flag) != mouse_modifier_none;
+    }
+
     using byte    = unsigned char;
     using ucode_t = unsigned int;
 

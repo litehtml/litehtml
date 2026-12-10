@@ -21,6 +21,7 @@ namespace litehtml
         };
         std::optional<positioned_axis> m_positioned_columns;
         std::optional<positioned_axis> m_positioned_rows;
+        std::optional<pixel_t>         m_first_baseline;
 
         std::optional<position> positioned_grid_area(const std::shared_ptr<render_item>& el,
                                                      const position&                     padding_box) const override;
@@ -42,6 +43,8 @@ namespace litehtml
         {
             return is_subgrid(false) ? &m_placed_areas : nullptr;
         }
+
+        pixel_t get_last_baseline() override;
 
         explicit render_item_grid(std::shared_ptr<element> src_el) :
             render_item_flex(std::move(src_el))

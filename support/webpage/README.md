@@ -153,7 +153,10 @@ in document coordinates. A null clip requests drawing without a clip rectangle;
 the host remains responsible for the Cairo context's clipping and scale.
 `render` lays out the document but does not schedule a repaint. Handle
 `render` and `redraw` notifications by updating the backing image and
-requesting presentation as appropriate. For media-only changes,
+requesting presentation as appropriate. The page invalidates the document's
+cached layout state before it requests a render, so calling `render(width)` in
+the handler lays the page out with the new content (for example the decoded
+size of a lazily loaded image) without extra calls. For media-only changes,
 `media_changed()` reports whether a re-render is needed.
 
 Mouse methods take both document and client coordinates and a callback for
@@ -229,9 +232,12 @@ document beyond the page's lifetime.
   work; it is not a success indicator. Image completion can request either a
   redraw or a new layout through the notifier. If any caller sharing the image
   needs intrinsic-size layout (`redraw_on_ready=false`), completion requests
-  `render()` rather than `redraw()`. A caller introducing that requirement after
-  the image is ready also requests layout. IDs remain valid for the page/container
-  lifetime; decoding updates resources without replacing IDs.
+  `render()` rather than `redraw()`, after invalidating the document's cached
+  layout state (`document::invalidate_layout_cache()`), so the layout uses the
+  decoded dimensions instead of the zeros or placeholders of the previous
+  render. A caller introducing that requirement after the image is ready also
+  requests layout. IDs remain valid for the page/container lifetime; decoding
+  updates resources without replacing IDs.
 - Call `stop_loading()` from an owner thread while the page, host and notifier
   are still valid, without holding locks needed by their callbacks. It aborts
   outstanding requests, waits until their finish callbacks (reporting

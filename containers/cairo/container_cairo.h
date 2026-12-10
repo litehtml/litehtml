@@ -45,7 +45,8 @@ class container_cairo : public litehtml::document_container
     litehtml::uint_ptr svg_load(const char* svg_code) override;
     litehtml::size     svg_size(litehtml::uint_ptr svg_id) override;
     void               svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const litehtml::position& pos,
-                                const litehtml::web_color& current_color, const litehtml::clipping* clip) override;
+                                const litehtml::web_color& current_color, const litehtml::svg_paint& fill,
+                                const litehtml::clipping* clip) override;
     void               draw_solid_fill(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,
                                        const litehtml::web_color& color, const litehtml::clipping* clip) override;
     void               draw_linear_gradient(litehtml::uint_ptr hdc, const litehtml::background_layer& layer,

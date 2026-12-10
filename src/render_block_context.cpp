@@ -167,26 +167,49 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
     return ret_width;
 }
 
+namespace
+{
+    // A box whose own contents take part in the normal flow of its parent.
+    bool in_flow(const litehtml::render_item& item)
+    {
+        const auto& style = item.css();
+        return style.get_display() != litehtml::display_none && style.get_float() == litehtml::float_none &&
+               !litehtml::is_one_of(style.get_position(), litehtml::element_position_absolute,
+                                    litehtml::element_position_fixed);
+    }
+} // namespace
+
 litehtml::pixel_t litehtml::render_item_block_context::get_first_baseline()
 {
     ensure_layout();
-    if(m_children.empty())
+    for(const auto& item : m_children)
     {
-        return height() - margin_bottom();
+        if(in_flow(*item) && item->has_in_flow_line_boxes())
+        {
+            return content_offset_top() + item->top() + item->get_first_baseline();
+        }
     }
-    const auto& item = m_children.front();
-    return content_offset_top() + item->top() + item->get_first_baseline();
+    return height() - margin_bottom();
 }
 
 litehtml::pixel_t litehtml::render_item_block_context::get_last_baseline()
 {
     ensure_layout();
-    if(m_children.empty())
+    for(auto item = m_children.rbegin(); item != m_children.rend(); ++item)
     {
-        return height() - margin_bottom();
+        if(in_flow(*(*item)) && (*item)->has_in_flow_line_boxes())
+        {
+            return content_offset_top() + (*item)->top() + (*item)->get_last_baseline();
+        }
     }
-    const auto& item = m_children.back();
-    return content_offset_top() + item->top() + item->get_last_baseline();
+    return height() - margin_bottom();
+}
+
+bool litehtml::render_item_block_context::has_in_flow_line_boxes() const
+{
+    return std::any_of(m_children.begin(), m_children.end(), [](const std::shared_ptr<render_item>& item) {
+        return in_flow(*item) && item->has_in_flow_line_boxes();
+    });
 }
 
 void litehtml::render_item_block_context::calc_intrinsic_size()

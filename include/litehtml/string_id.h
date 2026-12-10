@@ -32,7 +32,7 @@ namespace litehtml
         __tag_after_,
 
         // CSS pseudo-elements
-        _before_, _after_, _placeholder_,
+        _before_, _after_, _placeholder_, _selection_,
 
         // CSS pseudo-classes
         _root_, _only_child_, _only_of_type_, _first_child_, _first_of_type_, _last_child_, _last_of_type_, _nth_child_,
@@ -151,7 +151,10 @@ namespace litehtml
         _column_count_, _column_width_, _columns_, _column_fill_, _column_span_, _column_rule_, _column_rule_color_,
         _column_rule_style_, _column_rule_width_,
 
-        _box_decoration_break_, _transform_, _direction_, _overflow_x_, _overflow_y_, )
+        _box_decoration_break_, _transform_, _direction_, _overflow_x_, _overflow_y_,
+
+        // SVG properties are appended here for the same reason.
+        _fill_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

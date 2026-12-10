@@ -274,6 +274,13 @@ namespace litehtml
             // Apply media features.
             update_media_lists(m_media);
 
+            // Collect the universal ::selection rules once, so the UA default does not allocate a
+            // style object for every element.
+            collect_selection_styles(m_master_css);
+            collect_selection_styles(m_styles);
+            collect_selection_styles(m_user_css);
+            rebuild_selection_style();
+
             // Apply parsed styles.
             m_root->apply_stylesheet(m_styles);
 
@@ -769,6 +776,24 @@ namespace litehtml
         return render(max_width, rt);
     }
 
+    void document::ensure_layout()
+    {
+        if(!m_root || !m_root_render || !m_container)
+        {
+            return;
+        }
+        if(m_render_width)
+        {
+            render_if_needed(*m_render_width);
+        } else
+        {
+            // Before the first render use the viewport width, like an application's initial layout.
+            position viewport;
+            m_container->get_viewport(viewport);
+            render_if_needed(viewport.width);
+        }
+    }
+
     void document::note_layout_features(const css_properties& style)
     {
         m_has_transforms  = m_has_transforms || !style.get_transform().empty();
@@ -945,8 +970,474 @@ namespace litehtml
         }
     }
 
+    namespace
+    {
+        // Pre-order walk over the text elements of the tree (words and spaces).
+        template <class Function>
+        bool walk_text_elements(const std::shared_ptr<litehtml::element>& el, Function&& process)
+        {
+            if(el->is_text())
+            {
+                if(!process(el))
+                {
+                    return false;
+                }
+            }
+            for(const auto& child : el->children())
+            {
+                if(!walk_text_elements(child, process))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        bool is_block_boundary(style_display display)
+        {
+            return is_one_of(display, display_block, display_list_item, display_table, display_table_cell,
+                             display_table_caption, display_flex, display_grid);
+        }
+
+        const litehtml::element* block_ancestor(litehtml::element* el)
+        {
+            while(el)
+            {
+                if(is_block_boundary(el->css().get_display()))
+                {
+                    return el;
+                }
+                el = el->parent().get();
+            }
+            return nullptr;
+        }
+    } // namespace
+
+    bool document::is_selectable_word(const std::shared_ptr<element>& el)
+    {
+        return el && el->is_text() && !el->is_space() && !el->is_break();
+    }
+
+    void document::collect_text_elements(const std::shared_ptr<element>&        root,
+                                         std::vector<std::shared_ptr<element>>& texts) const
+    {
+        if(!root)
+        {
+            return;
+        }
+        walk_text_elements(root, [&texts](const std::shared_ptr<element>& el) {
+            if(!el->is_break())
+            {
+                texts.push_back(el);
+            }
+            return true;
+        });
+    }
+
+    void document::collect_words(const std::shared_ptr<element>&                             root,
+                                 const std::function<bool(const std::shared_ptr<element>&)>& process) const
+    {
+        if(!root)
+        {
+            return;
+        }
+        walk_text_elements(root, [&process](const std::shared_ptr<element>& el) {
+            if(!is_selectable_word(el))
+            {
+                return true;
+            }
+            const auto render = el->get_render_item();
+            if(!render || !render->is_visible())
+            {
+                return true;
+            }
+            return process(el);
+        });
+    }
+
+    std::shared_ptr<render_item> document::text_part_at(const std::shared_ptr<element>& parent, pixel_t x,
+                                                        pixel_t y) const
+    {
+        std::shared_ptr<render_item> result;
+        if(!parent)
+        {
+            return result;
+        }
+        parent->run_on_renderers([&result, x, y](const std::shared_ptr<render_item>& render) {
+            // A child's box is relative to its parent's border box, the same space draw_children()
+            // paints in. Resolve the parent origin once instead of walking the ancestors per word.
+            const position origin = render->get_placement();
+            for(const auto& child : render->children())
+            {
+                if(child->src_el()->is_text() && child->is_visible())
+                {
+                    const position child_pos = child->pos();
+                    const position box(origin.x + child_pos.x, origin.y + child_pos.y, child_pos.width,
+                                       child_pos.height);
+                    if(box.is_point_inside(x, y))
+                    {
+                        result = child;
+                    }
+                }
+            }
+            return true;
+        });
+        return result;
+    }
+
+    std::shared_ptr<element> document::adjacent_word(const std::shared_ptr<element>& el, bool forward) const
+    {
+        std::shared_ptr<element> result;
+        if(forward)
+        {
+            bool passed = false;
+            collect_words(m_root, [&result, &passed, &el](const std::shared_ptr<element>& word) {
+                if(passed)
+                {
+                    result = word;
+                    return false;
+                }
+                if(word == el)
+                {
+                    passed = true;
+                }
+                return true;
+            });
+        } else
+        {
+            std::shared_ptr<element> previous;
+            collect_words(m_root, [&result, &previous, &el](const std::shared_ptr<element>& word) {
+                if(word == el)
+                {
+                    result = previous;
+                    return false;
+                }
+                previous = word;
+                return true;
+            });
+        }
+        return result;
+    }
+
+    std::shared_ptr<element> document::word_at(pixel_t x, pixel_t y, const std::shared_ptr<element>& over_el) const
+    {
+        const auto part = text_part_at(over_el, x, y);
+        if(!part)
+        {
+            return nullptr;
+        }
+        auto text_el = part->src_el();
+        if(is_selectable_word(text_el))
+        {
+            return text_el;
+        }
+        if(text_el->is_space())
+        {
+            auto previous = adjacent_word(text_el, false);
+            auto next     = adjacent_word(text_el, true);
+            if(!previous)
+            {
+                return next;
+            }
+            if(!next)
+            {
+                return previous;
+            }
+            const position pos      = part->get_placement();
+            const pixel_t  midpoint = pos.x + pos.width / 2;
+            return x < midpoint ? previous : next;
+        }
+        return nullptr;
+    }
+
+    void document::collect_selection_styles(const css& stylesheet)
+    {
+        for(const auto& sel : stylesheet.selectors())
+        {
+            if(is_universal_selection_selector(*sel))
+            {
+                m_selection_selectors.push_back(sel);
+            }
+        }
+    }
+
+    void document::rebuild_selection_style()
+    {
+        m_selection_style.clear();
+        for(const auto& sel : m_selection_selectors)
+        {
+            if(sel->is_media_valid())
+            {
+                m_selection_style.combine(*sel->m_style, is_selection_property);
+            }
+        }
+    }
+
+    void document::redraw_element(const std::shared_ptr<element>&             el,
+                                  const std::function<void(const position&)>& redraw_box) const
+    {
+        if(!redraw_box || !el)
+        {
+            return;
+        }
+        el->run_on_renderers([&redraw_box](const std::shared_ptr<render_item>& render) {
+            if(render->is_visible())
+            {
+                redraw_box(render->get_placement());
+            }
+            return true;
+        });
+    }
+
+    bool document::set_selection_range(const std::vector<std::shared_ptr<element>>& texts, size_t first, size_t last,
+                                       const std::function<void(const position&)>& redraw_box)
+    {
+        std::unordered_set<const element*> selected;
+        if(first <= last && last < texts.size())
+        {
+            selected.reserve(last - first + 1);
+            for(size_t i = first; i <= last; i++)
+            {
+                selected.insert(texts[i].get());
+            }
+        }
+        if(selected == m_selected_text)
+        {
+            return false;
+        }
+        for(const auto& el : texts)
+        {
+            const bool was = m_selected_text.count(el.get()) != 0;
+            const bool now = selected.count(el.get()) != 0;
+            if(was != now)
+            {
+                redraw_element(el, redraw_box);
+            }
+        }
+        m_selected_text = std::move(selected);
+        return true;
+    }
+
+    bool document::update_selection_range(const std::shared_ptr<element>& word, const std::shared_ptr<element>& anchor,
+                                          const std::function<void(const position&)>& redraw_box)
+    {
+        if(!m_allow_selection || !word || !anchor)
+        {
+            return false;
+        }
+
+        std::vector<std::shared_ptr<element>> texts;
+        collect_text_elements(m_root, texts);
+
+        const auto ia = std::find(texts.begin(), texts.end(), anchor);
+        const auto ib = std::find(texts.begin(), texts.end(), word);
+        if(ia == texts.end() || ib == texts.end())
+        {
+            return false;
+        }
+
+        auto first = static_cast<size_t>(std::distance(texts.begin(), ia));
+        auto last  = static_cast<size_t>(std::distance(texts.begin(), ib));
+        if(first > last)
+        {
+            std::swap(first, last);
+        }
+        if(!set_selection_range(texts, first, last, redraw_box))
+        {
+            return false;
+        }
+
+        m_sel_start = texts[first];
+        m_sel_end   = texts[last];
+        if(m_container)
+        {
+            m_container->on_selection_change();
+        }
+        return true;
+    }
+
+    bool document::clear_selection(const std::function<void(const position&)>& redraw_box)
+    {
+        if(m_selected_text.empty() && m_sel_start.expired() && m_sel_end.expired())
+        {
+            return false;
+        }
+
+        std::vector<std::shared_ptr<element>> texts;
+        collect_text_elements(m_root, texts);
+        for(const auto& el : texts)
+        {
+            if(m_selected_text.count(el.get()) != 0)
+            {
+                redraw_element(el, redraw_box);
+            }
+        }
+
+        m_selected_text.clear();
+        m_sel_start.reset();
+        m_sel_end.reset();
+        m_sel_anchor.reset();
+        if(m_container)
+        {
+            m_container->on_selection_change();
+        }
+        return true;
+    }
+
+    void document::allow_selection(bool allow)
+    {
+        if(m_allow_selection == allow)
+        {
+            return;
+        }
+        m_allow_selection = allow;
+        if(!allow)
+        {
+            m_sel_gesture = false;
+            clear_selection(nullptr);
+        }
+    }
+
+    bool document::select_all_text(const std::function<void(const position&)>& redraw_box)
+    {
+        if(!m_allow_selection)
+        {
+            return false;
+        }
+
+        std::vector<std::shared_ptr<element>> texts;
+        collect_text_elements(m_root, texts);
+
+        size_t first = texts.size();
+        size_t last  = 0;
+        bool   found = false;
+        for(size_t i = 0; i < texts.size(); i++)
+        {
+            if(!is_selectable_word(texts[i]))
+            {
+                continue;
+            }
+            const auto render = texts[i]->get_render_item();
+            if(!render || !render->is_visible())
+            {
+                continue;
+            }
+            if(!found)
+            {
+                first = i;
+                found = true;
+            }
+            last = i;
+        }
+
+        if(!found)
+        {
+            return clear_selection(redraw_box);
+        }
+        if(!set_selection_range(texts, first, last, redraw_box))
+        {
+            return false;
+        }
+
+        m_sel_start = texts[first];
+        m_sel_end   = texts[last];
+        if(m_container)
+        {
+            m_container->on_selection_change();
+        }
+        if(redraw_box)
+        {
+            position viewport(0_px, 0_px, m_size.width, m_size.height);
+            if(m_container)
+            {
+                m_container->get_viewport(viewport);
+            }
+            redraw_box(position(0_px, 0_px, std::max(m_size.width, viewport.right()),
+                                std::max(m_size.height, viewport.bottom())));
+        }
+        return true;
+    }
+
+    bool document::is_selected(const element* el) const
+    {
+        return el && m_selected_text.count(el) != 0;
+    }
+
+    std::string document::get_selection() const
+    {
+        std::string text;
+
+        const auto start = m_sel_start.lock();
+        const auto end   = m_sel_end.lock();
+        if(!start || !end || m_selected_text.empty() || m_selected_text.count(start.get()) == 0 ||
+           m_selected_text.count(end.get()) == 0)
+        {
+            return text;
+        }
+
+        bool           started    = false;
+        bool           done       = false;
+        const element* last_block = nullptr;
+
+        std::function<void(const std::shared_ptr<element>&)> walk;
+        walk = [&](const std::shared_ptr<element>& el) {
+            if(done)
+            {
+                return;
+            }
+            if(el == start)
+            {
+                started = true;
+            }
+            if(started)
+            {
+                if(el->is_break())
+                {
+                    const auto render = el->get_render_item();
+                    if(render && render->is_visible() && !text.empty() && text.back() != '\n')
+                    {
+                        text += '\n';
+                    }
+                } else
+                {
+                    const std::string* rendered = el->rendered_text();
+                    if(rendered && m_selected_text.count(el.get()) != 0)
+                    {
+                        const auto render = el->get_render_item();
+                        if(render && render->is_visible())
+                        {
+                            const element* block = block_ancestor(el.get());
+                            if(!text.empty() && block != last_block && text.back() != '\n')
+                            {
+                                text += '\n';
+                            }
+                            text       += *rendered;
+                            last_block  = block;
+                        }
+                    }
+                }
+                if(el == end)
+                {
+                    done = true;
+                    return;
+                }
+            }
+            for(const auto& child : el->children())
+            {
+                walk(child);
+                if(done)
+                {
+                    return;
+                }
+            }
+        };
+        walk(m_root);
+
+        return text;
+    }
+
     bool document::on_mouse_over(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
-                                 const std::function<void(const position&)>& redraw_box)
+                                 mouse_modifiers /*modifiers*/, const std::function<void(const position&)>& redraw_box)
     {
         if(!m_root || !m_root_render)
         {
@@ -981,14 +1472,31 @@ namespace litehtml
             cursor = m_over_element->css().get_cursor();
         }
 
+        // Text under the cursor shows the text cursor unless a CSS cursor was set (links keep pointer).
+        bool selection_changed = false;
+        if(m_allow_selection && (cursor.empty() || cursor == "auto") && text_part_at(m_over_element, x, y))
+        {
+            cursor = "text";
+        }
+
+        if(m_allow_selection && m_sel_gesture)
+        {
+            const auto anchor = m_sel_anchor.lock();
+            const auto word   = word_at(x, y, m_over_element);
+            if(anchor && word)
+            {
+                selection_changed = update_selection_range(word, anchor, redraw_box);
+            }
+        }
+
         m_container->set_cursor(cursor.c_str());
 
         if(state_was_changed)
         {
             m_container->on_mouse_event(m_over_element, mouse_event_enter);
-            return update_styles(redraw_box);
+            return update_styles(redraw_box) || selection_changed;
         }
-        return false;
+        return selection_changed;
     }
 
     std::vector<scroll_values> document::on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,
@@ -1077,7 +1585,7 @@ namespace litehtml
         return false;
     }
 
-    bool document::on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
+    bool document::on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y, mouse_modifiers modifiers,
                                    const std::function<void(const position&)>& redraw_box)
     {
         if(!m_root || !m_root_render)
@@ -1135,19 +1643,56 @@ namespace litehtml
             state_was_changed = true;
         }
 
+        bool selection_changed = false;
+
+        if(m_allow_selection)
+        {
+            if((cursor.empty() || cursor == "auto") && text_part_at(m_over_element, x, y))
+            {
+                cursor = "text";
+            }
+
+            const auto word = word_at(x, y, m_over_element);
+            if(word)
+            {
+                const auto anchor = m_sel_anchor.lock();
+                if(has_modifier(modifiers, mouse_modifier_shift) && anchor)
+                {
+                    m_sel_gesture     = true;
+                    selection_changed = update_selection_range(word, anchor, redraw_box);
+                } else
+                {
+                    selection_changed = clear_selection(redraw_box);
+                    m_sel_anchor      = word;
+                    m_sel_gesture     = true;
+                    if(m_container)
+                    {
+                        m_container->on_selection_start();
+                    }
+                }
+            } else if(!has_modifier(modifiers, mouse_modifier_shift))
+            {
+                m_sel_gesture     = false;
+                selection_changed = clear_selection(redraw_box);
+            }
+        } else
+        {
+            m_sel_gesture = false;
+        }
+
         m_container->set_cursor(cursor.c_str());
 
         if(state_was_changed)
         {
             m_container->on_mouse_event(m_over_element, mouse_event_enter);
-            return update_styles(redraw_box);
+            return update_styles(redraw_box) || selection_changed;
         }
 
-        return false;
+        return selection_changed;
     }
 
     bool document::on_lbutton_up(pixel_t /*x*/, pixel_t /*y*/, pixel_t /*client_x*/, pixel_t /*client_y*/,
-                                 const std::function<void(const position&)>& redraw_box)
+                                 mouse_modifiers /*modifiers*/, const std::function<void(const position&)>& redraw_box)
     {
         if(!m_root || !m_root_render)
         {
@@ -1158,12 +1703,42 @@ namespace litehtml
         {
             changed = m_over_element->on_lbutton_up(m_active_element == m_over_element);
         }
+        if(m_sel_gesture)
+        {
+            m_sel_gesture = false;
+            if(m_container)
+            {
+                m_container->on_selection_end();
+            }
+        }
         changed = flush_redraw(redraw_box) || changed;
         if(changed)
         {
             return redraw_box ? update_styles(redraw_box) : true;
         }
         return false;
+    }
+
+    bool document::on_lbutton_double_click(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
+                                           mouse_modifiers /*modifiers*/,
+                                           const std::function<void(const position&)>& redraw_box)
+    {
+        if(!m_root || !m_root_render || !m_allow_selection)
+        {
+            return false;
+        }
+
+        element::ptr over_el = m_root_render->get_element_by_point(x, y, client_x, client_y, x, y, nullptr);
+        const auto   word    = word_at(x, y, over_el);
+        if(!word)
+        {
+            return false;
+        }
+
+        // The press already started the gesture; select the whole word under the cursor.
+        m_sel_gesture = true;
+        m_sel_anchor  = word;
+        return update_selection_range(word, word, redraw_box);
     }
 
     bool document::flush_redraw(const std::function<void(const position&)>& redraw_box)
@@ -1189,6 +1764,14 @@ namespace litehtml
     bool document::on_button_cancel(const std::function<void(const position&)>& redraw_box)
     {
         m_active_element = nullptr;
+        if(m_sel_gesture)
+        {
+            m_sel_gesture = false;
+            if(m_container)
+            {
+                m_container->on_selection_end();
+            }
+        }
         return on_mouse_leave(redraw_box);
     }
 
@@ -1774,6 +2357,7 @@ namespace litehtml
         container()->get_media_features(m_media);
         if(update_media_lists(m_media))
         {
+            rebuild_selection_style();
             m_root->refresh_styles();
             m_root->compute_styles();
             resolve_generated_quotes();

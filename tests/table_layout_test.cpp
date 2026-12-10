@@ -950,6 +950,24 @@ int main()
                     "RTL column-group borders surround the physical outer edges only");
     }
 
+    // An inline table with an empty sized cell takes the baseline from the cell's bottom, so the
+    // table stays at the top of the line (CSS 2.1 17.5.3).
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px}</style>"
+            "<div><div id=table style='display:inline-table;border-spacing:0'>"
+            "<div style='display:table-row'><div style='display:table-cell;height:50px;width:50px'></div></div>"
+            "</div></div><div id=after style='height:10px'></div>",
+            &container);
+        doc->render(800);
+        const auto table = doc->root()->select_one("#table");
+        const auto after = doc->root()->select_one("#after");
+        ok &= check(table && after && table->get_placement().y == 0_px && table->get_placement().height == 50_px &&
+                        after->get_placement().y == 50_px,
+                    "an inline table takes the baseline from its cell bottom");
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";
