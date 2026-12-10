@@ -6,11 +6,13 @@
 #include <curl/curl.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include <chrono>
 #include <atomic>
+#include <cerrno>
 #include <condition_variable>
 #include <cstdio>
 #include <filesystem>
@@ -377,10 +379,11 @@ namespace
     // Minimal HTTP/1.1 server answering every request with "ok" and keeping connections open.
     class keep_alive_server
     {
-        int         m_listen = -1;
-        int         m_conn   = -1;
-        std::mutex  m_conn_mutex;
-        std::thread m_thread;
+        int               m_listen = -1;
+        int               m_conn   = -1;
+        std::mutex        m_conn_mutex;
+        std::thread       m_thread;
+        std::atomic<bool> m_stop{false};
 
       public:
         int              port = 0;
@@ -401,11 +404,12 @@ namespace
             {
                 return;
             }
-            shutdown(m_listen, SHUT_RDWR);
             {
                 std::lock_guard<std::mutex> lock(m_conn_mutex);
+                m_stop = true;
                 if(m_conn >= 0)
                 {
+                    // shutdown() wakes a blocked recv() on a connected socket on every platform.
                     shutdown(m_conn, SHUT_RDWR);
                 }
             }
@@ -416,22 +420,55 @@ namespace
       private:
         void run()
         {
-            while(true)
+            while(!m_stop)
             {
-                int conn = accept(m_listen, nullptr, nullptr);
-                if(conn < 0)
+                // poll() with a timeout lets the destructor stop the thread on every platform:
+                // shutdown() on a listening socket does not wake a blocking accept() on macOS/BSD.
+                pollfd pfd{};
+                pfd.fd     = m_listen;
+                pfd.events = POLLIN;
+                const int ready = poll(&pfd, 1, 100);
+                if(ready < 0)
+                {
+                    if(m_stop || errno != EINTR)
+                    {
+                        return;
+                    }
+                    continue;
+                }
+                if(ready == 0)
+                {
+                    continue;
+                }
+                if((pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0)
                 {
                     return;
                 }
-                ++connections;
+
+                const int conn = accept(m_listen, nullptr, nullptr);
+                if(conn < 0)
+                {
+                    continue;
+                }
+#ifdef SO_NOSIGPIPE
+                int no_sigpipe = 1;
+                setsockopt(conn, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe,
+                           static_cast<socklen_t>(sizeof(no_sigpipe)));
+#endif
                 {
                     std::lock_guard<std::mutex> lock(m_conn_mutex);
+                    if(m_stop)
+                    {
+                        close(conn);
+                        return;
+                    }
                     m_conn = conn;
                 }
+                ++connections;
                 std::string buffer;
                 char        chunk[4096];
                 ssize_t     received;
-                while((received = recv(conn, chunk, sizeof(chunk), 0)) > 0)
+                while(!m_stop && (received = recv(conn, chunk, sizeof(chunk), 0)) > 0)
                 {
                     buffer.append(chunk, static_cast<size_t>(received));
                     size_t end;
@@ -443,9 +480,11 @@ namespace
                         send(conn, response, sizeof(response) - 1, MSG_NOSIGNAL);
                     }
                 }
-                std::lock_guard<std::mutex> lock(m_conn_mutex);
-                close(conn);
-                m_conn = -1;
+                {
+                    std::lock_guard<std::mutex> lock(m_conn_mutex);
+                    close(conn);
+                    m_conn = -1;
+                }
             }
         }
     };
@@ -748,13 +787,20 @@ int main()
         return 1;
     }
 
+    std::cout << "data image tests" << std::endl;
     bool ok  = data_image_tests();
+    std::cout << "image id tests" << std::endl;
     ok      &= image_id_tests();
+    std::cout << "request pool tests" << std::endl;
     ok      &= request_pool_tests();
+    std::cout << "single worker page tests" << std::endl;
     ok      &= single_worker_page_tests();
+    std::cout << "image layout invalidation tests" << std::endl;
     ok      &= image_layout_invalidation_tests();
+    std::cout << "concurrent text tests" << std::endl;
     ok      &= concurrent_text_tests();
 
+    std::cout << "webpage keyboard tests" << std::endl;
     const auto html_path =
         std::filesystem::temp_directory_path() / ("litehtml-webpage-keyboard-" + std::to_string(getpid()) + ".html");
 
