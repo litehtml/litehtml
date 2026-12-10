@@ -103,7 +103,7 @@ or angles, or calculations in numeric-only properties such as `z-index`,
 existing literal-only parsing. Other math functions are not supported.
 
 Local coverage is provided by `tests/css_math_test.cpp`, enabled with
-`LITEHTML_BUILD_MATH_TESTS`. It checks parsing and measured output across
+`LITEHTML_BUILD_UNIT_TESTS`. It checks parsing and measured output across
 multiple percentage bases, fonts, backgrounds/gradients, Flexbox, Grid, and
 tables. The separate rendering suite remains the golden-image regression check.
 
