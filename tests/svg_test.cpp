@@ -86,9 +86,24 @@ namespace
             const auto    draw =
                 drawn_fill(container, "svg{display:block}",
                            "<svg width='16' height='16' fill='currentColor' style='color:#123456'></svg>");
-            ok &= check(draw && draw->fill == svg_paint(web_color::current_color) &&
+            ok &= check(draw && draw->fill == svg_paint(web_color(0x12, 0x34, 0x56)) &&
                             draw->current_color == web_color(0x12, 0x34, 0x56),
-                        "fill currentColor should stay unresolved and get the computed color passed to svg_draw");
+                        "fill currentColor should be resolved against the computed color before svg_draw");
+        }
+        {
+            svg_container container;
+            const auto    draw =
+                drawn_fill(container, "div{color:#123456}svg{display:block;fill:currentColor}",
+                           "<div><svg width='16' height='16'></svg></div>");
+            ok &= check(draw && draw->fill == svg_paint(web_color(0x12, 0x34, 0x56)),
+                        "a stylesheet fill currentColor should resolve against the inherited color");
+        }
+        {
+            svg_container container;
+            const auto    draw =
+                drawn_fill(container, "svg{display:block;fill:currentColor}", "<svg width='16' height='16'></svg>");
+            ok &= check(draw && draw->fill == svg_paint(web_color::black),
+                        "fill currentColor should resolve to the initial black color");
         }
         {
             svg_container container;

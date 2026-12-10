@@ -333,9 +333,10 @@ virtual void svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id, const l
 ```
 
 Draw the SVG identified by **svg_id** into **pos**. **current_color** is the computed CSS
-`color` of the SVG element and should be used to resolve SVG `currentColor` values. **fill** is
-the computed CSS `fill` of the `<svg>` element: a color (possibly `web_color::current_color`),
-`svg_paint::paint_none`, or `svg_paint::paint_url` with the `url()` argument. It belongs to the
+`color` of the SVG element and should be used to resolve SVG `currentColor` values in the
+markup. **fill** is the computed CSS `fill` of the `<svg>` element with `currentColor`
+already resolved against the element color: either a color, `svg_paint::paint_none`, or
+`svg_paint::paint_url` with the `url()` argument. It belongs to the
 root of the image and is inherited by the shapes that don't set their own `fill`, so a container
 should replace the root element's fill in the markup with **fill** before parsing or drawing it.
 The `fill` presentation attribute of the element is already part of the computed value, so it

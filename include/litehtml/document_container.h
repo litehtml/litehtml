@@ -191,10 +191,11 @@ namespace litehtml
         // Inline SVG images (<svg> elements). litehtml passes the SVG source to svg_load(), which parses it
         // and returns an opaque image id (0 on failure). svg_size() returns the intrinsic size in CSS pixels;
         // svg_draw() paints the image scaled into pos. current_color is the computed CSS color of the element
-        // and should be used to resolve SVG currentColor values. fill is the computed CSS fill of the <svg>
-        // element; it applies to the root of the image and is inherited by the shapes that don't specify their
-        // own fill (use it to override the root fill of the markup). A container that does not implement these
-        // callbacks leaves inline SVG elements blank.
+        // and should be used to resolve SVG currentColor values in the markup. fill is the computed CSS fill
+        // of the <svg> element with currentColor already resolved against current_color; it applies to the
+        // root of the image and is inherited by the shapes that don't specify their own fill (use it to
+        // override the root fill of the markup). A container that does not implement these callbacks leaves
+        // inline SVG elements blank.
         virtual uint_ptr svg_load(const char* /*svg_code*/)
         {
             return 0;

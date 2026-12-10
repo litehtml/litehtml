@@ -76,7 +76,14 @@ void litehtml::el_svg::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* 
         ensure_loaded();
         if(m_svg_id)
         {
-            get_document()->container()->svg_draw(hdc, m_svg_id, pos, css().get_color(), css().get_fill(), clip_chain);
+            // The computed fill carries currentColor unresolved; the container gets the final color.
+            const web_color color = css().get_color();
+            svg_paint       fill  = css().get_fill();
+            if(fill.type == svg_paint::paint_color && fill.color.is_current_color)
+            {
+                fill = svg_paint(color);
+            }
+            get_document()->container()->svg_draw(hdc, m_svg_id, pos, color, fill, clip_chain);
         }
     }
 }

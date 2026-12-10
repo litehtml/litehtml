@@ -287,18 +287,6 @@ namespace
         }
     }
 
-    // Resolves currentColor in a computed fill against the element's computed color.
-    litehtml::svg_paint resolve_svg_fill(const litehtml::svg_paint& fill, const litehtml::web_color& color)
-    {
-        if(fill.type == litehtml::svg_paint::paint_color && fill.color.is_current_color)
-        {
-            litehtml::svg_paint resolved(color);
-            resolved.color.is_current_color = false;
-            return resolved;
-        }
-        return fill;
-    }
-
     std::string svg_fill_value(const litehtml::svg_paint& fill)
     {
         switch(fill.type)
@@ -707,10 +695,9 @@ void container_cairo::svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id
     container_cairo_svg_image& svg = *iter->second;
 
     const litehtml::web_color color = current_color.is_current_color ? litehtml::web_color::black : current_color;
-    const litehtml::svg_paint resolved_fill = resolve_svg_fill(fill, color);
-    if(!svg.loaded_fill || *svg.loaded_fill != resolved_fill || (svg.uses_current_color && color != svg.loaded_color))
+    if(!svg.loaded_fill || *svg.loaded_fill != fill || (svg.uses_current_color && color != svg.loaded_color))
     {
-        const std::string source = apply_root_fill(svg.source, resolved_fill);
+        const std::string source = apply_root_fill(svg.source, fill);
         if(NSVGimage* image = parse_svg_image(source, color, static_cast<float>(get_screen_dpi())))
         {
             nsvgDelete(svg.image);
@@ -718,7 +705,7 @@ void container_cairo::svg_draw(litehtml::uint_ptr hdc, litehtml::uint_ptr svg_id
             svg.uses_current_color = source_uses_current_color(source);
         }
         // Avoid re-parsing on every draw when the new image could not be created.
-        svg.loaded_fill  = resolved_fill;
+        svg.loaded_fill  = fill;
         svg.loaded_color = color;
     }
     if(!svg.image)
