@@ -323,6 +323,13 @@ bool litehtml::document::is_selected( const litehtml::element* el ) const;
 `select_all_text` is what a browser should call for Ctrl+A. Both functions return whether the selection changed and call
 `redraw_box` for the area to repaint.
 
+Selection can be disabled for content that must not be selectable:
+```cpp
+void litehtml::document::allow_selection( bool allow );
+```
+Selection is enabled by default. Disabling clears the current selection (reported through `on_selection_change`) and stops
+clicks, dragging, double click and `select_all_text`; the text cursor is not shown over text while selection is disabled.
+
 Selected text is painted from the `::selection` pseudo-element. Only `color`, `background-color` and `text-decoration`
 apply to `::selection`; other declarations are ignored. Universal rules (`::selection`, `*::selection`) apply to the whole
 document and scoped rules such as `p::selection` apply to the matching subtree. The built-in stylesheet provides a default

@@ -1203,7 +1203,7 @@ namespace litehtml
     bool document::update_selection_range(const std::shared_ptr<element>& word, const std::shared_ptr<element>& anchor,
                                           const std::function<void(const position&)>& redraw_box)
     {
-        if(!word || !anchor)
+        if(!m_allow_selection || !word || !anchor)
         {
             return false;
         }
@@ -1266,8 +1266,27 @@ namespace litehtml
         return true;
     }
 
+    void document::allow_selection(bool allow)
+    {
+        if(m_allow_selection == allow)
+        {
+            return;
+        }
+        m_allow_selection = allow;
+        if(!allow)
+        {
+            m_sel_gesture = false;
+            clear_selection(nullptr);
+        }
+    }
+
     bool document::select_all_text(const std::function<void(const position&)>& redraw_box)
     {
+        if(!m_allow_selection)
+        {
+            return false;
+        }
+
         std::vector<std::shared_ptr<element>> texts;
         collect_text_elements(m_root, texts);
 
@@ -1437,12 +1456,12 @@ namespace litehtml
 
         // Text under the cursor shows the text cursor unless a CSS cursor was set (links keep pointer).
         bool selection_changed = false;
-        if((cursor.empty() || cursor == "auto") && text_part_at(m_over_element, x, y))
+        if(m_allow_selection && (cursor.empty() || cursor == "auto") && text_part_at(m_over_element, x, y))
         {
             cursor = "text";
         }
 
-        if(m_sel_gesture)
+        if(m_allow_selection && m_sel_gesture)
         {
             const auto anchor = m_sel_anchor.lock();
             const auto word   = word_at(x, y, m_over_element);
@@ -1608,33 +1627,39 @@ namespace litehtml
 
         bool selection_changed = false;
 
-        if((cursor.empty() || cursor == "auto") && text_part_at(m_over_element, x, y))
+        if(m_allow_selection)
         {
-            cursor = "text";
-        }
-
-        const auto word = word_at(x, y, m_over_element);
-        if(word)
-        {
-            const auto anchor = m_sel_anchor.lock();
-            if(has_modifier(modifiers, mouse_modifier_shift) && anchor)
+            if((cursor.empty() || cursor == "auto") && text_part_at(m_over_element, x, y))
             {
-                m_sel_gesture     = true;
-                selection_changed = update_selection_range(word, anchor, redraw_box);
-            } else
-            {
-                selection_changed = clear_selection(redraw_box);
-                m_sel_anchor      = word;
-                m_sel_gesture     = true;
-                if(m_container)
-                {
-                    m_container->on_selection_start();
-                }
+                cursor = "text";
             }
-        } else if(!has_modifier(modifiers, mouse_modifier_shift))
+
+            const auto word = word_at(x, y, m_over_element);
+            if(word)
+            {
+                const auto anchor = m_sel_anchor.lock();
+                if(has_modifier(modifiers, mouse_modifier_shift) && anchor)
+                {
+                    m_sel_gesture     = true;
+                    selection_changed = update_selection_range(word, anchor, redraw_box);
+                } else
+                {
+                    selection_changed = clear_selection(redraw_box);
+                    m_sel_anchor      = word;
+                    m_sel_gesture     = true;
+                    if(m_container)
+                    {
+                        m_container->on_selection_start();
+                    }
+                }
+            } else if(!has_modifier(modifiers, mouse_modifier_shift))
+            {
+                m_sel_gesture     = false;
+                selection_changed = clear_selection(redraw_box);
+            }
+        } else
         {
-            m_sel_gesture     = false;
-            selection_changed = clear_selection(redraw_box);
+            m_sel_gesture = false;
         }
 
         m_container->set_cursor(cursor.c_str());
@@ -1680,7 +1705,7 @@ namespace litehtml
                                            mouse_modifiers /*modifiers*/,
                                            const std::function<void(const position&)>& redraw_box)
     {
-        if(!m_root || !m_root_render)
+        if(!m_root || !m_root_render || !m_allow_selection)
         {
             return false;
         }

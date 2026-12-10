@@ -111,10 +111,11 @@ namespace litehtml
         render_state m_last_render;
 
         // Text selection. A word is an el_text element that is neither a space nor a break.
-        std::weak_ptr<element> m_sel_anchor;          // word where the current gesture started
-        std::weak_ptr<element> m_sel_start;           // first word of the selection in document order
-        std::weak_ptr<element> m_sel_end;             // last word of the selection in document order
-        bool                   m_sel_gesture = false; // left button is down and selecting
+        std::weak_ptr<element> m_sel_anchor;              // word where the current gesture started
+        std::weak_ptr<element> m_sel_start;               // first word of the selection in document order
+        std::weak_ptr<element> m_sel_end;                 // last word of the selection in document order
+        bool                   m_sel_gesture     = false; // left button is down and selecting
+        bool                   m_allow_selection = true;  // selection is enabled by default
         // Text and space elements that belong to the selection; rebuilt when the range changes.
         std::unordered_set<const element*> m_selected_text;
         // Universal ::selection declarations (::selection, *::selection), collected from the
@@ -239,6 +240,10 @@ namespace litehtml
         bool clear_selection(const std::function<void(const position&)>& redraw_box = nullptr);
         // True when the element is part of the current text selection.
         bool is_selected(const element* el) const;
+        // Enables or disables text selection. Disabling clears the current selection and stops
+        // selection gestures (click, drag, double click, select_all_text); the text cursor is not
+        // shown over text while selection is disabled. Selection is enabled by default.
+        void allow_selection(bool allow);
         // Declarations of the universal ::selection rules (::selection, *::selection).
         const style& get_selection_style() const
         {
