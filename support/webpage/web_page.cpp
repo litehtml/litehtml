@@ -527,14 +527,14 @@ void litebrowser::web_page::make_url(const char* url, const char* basepath, std:
     }
 }
 
-void litebrowser::web_page::on_mouse_over(int x, int y, int client_x, int client_y,
+void litebrowser::web_page::on_mouse_over(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
                                           const std::function<void(const litehtml::position&)>& redraw_box)
 {
     std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
     if(m_html)
     {
         litehtml::position::vector redraw_boxes;
-        if(m_html->on_mouse_over(x, y, client_x, client_y, redraw_box))
+        if(m_html->on_mouse_over(x, y, client_x, client_y, modifiers, redraw_box))
         {
             m_html_host->redraw_boxes(redraw_boxes);
         }
@@ -542,20 +542,21 @@ void litebrowser::web_page::on_mouse_over(int x, int y, int client_x, int client
 }
 
 void litebrowser::web_page::on_lbutton_down(int x, int y, int client_x, int client_y,
+                                            litehtml::mouse_modifiers                             modifiers,
                                             const std::function<void(const litehtml::position&)>& redraw_box)
 {
     std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
     if(m_html)
     {
         litehtml::position::vector redraw_boxes;
-        if(m_html->on_lbutton_down(x, y, client_x, client_y, redraw_box))
+        if(m_html->on_lbutton_down(x, y, client_x, client_y, modifiers, redraw_box))
         {
             m_html_host->redraw_boxes(redraw_boxes);
         }
     }
 }
 
-void litebrowser::web_page::on_lbutton_up(int x, int y, int client_x, int client_y,
+void litebrowser::web_page::on_lbutton_up(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
                                           const std::function<void(const litehtml::position&)>& redraw_box)
 {
     if(m_html)
@@ -565,7 +566,7 @@ void litebrowser::web_page::on_lbutton_up(int x, int y, int client_x, int client
 
             litehtml::position::vector redraw_boxes;
             m_clicked_url.clear();
-            if(m_html->on_lbutton_up(x, y, client_x, client_y, redraw_box))
+            if(m_html->on_lbutton_up(x, y, client_x, client_y, modifiers, redraw_box))
             {
                 m_html_host->redraw_boxes(redraw_boxes);
             }
@@ -576,6 +577,21 @@ void litebrowser::web_page::on_lbutton_up(int x, int y, int client_x, int client
         }
     }
     process_pending_submit();
+}
+
+void litebrowser::web_page::on_lbutton_double_click(int x, int y, int client_x, int client_y,
+                                                    litehtml::mouse_modifiers                             modifiers,
+                                                    const std::function<void(const litehtml::position&)>& redraw_box)
+{
+    std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
+    if(m_html)
+    {
+        litehtml::position::vector redraw_boxes;
+        if(m_html->on_lbutton_double_click(x, y, client_x, client_y, modifiers, redraw_box))
+        {
+            m_html_host->redraw_boxes(redraw_boxes);
+        }
+    }
 }
 
 std::optional<litehtml::position> litebrowser::web_page::focus_next(
@@ -647,7 +663,46 @@ litebrowser::key_event_result litebrowser::web_page::on_key_event(const key_even
 
     {
         std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
-        if(!m_html || !m_focused_control)
+        if(!m_html)
+        {
+            return result;
+        }
+
+        // Text selection shortcuts are handled when no text control has the keyboard focus.
+        if(!m_has_text_data)
+        {
+            bool selection_handled = false;
+            switch(event.kind)
+            {
+            case key_event::kind::select_all:
+                selection_handled = m_html->select_all_text(redraw);
+                break;
+            case key_event::kind::copy:
+                if(const auto selection = m_html->get_selection(); !selection.empty())
+                {
+                    result.clipboard_text = selection;
+                    result.set_clipboard  = true;
+                    selection_handled     = true;
+                }
+                break;
+            case key_event::kind::escape:
+                selection_handled = m_html->clear_selection(redraw);
+                break;
+            default:
+                break;
+            }
+            if(selection_handled)
+            {
+                result.handled = true;
+                if(!boxes.empty())
+                {
+                    m_html_host->redraw_boxes(boxes);
+                }
+                return result;
+            }
+        }
+
+        if(!m_focused_control)
         {
             return result;
         }
@@ -1228,6 +1283,15 @@ void litebrowser::web_page::on_page_downloaded(const std::shared_ptr<text_file>&
     m_notify->on_page_loaded(id());
 }
 
+void litebrowser::web_page::invalidate_layout_cache()
+{
+    std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
+    if(m_html)
+    {
+        m_html->invalidate_layout_cache();
+    }
+}
+
 void litebrowser::web_page::on_image_downloaded(const std::shared_ptr<image_file>& data, u_int32_t http_status,
                                                 u_int32_t err_code, const std::string& /*err_text*/,
                                                 const std::string& /*url*/)
@@ -1243,6 +1307,9 @@ void litebrowser::web_page::on_image_downloaded(const std::shared_ptr<image_file
                 m_notify->redraw();
             } else
             {
+                // The image was requested with redraw_on_ready == false, so the document was laid out
+                // without its dimensions. Only a render recomputes the intrinsic sizes from them.
+                invalidate_layout_cache();
                 m_notify->render();
             }
         }
@@ -1267,6 +1334,9 @@ litehtml::uint_ptr litebrowser::web_page::load_image(const std::string& src, con
     const auto reservation = m_images.reserve(url, redraw_on_ready);
     if(reservation.render_ready)
     {
+        // A decoded image is now used by a layout-affecting element, but the document may have been
+        // laid out before it became available.
+        invalidate_layout_cache();
         m_notify->render();
     }
     if(reservation.inserted)

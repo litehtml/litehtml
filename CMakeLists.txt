@@ -7,15 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(LITEHTML_BUILD_TESTING "enable testing for litehtml" OFF)
 option(LITEHTML_ENABLE_LINT "enable linting for litehtml" ON)
-option(LITEHTML_BUILD_GRID_TESTS "build CSS Grid regression tests" OFF)
-option(LITEHTML_BUILD_MATH_TESTS "build CSS math regression tests" OFF)
-option(LITEHTML_BUILD_STACKING_TESTS "build stacking context hit-test regression tests" OFF)
-option(LITEHTML_BUILD_REFLOW_TESTS "build incremental re-layout regression tests" OFF)
-option(LITEHTML_BUILD_FOCUS_TESTS "build focus and keyboard navigation tests" OFF)
-option(LITEHTML_BUILD_CONTROLS_TESTS "build form controls tests" OFF)
-option(LITEHTML_BUILD_TABLE_TESTS "build table layout tests" OFF)
-option(LITEHTML_BUILD_CACHE_TESTS "build render cache regression tests" OFF)
-option(LITEHTML_BUILD_INLINE_TESTS "build inline layout regression tests" OFF)
+option(LITEHTML_BUILD_UNIT_TESTS "build the local unit tests" OFF)
 option(LITEHTML_ENABLE_PERF "instrument the render path with the litehtml::perf counters" OFF)
 option(LITEHTML_BUILD_RENDER_BENCHMARK "build the document::render benchmark (requires pango, gdk-pixbuf-2.0)" OFF)
 option(LITEHTML_BUILD_CONTAINER_CAIRO "build litehtml_container_cairo library (requires cairo)" OFF)
@@ -23,11 +15,10 @@ option(LITEHTML_BUILD_CONTAINER_PANGO "build litehtml_container_pango library (r
 option(LITEHTML_BUILD_RENDER2PNG "build litehtml_render2png library (requires gtk4, gdk-pixbuf-2.0, fontconfig)" OFF)
 option(LITEHTML_BUILD_DRAW_BUFFER "build litehtml_draw_buffer library (requires cairo)" OFF)
 option(LITEHTML_BUILD_WEBPAGE "build litehtml_webpage library (requires libcurl)" OFF)
-option(LITEHTML_BUILD_WEBPAGE_TESTS "build webpage keyboard tests (requires libcurl)" OFF)
 option(LITEHTML_BUILD_GTKMM4 "build litehtml_gtkmm4 library (requires gtkmm-4.0)" OFF)
 
 # Enable libraries required by the selected ones
-if(LITEHTML_BUILD_WEBPAGE_TESTS)
+if(LITEHTML_BUILD_UNIT_TESTS)
 	set(LITEHTML_BUILD_WEBPAGE ON)
 endif()
 if(LITEHTML_BUILD_GTKMM4)
@@ -117,6 +108,7 @@ set(SOURCE_LITEHTML
 	src/url_path.cpp
 	src/utf8_strings.cpp
 	src/web_color.cpp
+	src/svg_paint.cpp
 	src/num_cvt.cpp
 	src/strtod.cpp
 	src/string_id.cpp
@@ -198,6 +190,7 @@ set(HEADER_LITEHTML
 	include/litehtml/media_query.h
 	include/litehtml/os_types.h
 	include/litehtml/style.h
+	include/litehtml/svg_paint.h
 	include/litehtml/stylesheet.h
 	include/litehtml/table.h
 	include/litehtml/types.h
@@ -315,74 +308,72 @@ if(LITEHTML_ENABLE_PERF)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE LITEHTML_ENABLE_PERF)
 endif()
 
-if(LITEHTML_BUILD_GRID_TESTS)
+if(LITEHTML_BUILD_UNIT_TESTS)
 	enable_testing()
+
+	add_executable(litehtml-inner-tests tests/inner_test.cpp)
+	target_include_directories(litehtml-inner-tests PRIVATE tests)
+	target_link_libraries(litehtml-inner-tests PRIVATE litehtml)
+	add_test(NAME litehtml-inner-tests COMMAND litehtml-inner-tests)
+
 	add_executable(litehtml-grid-tests tests/css_grid_test.cpp)
 	target_link_libraries(litehtml-grid-tests PRIVATE litehtml)
 	add_test(NAME litehtml-grid-tests COMMAND litehtml-grid-tests)
-endif()
 
-if(LITEHTML_BUILD_MATH_TESTS)
-	enable_testing()
 	add_executable(litehtml-math-tests tests/css_math_test.cpp)
 	target_link_libraries(litehtml-math-tests PRIVATE litehtml)
 	add_test(NAME litehtml-math-tests COMMAND litehtml-math-tests)
-endif()
 
-if(LITEHTML_BUILD_STACKING_TESTS)
-	enable_testing()
 	add_executable(litehtml-stacking-tests tests/stacking_context_test.cpp)
 	target_include_directories(litehtml-stacking-tests PRIVATE tests)
 	target_link_libraries(litehtml-stacking-tests PRIVATE litehtml)
 	add_test(NAME litehtml-stacking-tests COMMAND litehtml-stacking-tests)
-endif()
 
-if(LITEHTML_BUILD_REFLOW_TESTS)
-	enable_testing()
 	add_executable(litehtml-reflow-tests tests/reflow_test.cpp)
 	target_include_directories(litehtml-reflow-tests PRIVATE tests)
 	target_link_libraries(litehtml-reflow-tests PRIVATE litehtml)
 	add_test(NAME litehtml-reflow-tests COMMAND litehtml-reflow-tests)
-endif()
 
-if(LITEHTML_BUILD_FOCUS_TESTS)
-	enable_testing()
 	add_executable(litehtml-focus-tests tests/focus_test.cpp)
 	target_include_directories(litehtml-focus-tests PRIVATE tests)
 	target_link_libraries(litehtml-focus-tests PRIVATE litehtml)
 	add_test(NAME litehtml-focus-tests COMMAND litehtml-focus-tests)
-endif()
 
-if(LITEHTML_BUILD_CONTROLS_TESTS)
-	enable_testing()
 	add_executable(litehtml-controls-tests tests/controls_test.cpp)
 	target_include_directories(litehtml-controls-tests PRIVATE tests)
 	target_link_libraries(litehtml-controls-tests PRIVATE litehtml)
 	add_test(NAME litehtml-controls-tests COMMAND litehtml-controls-tests)
-endif()
 
-if(LITEHTML_BUILD_TABLE_TESTS)
-	enable_testing()
+	add_executable(litehtml-svg-tests tests/svg_test.cpp)
+	target_include_directories(litehtml-svg-tests PRIVATE tests)
+	target_link_libraries(litehtml-svg-tests PRIVATE litehtml)
+	add_test(NAME litehtml-svg-tests COMMAND litehtml-svg-tests)
+
 	add_executable(litehtml-table-tests tests/table_layout_test.cpp)
 	target_include_directories(litehtml-table-tests PRIVATE tests)
 	target_link_libraries(litehtml-table-tests PRIVATE litehtml)
 	add_test(NAME litehtml-table-tests COMMAND litehtml-table-tests)
-endif()
 
-if(LITEHTML_BUILD_CACHE_TESTS)
-	enable_testing()
-	add_executable(litehtml-cache-tests tests/render_cache_test.cpp)
-	target_include_directories(litehtml-cache-tests PRIVATE tests)
-	target_link_libraries(litehtml-cache-tests PRIVATE litehtml)
-	add_test(NAME litehtml-cache-tests COMMAND litehtml-cache-tests)
-endif()
-
-if(LITEHTML_BUILD_INLINE_TESTS)
-	enable_testing()
 	add_executable(litehtml-inline-tests tests/inline_layout_test.cpp)
 	target_include_directories(litehtml-inline-tests PRIVATE tests)
 	target_link_libraries(litehtml-inline-tests PRIVATE litehtml)
 	add_test(NAME litehtml-inline-tests COMMAND litehtml-inline-tests)
+
+	add_executable(litehtml-cache-tests tests/render_cache_test.cpp)
+	target_include_directories(litehtml-cache-tests PRIVATE tests)
+	target_link_libraries(litehtml-cache-tests PRIVATE litehtml)
+	add_test(NAME litehtml-cache-tests COMMAND litehtml-cache-tests)
+
+	add_executable(litehtml-selection-tests tests/selection_test.cpp)
+	target_include_directories(litehtml-selection-tests PRIVATE tests)
+	target_link_libraries(litehtml-selection-tests PRIVATE litehtml)
+	add_test(NAME litehtml-selection-tests COMMAND litehtml-selection-tests)
+
+	add_executable(litehtml-webpage-tests tests/web_page_keyboard_test.cpp)
+	target_include_directories(litehtml-webpage-tests PRIVATE tests)
+	target_link_libraries(litehtml-webpage-tests PRIVATE litehtml_webpage)
+	add_test(NAME litehtml-webpage-tests COMMAND litehtml-webpage-tests)
+	set_tests_properties(litehtml-webpage-tests PROPERTIES TIMEOUT 300)
 endif()
 
 if(LITEHTML_BUILD_RENDER_BENCHMARK)
@@ -399,14 +390,6 @@ if(LITEHTML_BUILD_RENDER_BENCHMARK)
 	else()
 		message(WARNING "gdk-pixbuf-2.0 not found, litehtml-render-benchmark is not built")
 	endif()
-endif()
-
-if(LITEHTML_BUILD_WEBPAGE_TESTS)
-	enable_testing()
-	add_executable(litehtml-webpage-tests tests/web_page_keyboard_test.cpp)
-	target_include_directories(litehtml-webpage-tests PRIVATE tests)
-	target_link_libraries(litehtml-webpage-tests PRIVATE litehtml_webpage)
-	add_test(NAME litehtml-webpage-tests COMMAND litehtml-webpage-tests)
 endif()
 
 # install and export
@@ -427,7 +410,7 @@ else ()
 	ExternalProject_Add(
 			litehtml-tests
 			GIT_REPOSITORY      https://github.com/litehtml/litehtml-tests.git
-			GIT_TAG             06bb365f132a77b22e6676e147aaa12488560d8d
+			GIT_TAG             e3d13f93e386cda807f7bf83ae736c94eaa46fbf
 			SOURCE_DIR          "${CMAKE_BINARY_DIR}/litehtml-tests-src"
 			BINARY_DIR          "${CMAKE_BINARY_DIR}/litehtml-tests-build"
 			CMAKE_ARGS          -DLITEHTML_PATH=${CMAKE_CURRENT_SOURCE_DIR}

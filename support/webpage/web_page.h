@@ -208,12 +208,14 @@ namespace litebrowser
             return false;
         }
 
-        void on_mouse_over(int x, int y, int client_x, int client_y,
+        void on_mouse_over(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
                            const std::function<void(const litehtml::position&)>& redraw_box);
-        void on_lbutton_down(int x, int y, int client_x, int client_y,
+        void on_lbutton_down(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
                              const std::function<void(const litehtml::position&)>& redraw_box);
-        void on_lbutton_up(int x, int y, int client_x, int client_y,
+        void on_lbutton_up(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
                            const std::function<void(const litehtml::position&)>& redraw_box);
+        void on_lbutton_double_click(int x, int y, int client_x, int client_y, litehtml::mouse_modifiers modifiers,
+                                     const std::function<void(const litehtml::position&)>& redraw_box);
         std::optional<litehtml::position> focus_next(const std::function<void(const litehtml::position&)>& redraw_box);
         std::optional<litehtml::position> focus_prev(const std::function<void(const litehtml::position&)>& redraw_box);
         void                              update_focused(const litehtml::control_data& data);
@@ -241,7 +243,7 @@ namespace litebrowser
         int render(int max_width)
         {
             std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
-            return m_html ? m_html->render(max_width).value() : 0;
+            return m_html ? static_cast<int>(m_html->render(max_width).value()) : 0;
         }
 
         // Lays the page out only when something that affects the layout changed since the last
@@ -249,7 +251,7 @@ namespace litebrowser
         int render_if_needed(int max_width)
         {
             std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
-            return m_html ? m_html->render_if_needed(max_width).value() : 0;
+            return m_html ? static_cast<int>(m_html->render_if_needed(max_width).value()) : 0;
         }
 
         [[nodiscard]]
@@ -262,14 +264,14 @@ namespace litebrowser
         int width() const
         {
             std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
-            return m_html ? m_html->width().value() : 0;
+            return m_html ? static_cast<int>(m_html->width().value()) : 0;
         }
 
         [[nodiscard]]
         int height() const
         {
             std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
-            return m_html ? m_html->height().value() : 0;
+            return m_html ? static_cast<int>(m_html->height().value()) : 0;
         }
 
         bool media_changed()
@@ -327,6 +329,9 @@ namespace litebrowser
                                 const std::string& err_text, const std::string& url);
         void on_image_downloaded(const std::shared_ptr<image_file>& data, u_int32_t http_status, u_int32_t err_code,
                                  const std::string& err_text, const std::string& url);
+        // The decoded image dimensions are an input of the intrinsic sizes the document caches, so an
+        // image that becomes available for the layout after the last render makes that cache stale.
+        void invalidate_layout_cache();
         void on_pool_update_state();
         void open_internal(const std::string& url, const std::string& fragment,
                            const std::vector<litehtml::form_field>* post_data);

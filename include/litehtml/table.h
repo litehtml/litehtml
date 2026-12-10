@@ -177,50 +177,56 @@ namespace litehtml
         pixel_t                      height;
         // Distance from the top of the cell's row to the cell's baseline (CSS 2.1 17.5.3).
         pixel_t baseline;
+        // Whether the baseline came from an in-flow line box of the cell. A cell without one has
+        // no line to move when it is aligned to the row baseline.
+        bool    has_content_baseline;
         margins borders;
 
         table_cell()
         {
-            min_width  = 0;
-            min_height = 0;
-            max_width  = 0;
-            max_height = 0;
-            width      = 0;
-            height     = 0;
-            baseline   = 0;
-            colspan    = 1;
-            rowspan    = 1;
-            el         = nullptr;
+            min_width            = 0;
+            min_height           = 0;
+            max_width            = 0;
+            max_height           = 0;
+            width                = 0;
+            height               = 0;
+            baseline             = 0;
+            has_content_baseline = false;
+            colspan              = 1;
+            rowspan              = 1;
+            el                   = nullptr;
         }
 
         table_cell(const table_cell& val)
         {
-            el         = val.el;
-            colspan    = val.colspan;
-            rowspan    = val.rowspan;
-            width      = val.width;
-            height     = val.height;
-            min_width  = val.min_width;
-            min_height = val.min_height;
-            max_width  = val.max_width;
-            max_height = val.max_height;
-            baseline   = val.baseline;
-            borders    = val.borders;
+            el                   = val.el;
+            colspan              = val.colspan;
+            rowspan              = val.rowspan;
+            width                = val.width;
+            height               = val.height;
+            min_width            = val.min_width;
+            min_height           = val.min_height;
+            max_width            = val.max_width;
+            max_height           = val.max_height;
+            baseline             = val.baseline;
+            has_content_baseline = val.has_content_baseline;
+            borders              = val.borders;
         }
 
         table_cell(table_cell&& val) noexcept
         {
-            el         = std::move(val.el);
-            colspan    = val.colspan;
-            rowspan    = val.rowspan;
-            width      = val.width;
-            height     = val.height;
-            min_width  = val.min_width;
-            min_height = val.min_height;
-            max_width  = val.max_width;
-            max_height = val.max_height;
-            baseline   = val.baseline;
-            borders    = val.borders;
+            el                   = std::move(val.el);
+            colspan              = val.colspan;
+            rowspan              = val.rowspan;
+            width                = val.width;
+            height               = val.height;
+            min_width            = val.min_width;
+            min_height           = val.min_height;
+            max_width            = val.max_width;
+            max_height           = val.max_height;
+            baseline             = val.baseline;
+            has_content_baseline = val.has_content_baseline;
+            borders              = val.borders;
         }
     };
 

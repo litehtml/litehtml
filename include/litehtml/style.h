@@ -8,9 +8,10 @@
 #include "css_quotes.h"
 #include "css_tokenizer.h"
 #include "gradient.h"
-#include "mask.h"
+#include "svg_paint.h"
 #include "web_color.h"
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <unordered_map>
 
@@ -38,7 +39,7 @@ namespace litehtml
     struct property_value
         : variant<invalid, inherit, int, int_vector, css_length, length_vector, float, web_color, color_vector,
                   std::vector<image>, std::string, std::vector<std::string>, size_vector, css_token_vector,
-                  grid_track_list, grid_track_size, grid_line, grid_template_areas, css_quotes>
+                  grid_track_list, grid_track_size, grid_line, grid_template_areas, css_quotes, svg_paint>
     {
         bool                     m_important = false;
         bool                     m_has_var   = false; // css_token_vector, parsing is delayed because of var()
@@ -117,6 +118,9 @@ namespace litehtml
         }
 
         void combine(const style& src);
+        // Adds only the declarations of src for which keep returns true. Used by pseudo-elements
+        // that accept a limited set of properties, such as ::selection.
+        void combine(const style& src, const std::function<bool(string_id)>& keep);
         void clear()
         {
             m_properties.clear();
@@ -183,6 +187,10 @@ namespace litehtml
         template <class T> void add_four_properties(string_id top_name, T val[4], int n, bool important);
         void                    remove_property(string_id name, bool important);
     };
+
+    // True for the properties the ::selection pseudo-element can style: color, background-color
+    // and text-decoration (the longhands it expands to).
+    bool is_selection_property(string_id name);
 
     bool parse_url(const css_token& token, std::string& url);
     bool parse_length(const css_token& tok, css_length& length, int options, css_values keywords = {});

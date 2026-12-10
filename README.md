@@ -73,10 +73,7 @@ the optional library targets. See their guides below for source-tree integration
 | Option | Default | Description |
 | --- | --- | --- |
 | `LITEHTML_BUILD_TESTING` | `OFF` | Download and build the separate litehtml test project. |
-| `LITEHTML_BUILD_GRID_TESTS` | `OFF` | Build the local CSS Grid regression tests. |
-| `LITEHTML_BUILD_MATH_TESTS` | `OFF` | Build the local CSS calculation regression tests. |
-| `LITEHTML_BUILD_STACKING_TESTS` | `OFF` | Build the local stacking, drawing, and hit-testing regression tests. |
-| `LITEHTML_BUILD_CACHE_TESTS` | `OFF` | Build the regression tests for the render state cached between `document::render()` calls. |
+| `LITEHTML_BUILD_UNIT_TESTS` | `OFF` | Build the local unit tests; enables the Pango container and webpage support (requires Cairo, Pango, PangoCairo, and libcurl). |
 | `LITEHTML_BUILD_RENDER_BENCHMARK` | `OFF` | Build the `document::render()` benchmark; enables the Pango container and `LITEHTML_ENABLE_PERF`. |
 | `LITEHTML_ENABLE_PERF` | `OFF` | Instrument the render path with the `litehtml::perf` phase counters. |
 | `LITEHTML_ENABLE_LINT` | `ON` | Run clang-tidy for litehtml and local tests when it is available. |
@@ -180,49 +177,42 @@ The rendering tests live in a separate repository,
 [litehtml-tests](https://github.com/litehtml/litehtml-tests). Refer to that repository for
 instructions on running the test suite.
 
-To run the local Grid tests:
+Enable the local unit tests with `LITEHTML_BUILD_UNIT_TESTS=ON`. They cover CSS Grid,
+CSS calculations, stacking and hit-testing, incremental re-layout, focus and keyboard
+navigation, form controls, inline SVG, table layout, inline layout, inner text, the render
+cache, text selection, and webpage keyboard handling. The webpage test links `litehtml_webpage`, so
+the build also enables the Cairo/Pango containers and requires pkg-config and the
+development files for Cairo, Pango, PangoCairo, and libcurl 7.68 or newer.
+
+Configure, build, and run all of the local tests with:
 
 ```sh
-cmake -S . -B build-grid -DLITEHTML_BUILD_GRID_TESTS=ON
-cmake --build build-grid --target litehtml-grid-tests
-ctest --test-dir build-grid -R litehtml-grid-tests --output-on-failure
+cmake -S . -B build-tests -DLITEHTML_BUILD_UNIT_TESTS=ON
+cmake --build build-tests
+ctest --test-dir build-tests --output-on-failure
 ```
 
-To run the local CSS math tests, including headless layout checks:
+Each test is a separate target and CTest entry named after it
+(`litehtml-grid-tests`, `litehtml-math-tests`, ...). To build and run a single one:
 
 ```sh
-cmake -S . -B build-math -DLITEHTML_BUILD_MATH_TESTS=ON
-cmake --build build-math --target litehtml-math-tests
-ctest --test-dir build-math -R litehtml-math-tests --output-on-failure
+cmake --build build-tests --target litehtml-grid-tests
+ctest --test-dir build-tests -R litehtml-grid-tests --output-on-failure
 ```
 
-The headless checks also cover nested flex measurement work, percentage-height
-stretch, and repeated layout/resizing with relative inline content. The nested
-flex check bounds image-size callbacks rather than asserting machine-dependent
-render times. They also cover nested positioned layout and fixed-only/no-fixed
-render modes.
+The CSS math tests, including the headless layout checks, cover nested flex
+measurement work, percentage-height stretch, and repeated layout/resizing with
+relative inline content. The nested flex check bounds image-size callbacks rather
+than asserting machine-dependent render times. They also cover nested positioned
+layout and fixed-only/no-fixed render modes.
 
-To run the local stacking and hit-testing tests:
-
-```sh
-cmake -S . -B build-stacking -DLITEHTML_BUILD_STACKING_TESTS=ON
-cmake --build build-stacking --target litehtml-stacking-tests
-ctest --test-dir build-stacking -R litehtml-stacking-tests --output-on-failure
-```
-
-These checks cover independent containing blocks and flex/grid stacking contexts,
-including refreshed stacking ownership during fixed-only rendering. Positioned
-layout and stacking collection share one traversal in every render mode.
+The stacking and hit-testing tests cover independent containing blocks and flex/grid
+stacking contexts, including refreshed stacking ownership during fixed-only rendering.
+Positioned layout and stacking collection share one traversal in every render mode.
 
 The render state tests check the caches that `document::render()` keeps between calls:
 repeated renders, style and media invalidation, width changes, and the
-`document::render_if_needed()` shortcut:
-
-```sh
-cmake -S . -B build-cache -DLITEHTML_BUILD_CACHE_TESTS=ON
-cmake --build build-cache --target litehtml-cache-tests
-ctest --test-dir build-cache -R litehtml-cache-tests --output-on-failure
-```
+`document::render_if_needed()` shortcut.
 
 ### Benchmark
 

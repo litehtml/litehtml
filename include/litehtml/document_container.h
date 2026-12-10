@@ -11,6 +11,7 @@
 #include "element.h"
 #include "font_description.h"
 #include "mask.h"
+#include "svg_paint.h"
 #include <memory>
 #include <functional>
 
@@ -131,6 +132,15 @@ namespace litehtml
         virtual void split_text(const char* text, const std::function<void(const char*)>& on_word,
                                 const std::function<void(const char*)>& on_space);
 
+        // Text selection. litehtml calls on_selection_start when a selection gesture begins on
+        // selectable text, on_selection_change whenever the selected range changes, and
+        // on_selection_end when the gesture is finished (the mouse button is released or the
+        // gesture is cancelled). document::get_selection() returns the selected text. Containers
+        // that do not need these notifications can keep the default empty implementations.
+        virtual void on_selection_start() {}
+        virtual void on_selection_change() {}
+        virtual void on_selection_end() {}
+
         // Form controls integration. All of these functions have default implementations, so
         // containers that do not support controls keep working.
 
@@ -171,7 +181,9 @@ namespace litehtml
         // Inline SVG images (<svg> elements). litehtml passes the SVG source to svg_load(), which parses it
         // and returns an opaque image id (0 on failure). svg_size() returns the intrinsic size in CSS pixels;
         // svg_draw() paints the image scaled into pos. current_color is the computed CSS color of the element
-        // and should be used to resolve SVG currentColor values. A container that does not implement these
+        // and should be used to resolve SVG currentColor values. fill is the computed CSS fill of the <svg>
+        // element; it applies to the root of the image and is inherited by the shapes that don't specify their
+        // own fill (use it to override the root fill of the markup). A container that does not implement these
         // callbacks leaves inline SVG elements blank.
         virtual uint_ptr svg_load(const char* /*svg_code*/)
         {
@@ -182,7 +194,8 @@ namespace litehtml
             return {};
         }
         virtual void svg_draw(uint_ptr /*hdc*/, uint_ptr /*svg_id*/, const litehtml::position& /*pos*/,
-                              const litehtml::web_color& /*current_color*/, const litehtml::clipping* /*clip*/)
+                              const litehtml::web_color& /*current_color*/, const litehtml::svg_paint& /*fill*/,
+                              const litehtml::clipping* /*clip*/)
         {
         }
 

@@ -181,16 +181,16 @@ html_widget::html_widget()
     m_scroll_controller->signal_scroll().connect(sigc::mem_fun(*this, &html_widget::on_scroll), false);
     add_controller(m_scroll_controller);
 
-    auto click_gesture = Gtk::GestureClick::create();
-    click_gesture->set_button(GDK_BUTTON_PRIMARY);
-    click_gesture->signal_pressed().connect(sigc::mem_fun(*this, &html_widget::on_button_press_event));
-    click_gesture->signal_released().connect(sigc::mem_fun(*this, &html_widget::on_button_release_event));
-    add_controller(click_gesture);
+    m_click_gesture = Gtk::GestureClick::create();
+    m_click_gesture->set_button(GDK_BUTTON_PRIMARY);
+    m_click_gesture->signal_pressed().connect(sigc::mem_fun(*this, &html_widget::on_button_press_event));
+    m_click_gesture->signal_released().connect(sigc::mem_fun(*this, &html_widget::on_button_release_event));
+    add_controller(m_click_gesture);
 
-    auto move_gesture = Gtk::EventControllerMotion::create();
-    move_gesture->signal_motion().connect(sigc::mem_fun(*this, &html_widget::on_mouse_move));
-    move_gesture->signal_leave().connect([this]() { restart_scrollbar_timer(); });
-    add_controller(move_gesture);
+    m_move_gesture = Gtk::EventControllerMotion::create();
+    m_move_gesture->signal_motion().connect(sigc::mem_fun(*this, &html_widget::on_mouse_move));
+    m_move_gesture->signal_leave().connect([this]() { restart_scrollbar_timer(); });
+    add_controller(m_move_gesture);
 
     auto key_controller = Gtk::EventControllerKey::create();
     key_controller->signal_key_pressed().connect(sigc::mem_fun(*this, &html_widget::on_key_pressed), false);
@@ -784,7 +784,21 @@ inline static void update_rect(const litehtml::position& pos, Gdk::Rectangle& re
     }
 }
 
-void html_widget::on_button_press_event(int /* n_press */, double x, double y)
+litehtml::mouse_modifiers html_widget::map_mouse_modifiers(Gdk::ModifierType state)
+{
+    litehtml::mouse_modifiers modifiers = litehtml::mouse_modifier_none;
+    if((state & Gdk::ModifierType::SHIFT_MASK) != Gdk::ModifierType::NO_MODIFIER_MASK)
+    {
+        modifiers = modifiers | litehtml::mouse_modifier_shift;
+    }
+    if((state & Gdk::ModifierType::CONTROL_MASK) != Gdk::ModifierType::NO_MODIFIER_MASK)
+    {
+        modifiers = modifiers | litehtml::mouse_modifier_ctrl;
+    }
+    return modifiers;
+}
+
+void html_widget::on_button_press_event(int n_press, double x, double y)
 {
     if(!has_focus())
     {
@@ -793,11 +807,19 @@ void html_widget::on_button_press_event(int /* n_press */, double x, double y)
     auto page = current_page();
     if(page)
     {
+        const auto     modifiers = map_mouse_modifiers(m_click_gesture->get_current_event_state());
         Gdk::Rectangle rect(0, 0, 0, 0);
         bool           is_first = true;
+        const auto     redraw   = [&](const litehtml::position& box) { update_rect(box, rect, is_first); };
         page->on_lbutton_down(static_cast<int>(x + m_draw_buffer.get_left()),
                               static_cast<int>(y + m_draw_buffer.get_top()), static_cast<int>(x), static_cast<int>(y),
-                              [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
+                              modifiers, redraw);
+        if(n_press == 2)
+        {
+            page->on_lbutton_double_click(static_cast<int>(x + m_draw_buffer.get_left()),
+                                          static_cast<int>(y + m_draw_buffer.get_top()), static_cast<int>(x),
+                                          static_cast<int>(y), modifiers, redraw);
+        }
         redraw_document_rect(rect);
         update_caret_timer();
     }
@@ -808,11 +830,12 @@ void html_widget::on_button_release_event(int /* n_press */, double x, double y)
     auto page = current_page();
     if(page)
     {
+        const auto     modifiers = map_mouse_modifiers(m_click_gesture->get_current_event_state());
         Gdk::Rectangle rect(0, 0, 0, 0);
         bool           is_first = true;
         page->on_lbutton_up(static_cast<int>(x + m_draw_buffer.get_left()),
                             static_cast<int>(y + m_draw_buffer.get_top()), static_cast<int>(x), static_cast<int>(y),
-                            [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
+                            modifiers, [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
         redraw_document_rect(rect);
         update_caret_timer();
     }
@@ -859,10 +882,11 @@ void html_widget::on_mouse_move(double x, double y)
     if(page)
     {
         Gdk::Rectangle rect(0, 0, 0, 0);
-        bool           is_first = true;
+        bool           is_first  = true;
+        const auto     modifiers = map_mouse_modifiers(m_move_gesture->get_current_event_state());
         page->on_mouse_over(static_cast<int>(x + m_draw_buffer.get_left()),
                             static_cast<int>(y + m_draw_buffer.get_top()), static_cast<int>(x), static_cast<int>(y),
-                            [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
+                            modifiers, [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
         redraw_document_rect(rect);
     }
 }
