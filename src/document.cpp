@@ -776,6 +776,24 @@ namespace litehtml
         return render(max_width, rt);
     }
 
+    void document::ensure_layout()
+    {
+        if(!m_root || !m_root_render || !m_container)
+        {
+            return;
+        }
+        if(m_render_width)
+        {
+            render_if_needed(*m_render_width);
+        } else
+        {
+            // Before the first render use the viewport width, like an application's initial layout.
+            position viewport;
+            m_container->get_viewport(viewport);
+            render_if_needed(viewport.width);
+        }
+    }
+
     void document::note_layout_features(const css_properties& style)
     {
         m_has_transforms  = m_has_transforms || !style.get_transform().empty();

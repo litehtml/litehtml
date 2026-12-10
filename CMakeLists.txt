@@ -15,6 +15,7 @@ option(LITEHTML_BUILD_FOCUS_TESTS "build focus and keyboard navigation tests" OF
 option(LITEHTML_BUILD_CONTROLS_TESTS "build form controls tests" OFF)
 option(LITEHTML_BUILD_SVG_TESTS "build inline SVG tests" OFF)
 option(LITEHTML_BUILD_TABLE_TESTS "build table layout tests" OFF)
+option(LITEHTML_BUILD_INNER_TESTS "build inner text tests" OFF)
 option(LITEHTML_BUILD_CACHE_TESTS "build render cache regression tests" OFF)
 option(LITEHTML_BUILD_SELECTION_TESTS "build text selection tests" OFF)
 option(LITEHTML_ENABLE_PERF "instrument the render path with the litehtml::perf counters" OFF)
@@ -316,6 +317,14 @@ target_link_libraries(${PROJECT_NAME} PUBLIC gumbo)
 
 if(LITEHTML_ENABLE_PERF)
 	target_compile_definitions(${PROJECT_NAME} PRIVATE LITEHTML_ENABLE_PERF)
+endif()
+
+if(LITEHTML_BUILD_INNER_TESTS)
+	enable_testing()
+	add_executable(litehtml-inner-tests tests/inner_test.cpp)
+	target_include_directories(litehtml-inner-tests PRIVATE tests)
+	target_link_libraries(litehtml-inner-tests PRIVATE litehtml)
+	add_test(NAME litehtml-inner-tests COMMAND litehtml-inner-tests)
 endif()
 
 if(LITEHTML_BUILD_GRID_TESTS)

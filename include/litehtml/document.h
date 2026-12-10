@@ -145,6 +145,9 @@ namespace litehtml
         // since the last render: same render width, same viewport height and no style, DOM, media or
         // font change. render() always lays the document out again.
         pixel_t render_if_needed(pixel_t max_width, render_type rt = render_all);
+        // Lays the document out if its layout is missing or stale, using the width of the last render
+        // or, before the first render, the width of the container viewport.
+        void ensure_layout();
         // Called for every render item while the intrinsic sizes are recomputed; keeps the layout
         // feature flags that let render() skip unnecessary post-layout passes up to date.
         void note_layout_features(const css_properties& style);
