@@ -10,6 +10,7 @@
 #include "css_offsets.h"
 #include "font_description.h"
 #include "mask.h"
+#include "svg_paint.h"
 #include "types.h"
 
 namespace litehtml
@@ -98,6 +99,7 @@ namespace litehtml
         font_metrics            m_font_metrics;
         text_transform          m_text_transform = text_transform_none;
         web_color               m_color;
+        svg_paint               m_fill;
         std::string             m_cursor;
         std::string             m_content;
         border_collapse         m_border_collapse = border_collapse_separate;
@@ -161,7 +163,7 @@ namespace litehtml
 
         // Serialised computed values of every property that can affect the box model or the
         // line layout. Two styles with equal signatures lay out the same way in the same
-        // containing block. Paint-only properties (color, background, visibility, opacity, cursor,
+        // containing block. Paint-only properties (color, fill, background, visibility, opacity, cursor,
         // text decoration, border radius and colors, outline, appearance) are not included.
         std::string layout_signature() const;
 
@@ -302,6 +304,9 @@ namespace litehtml
 
         web_color get_color() const;
         void      set_color(web_color color);
+
+        // Computed CSS `fill` of the element; inline SVG elements pass it to document_container::svg_draw.
+        svg_paint get_fill() const;
 
         const std::string& get_cursor() const;
         void               set_cursor(const std::string& cursor);
@@ -822,6 +827,11 @@ namespace litehtml
     inline void css_properties::set_color(web_color color)
     {
         m_color = color;
+    }
+
+    inline svg_paint css_properties::get_fill() const
+    {
+        return m_fill;
     }
 
     inline const std::string& css_properties::get_cursor() const

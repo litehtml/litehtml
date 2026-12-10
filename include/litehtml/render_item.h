@@ -814,6 +814,14 @@ namespace litehtml
         {
             return height() - margin_bottom();
         }
+        /**
+         * Whether the box or one of its in-flow descendants has a line box. An inline block without
+         * in-flow line boxes uses its bottom margin edge as the baseline (CSS 2.1 10.8.1).
+         */
+        virtual bool has_in_flow_line_boxes() const
+        {
+            return false;
+        }
 
         virtual std::shared_ptr<render_item> clone() = 0;
 

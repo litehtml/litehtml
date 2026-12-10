@@ -224,6 +224,8 @@ class html_widget : public Gtk::Widget, public litebrowser::html_host_interface
     Glib::RefPtr<Gtk::Adjustment> m_hadjustment;
 
     Glib::RefPtr<Gtk::EventControllerScroll> m_scroll_controller;
+    Glib::RefPtr<Gtk::GestureClick>          m_click_gesture;
+    Glib::RefPtr<Gtk::EventControllerMotion> m_move_gesture;
 
     sigc::connection m_scrollbar_timer;
 
@@ -283,6 +285,8 @@ class html_widget : public Gtk::Widget, public litebrowser::html_host_interface
   protected:
     void snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot) override;
     void on_redraw();
+
+    static litehtml::mouse_modifiers map_mouse_modifiers(Gdk::ModifierType state);
 
     void on_button_press_event(int n_press, double x, double y);
     void on_button_release_event(int n_press, double x, double y);

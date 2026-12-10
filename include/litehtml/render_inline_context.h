@@ -75,6 +75,7 @@ namespace litehtml
         std::optional<pixel_t> get_first_in_flow_baseline() override;
         pixel_t                get_first_baseline() override;
         pixel_t                get_last_baseline() override;
+        bool                   has_in_flow_line_boxes() const override;
 
         void fragment_atoms(pixel_t x, pixel_t y, std::vector<fragment_atom>& atoms) const override;
         void apply_fragment_shifts(const fragment_shifts& shifts, const fragment_shift& parent_shift) override;

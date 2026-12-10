@@ -16,6 +16,7 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_direction =
         static_cast<css_direction>(el->get_property<int>(_direction_, true, css_direction_ltr, offset(m_direction)));
     m_color = el->get_property<web_color>(_color_, true, web_color::black, offset(m_color));
+    m_fill  = el->get_property<svg_paint>(_fill_, true, svg_paint(), offset(m_fill));
 
     m_el_position = static_cast<element_position>(
         el->get_property<int>(_position_, false, element_position_static, offset(m_el_position)));
@@ -1006,6 +1007,7 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("container_type", css_values(container_type_strings).value_by_index(m_container_type));
     ret.emplace_back("z_index", m_z_index.to_string());
     ret.emplace_back("opacity", std::to_string(m_opacity));
+    ret.emplace_back("fill", m_fill.to_string());
     ret.emplace_back("vertical_align", css_values(vertical_align_strings).value_by_index(m_vertical_align));
     ret.emplace_back("float", css_values(element_float_strings).value_by_index(m_float));
     ret.emplace_back("clear", css_values(element_clear_strings).value_by_index(m_clear));

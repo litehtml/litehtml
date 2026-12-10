@@ -853,6 +853,25 @@ namespace litehtml
             }
             break;
 
+        // fill = <paint> = <color> | <url> [none | <color>]? | none
+        // https://www.w3.org/TR/SVG2/painting.html#SpecifyingPaint
+        // Only the url without a fallback color is supported.
+        case _fill_:
+            if(value.size() == 1)
+            {
+                if(ident == "none")
+                {
+                    add_parsed_property(name, property_value(svg_paint::none(), important));
+                } else if(parse_color(val, clr[0], container))
+                {
+                    add_parsed_property(name, property_value(svg_paint(clr[0]), important));
+                } else if(parse_url(val, str))
+                {
+                    add_parsed_property(name, property_value(svg_paint::from_url(str), important));
+                }
+            }
+            break;
+
             //  =============================  BACKGROUND  =============================
 
         case _background_:
@@ -3291,6 +3310,11 @@ namespace litehtml
 
     void style::combine(const style& src)
     {
+        combine(src, nullptr);
+    }
+
+    void style::combine(const style& src, const std::function<bool(string_id)>& keep)
+    {
         // The declarations are added as if they were declared by src, so they keep src's origin scope and
         // cascade layer instead of the ones of the style they are combined into.
         const std::uint32_t scope = m_cascade_scope;
@@ -3300,10 +3324,20 @@ namespace litehtml
         // Copy in declaration order so shorthands and longhands keep their cascade order.
         for(const auto& name : src.ordered_property_names())
         {
+            if(keep && !keep(name))
+            {
+                continue;
+            }
             add_parsed_property(name, src.m_properties.at(name));
         }
         m_cascade_scope = scope;
         m_cascade_rank  = rank;
+    }
+
+    bool is_selection_property(string_id name)
+    {
+        return is_one_of(name, _color_, _background_color_, _text_decoration_line_, _text_decoration_style_,
+                         _text_decoration_thickness_, _text_decoration_color_);
     }
 
     const property_value* style::find_property(string_id name) const

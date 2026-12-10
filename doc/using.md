@@ -157,13 +157,39 @@ The render is repeated when:
 * the media features or the language changed (```media_changed```, ```lang_changed```) and the
   styles had to be re-applied - this also rebuilds the render tree;
 * a table resolved different collapsed borders, because the intrinsic sizes of its cells depend
-  on them.
+  on them;
+* the layout cache was invalidated with ```document::invalidate_layout_cache()```, for example
+  because an image used by the layout finished loading.
 
 The shortcuts rely on litehtml knowing about the change. If your application modifies the element
 tree directly (for example with ```element::set_attr``` followed by ```refresh_styles```), the
 document cannot see it: call ```render``` instead of ```render_if_needed```, or use the document
-functions listed above, which track the changes for you. For the same reason asynchronous image
-loads must trigger a real ```render``` when the new image changes the layout.
+functions listed above, which track the changes for you.
+
+```render``` itself reuses the intrinsic sizes cached by the previous render, so a change litehtml
+cannot observe must also be announced with ```document::invalidate_layout_cache()```:
+
+```cpp
+void invalidate_layout_cache();
+```
+
+It marks the cached intrinsic sizes and the last render state stale, so the next ```render```
+recomputes the intrinsic sizes and the next ```render_if_needed``` cannot return the previous
+result. Call it for changes made outside litehtml's update functions; the most common case is an
+image used by the layout that finished loading asynchronously. Replaced elements are sized from
+the decoded image dimensions, and without the invalidation floats, inline blocks, table cells and
+flex items keep the dimensions of the previous render. A lazily loaded image that was laid out as
+0x0, for example, leaves zero-width floats that all overlap and hide each other:
+
+```cpp
+// the image requested with redraw_on_ready=false is decoded now
+m_doc->invalidate_layout_cache();
+m_doc->render(window_width);
+```
+
+A redraw-only image (```redraw_on_ready=true```, for example a CSS background) does not change the
+layout: update it and redraw. Style, DOM (through the document functions above), media and font
+changes invalidate the cache themselves. See [Images](#images) for the container side.
 
 ```render``` always lays the document out again, so it is also the right call when you measure or
 profile the layout itself.
@@ -214,6 +240,7 @@ bool litehtml::document::on_mouse_over( pixel_t x,
                                         pixel_t y,
                                         pixel_t client_x,
                                         pixel_t client_y,
+                                        mouse_modifiers modifiers,
                                         const std::function<void(const litehtml::position&)>& redraw_box );
 bool litehtml::document::on_mouse_leave( pixel_t x, 
                                          pixel_t y,
@@ -224,18 +251,33 @@ bool litehtml::document::on_lbutton_down( pixel_t x,
                                          pixel_t y,
                                          pixel_t client_x,
                                          pixel_t client_y,
+                                         mouse_modifiers modifiers,
                                          const std::function<void(const litehtml::position&)>& redraw_box );
 bool litehtml::document::on_lbutton_up( pixel_t x, 
                                         pixel_t y,
                                         pixel_t client_x,
                                         pixel_t client_y,
+                                        mouse_modifiers modifiers,
                                         const std::function<void(const litehtml::position&)>& redraw_box );
+bool litehtml::document::on_lbutton_double_click( pixel_t x,
+                                                  pixel_t y,
+                                                  pixel_t client_x,
+                                                  pixel_t client_y,
+                                                  mouse_modifiers modifiers,
+                                                  const std::function<void(const litehtml::position&)>& redraw_box );
 bool litehtml::document::on_mouse_leave( pixel_t x, 
                                          pixel_t y,
                                          pixel_t client_x,
                                          pixel_t client_y,
                                          const std::function<void(const litehtml::position&)>& redraw_box );
 ```
+
+The ```mouse_modifiers``` argument is a bitmask of the keyboard modifiers held during the event
+(```mouse_modifier_none```, ```mouse_modifier_shift```, ```mouse_modifier_ctrl```). The compatibility overloads
+without the argument forward with no modifiers.
+
+Over selectable text the document calls ```document_container::set_cursor``` with ```"text"``` unless a CSS
+```cursor``` was specified (links keep ```"pointer"```).
 
 All these functions accept the ```redraw_box``` function to be called when you need to redraw some part of the document.
 The parameter of the ```redraw_box``` is the rectangle that you need to redraw. Functions call ```redraw_box``` multiple
@@ -250,6 +292,48 @@ All functions returns the ```bool``` to indicate that you have to redraw somethi
 are relative to the HTML layout. So ```0,0``` is the top-left corner.
 The parameters ```client_x``` and ```client_y``` are the mouse position in the client area (draw area). These parameters
 are used to handle the elements with **fixed** position.
+
+## Text selection
+
+litehtml implements word-level text selection over the text elements of the document. The text nodes are split into
+words by `document_container::split_text`, so every selectable word is one `el_text` element; whitespace between the
+selected words is part of the selection.
+
+Mouse behavior:
+
+* a plain left click clears the previous selection and stores the clicked word as the anchor; dragging selects the
+  word range between the anchor and the word under the cursor;
+* a double click (`document::on_lbutton_double_click`) selects the word under the cursor;
+* Shift+click extends the selection from the current anchor; Ctrl is accepted in `mouse_modifiers` but does not change
+  the selection behavior yet;
+* clicking outside text clears the selection;
+* the selection is finished on `on_lbutton_up` (or cancelled with `on_button_cancel`).
+
+Containers are notified through three callbacks (all have empty default implementations):
+`document_container::on_selection_start()`, `on_selection_change()` and `on_selection_end()`.
+
+The selected text can be read and changed programmatically:
+```cpp
+std::string litehtml::document::get_selection() const;
+bool litehtml::document::select_all_text( const std::function<void(const litehtml::position&)>& redraw_box = nullptr );
+bool litehtml::document::clear_selection( const std::function<void(const litehtml::position&)>& redraw_box = nullptr );
+bool litehtml::document::is_selected( const litehtml::element* el ) const;
+```
+`get_selection` returns plain text: words are separated by single spaces, `<br>` and block boundaries become `'\n'`.
+`select_all_text` is what a browser should call for Ctrl+A. Both functions return whether the selection changed and call
+`redraw_box` for the area to repaint.
+
+Selection can be disabled for content that must not be selectable:
+```cpp
+void litehtml::document::allow_selection( bool allow );
+```
+Selection is enabled by default. Disabling clears the current selection (reported through `on_selection_change`) and stops
+clicks, dragging, double click and `select_all_text`; the text cursor is not shown over text while selection is disabled.
+
+Selected text is painted from the `::selection` pseudo-element. Only `color`, `background-color` and `text-decoration`
+apply to `::selection`; other declarations are ignored. Universal rules (`::selection`, `*::selection`) apply to the whole
+document and scoped rules such as `p::selection` apply to the matching subtree. The built-in stylesheet provides a default
+highlight (`background-color: #b4d5ff`), which author rules can override.
 
 ## Keyboard navigation and focus
 
@@ -404,6 +488,26 @@ The function ```element::select_one``` returns the first element for the CSS sel
 
 So, you have the position of the named anchor and now you can scroll your document into this position.
 
+## Extracting rendered text
+
+`element::get_inner_text` returns the text of an element's contents as it is rendered, following the
+`HTMLElement.innerText` semantics:
+
+- the content of `display:none` subtrees and of `visibility:hidden` boxes is left out (a
+  `visibility:visible` descendant is still included);
+- collapsible white space is merged and removed at line and block boundaries according to the computed
+  `white-space` value, and `text-transform` is applied by the container;
+- `<br>`, block-level boxes and table rows produce line breaks (`<p>` produces two) and table cells are
+  separated by tabs;
+- an element that is not being rendered returns its text content, like `innerText` does.
+
+The document is laid out on demand, so the function can be called without a prior `document::render`:
+
+```cpp
+litehtml::element::ptr el = m_html->root()->select_one("#content");
+std::string text = el->get_inner_text();
+```
+
 ## Images
 
 Image resources belong to the container. In
@@ -423,8 +527,13 @@ without re-resolving URLs during layout or drawing.
 For delayed loading, reserve the ID before starting the download. Until ready,
 report zero or placeholder dimensions and draw nothing or a placeholder. Update
 the same entry when decoding completes. If any caller passed
-`redraw_on_ready=false`, call `document::render` and redraw; otherwise a redraw
-is sufficient. The separate inline SVG callbacks retain their existing contract.
+`redraw_on_ready=false`, call `document::invalidate_layout_cache()` and then
+`document::render`, and redraw; otherwise a redraw is sufficient. The
+invalidation is required because `document::render` reuses the intrinsic sizes
+cached by the previous render: without it, floats, inline blocks, table cells
+and flex items keep the placeholder dimensions, so an image laid out as 0x0
+leaves zero-width floats that overlap. The separate inline SVG callbacks retain
+their existing contract.
 
 ## Support for CSS media features
 

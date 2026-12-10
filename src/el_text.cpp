@@ -236,10 +236,101 @@ void litehtml::el_text::compute_styles(bool /*recursive*/)
     m_draw_spaces = fm.draw_spaces;
 }
 
+namespace
+{
+    struct selection_style_values
+    {
+        std::optional<litehtml::web_color>             color;
+        std::optional<litehtml::web_color>             background_color;
+        std::optional<int>                             decoration_line;
+        std::optional<litehtml::text_decoration_style> decoration_style;
+        std::optional<litehtml::css_length>            decoration_thickness;
+        std::optional<litehtml::web_color>             decoration_color;
+    };
+
+    // Returns the winning declaration for one ::selection property: the nearest ancestor scoped
+    // declaration, unless the universal document style has an important declaration and the scoped
+    // one does not.
+    const litehtml::property_value* find_selection_property(const litehtml::element::ptr& start,
+                                                            const litehtml::style& base, litehtml::string_id name)
+    {
+        const litehtml::property_value* scoped = nullptr;
+        for(auto el = start; el; el = el->parent())
+        {
+            const litehtml::style* style = el->get_selection_style();
+            if(!style)
+            {
+                continue;
+            }
+            const auto* value = style->find_property(name);
+            if(!value)
+            {
+                continue;
+            }
+            if(value->is<litehtml::inherit>())
+            {
+                continue; // continue with the parent highlight
+            }
+            scoped = value;
+            break;
+        }
+
+        const auto* base_value = base.find_property(name);
+        if(scoped && base_value)
+        {
+            if(scoped->m_important == base_value->m_important)
+            {
+                return scoped;
+            }
+            return scoped->m_important ? scoped : base_value;
+        }
+        return scoped ? scoped : base_value;
+    }
+
+    selection_style_values resolve_selection_style(const litehtml::element::ptr& parent, const litehtml::style& base)
+    {
+        selection_style_values result;
+
+        if(const auto* value = find_selection_property(parent, base, litehtml::_color_);
+           value && value->is<litehtml::web_color>())
+        {
+            result.color = value->get<litehtml::web_color>();
+        }
+        if(const auto* value = find_selection_property(parent, base, litehtml::_background_color_);
+           value && value->is<litehtml::web_color>())
+        {
+            result.background_color = value->get<litehtml::web_color>();
+        }
+        if(const auto* value = find_selection_property(parent, base, litehtml::_text_decoration_line_);
+           value && value->is<int>())
+        {
+            result.decoration_line = value->get<int>();
+        }
+        if(const auto* value = find_selection_property(parent, base, litehtml::_text_decoration_style_);
+           value && value->is<int>())
+        {
+            result.decoration_style = static_cast<litehtml::text_decoration_style>(value->get<int>());
+        }
+        if(const auto* value = find_selection_property(parent, base, litehtml::_text_decoration_thickness_);
+           value && value->is<litehtml::css_length>())
+        {
+            result.decoration_thickness = value->get<litehtml::css_length>();
+        }
+        if(const auto* value = find_selection_property(parent, base, litehtml::_text_decoration_color_);
+           value && value->is<litehtml::web_color>())
+        {
+            result.decoration_color = value->get<litehtml::web_color>();
+        }
+
+        return result;
+    }
+} // namespace
+
 void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                              const std::shared_ptr<render_item>& ri)
 {
-    if(is_white_space() && !m_draw_spaces)
+    element::ptr el_parent = parent();
+    if(!el_parent)
     {
         return;
     }
@@ -249,21 +340,90 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
     pos.y        += y;
     pos.round();
 
-    if(pos.does_intersect(clip))
+    if(!pos.does_intersect(clip))
     {
-        element::ptr el_parent = parent();
-        if(el_parent)
-        {
-            document::ptr doc = get_document();
+        return;
+    }
 
-            uint_ptr font = el_parent->css().get_font();
-            if(font)
-            {
-                web_color color = el_parent->css().get_color();
-                doc->container()->draw_text(hdc, display_text().c_str(), font, color, pos, clip_chain);
-            }
+    document::ptr doc = get_document();
+
+    const bool selected = doc->is_selected(this);
+
+    selection_style_values sel;
+    if(selected)
+    {
+        sel = resolve_selection_style(el_parent, doc->get_selection_style());
+    }
+
+    const web_color normal_color = el_parent->css().get_color();
+    web_color       color        = normal_color;
+    if(sel.color)
+    {
+        color = sel.color->is_current_color ? normal_color : *sel.color;
+    }
+
+    if(selected)
+    {
+        // Fallback matching the default ::selection rule in master_css.h.
+        web_color background = web_color(180, 213, 255);
+        if(sel.background_color)
+        {
+            background = sel.background_color->is_current_color ? color : *sel.background_color;
+        }
+
+        position      highlight   = pos;
+        const pixel_t line_height = el_parent->css().line_height().computed_value;
+        if(line_height > highlight.height)
+        {
+            const pixel_t extra  = line_height - highlight.height;
+            highlight.y         -= extra / 2;
+            highlight.height     = line_height;
+        }
+
+        background_layer layer;
+        layer.border_box = highlight;
+        layer.clip_box   = highlight;
+        layer.origin_box = highlight;
+        layer.repeat     = background_repeat_no_repeat;
+        doc->container()->draw_solid_fill(hdc, layer, background, clip_chain);
+    }
+
+    const bool has_decoration = sel.decoration_line && *sel.decoration_line != text_decoration_line_none;
+
+    if(is_white_space() && !m_draw_spaces && !(selected && has_decoration))
+    {
+        return;
+    }
+
+    uint_ptr font = el_parent->css().get_font();
+    if(!font)
+    {
+        return;
+    }
+
+    if(has_decoration)
+    {
+        font_description descr  = el_parent->css().get_font_description();
+        descr.decoration_line  |= *sel.decoration_line;
+        if(sel.decoration_style)
+        {
+            descr.decoration_style = *sel.decoration_style;
+        }
+        if(sel.decoration_thickness)
+        {
+            descr.decoration_thickness = *sel.decoration_thickness;
+        }
+        if(sel.decoration_color)
+        {
+            descr.decoration_color = sel.decoration_color->is_current_color ? color : *sel.decoration_color;
+        }
+        if(const auto decorated = doc->get_font(descr, nullptr))
+        {
+            font = decorated;
         }
     }
+
+    doc->container()->draw_text(hdc, display_text().c_str(), font, color, pos, clip_chain);
 }
 
 std::string litehtml::el_text::dump_get_name()
