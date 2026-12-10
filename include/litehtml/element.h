@@ -206,6 +206,12 @@ namespace litehtml
                                      const clipping* clip_chain, const std::shared_ptr<render_item>& ri);
 
         virtual void get_text(std::string& text) const;
+        // Returns the text of this element's contents as it is rendered, following the semantics of
+        // HTMLElement.innerText: CSS display and visibility, white-space and text-transform are
+        // respected, <br> and block-level boxes produce line breaks and table cells are separated by
+        // tabs. Lays the document out when its layout is missing or stale. An element that is not
+        // being rendered returns its descendant text content.
+        virtual std::string get_inner_text();
         // Returns the text as rendered (text-transform, whitespace collapsing and tab expansion
         // applied), or nullptr when the element is not a text node.
         virtual const std::string* rendered_text() const

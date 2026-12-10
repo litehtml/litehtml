@@ -488,6 +488,26 @@ The function ```element::select_one``` returns the first element for the CSS sel
 
 So, you have the position of the named anchor and now you can scroll your document into this position.
 
+## Extracting rendered text
+
+`element::get_inner_text` returns the text of an element's contents as it is rendered, following the
+`HTMLElement.innerText` semantics:
+
+- the content of `display:none` subtrees and of `visibility:hidden` boxes is left out (a
+  `visibility:visible` descendant is still included);
+- collapsible white space is merged and removed at line and block boundaries according to the computed
+  `white-space` value, and `text-transform` is applied by the container;
+- `<br>`, block-level boxes and table rows produce line breaks (`<p>` produces two) and table cells are
+  separated by tabs;
+- an element that is not being rendered returns its text content, like `innerText` does.
+
+The document is laid out on demand, so the function can be called without a prior `document::render`:
+
+```cpp
+litehtml::element::ptr el = m_html->root()->select_one("#content");
+std::string text = el->get_inner_text();
+```
+
 ## Images
 
 Image resources belong to the container. In

@@ -37,6 +37,619 @@ namespace litehtml
         return get_attr("label", "");
     }
 
+    namespace
+    {
+        // One piece of the innerText result: either literal text (including the "\n" produced by <br>
+        // and table rows) or a required line break count contributed by a block-level box.
+        struct inner_text_item
+        {
+            std::string text;
+            int         breaks = 0;
+        };
+
+        // Collects the rendered text following the HTML innerText algorithm: collapsible white space is
+        // merged, required line breaks produced by block boxes are collected separately and then
+        // trimmed at the ends and collapsed to their maximum, like the specification describes.
+        class inner_text_builder
+        {
+          public:
+            void add_collapsible_text(const std::string& text)
+            {
+                std::string word;
+                for(const char ch : text)
+                {
+                    if(is_collapsible_space(ch))
+                    {
+                        if(!word.empty())
+                        {
+                            flush_space();
+                            append_text(word);
+                            m_line_started = true;
+                            ++m_content_revision;
+                            word.clear();
+                        }
+                        add_space();
+                    } else
+                    {
+                        word += ch;
+                    }
+                }
+                if(!word.empty())
+                {
+                    flush_space();
+                    append_text(word);
+                    m_line_started = true;
+                    ++m_content_revision;
+                }
+            }
+
+            // White space preserving text (white-space: pre, pre-wrap).
+            void add_literal_text(const std::string& text)
+            {
+                if(text.empty())
+                {
+                    return;
+                }
+                flush_space();
+                append_text(text);
+                m_line_started = text.back() != '\n';
+                ++m_content_revision;
+            }
+
+            void add_break()
+            {
+                reset_line();
+                append_text("\n", false);
+                ++m_content_revision;
+            }
+
+            void add_cell_tab()
+            {
+                reset_line();
+                append_text("\t", false);
+                ++m_content_revision;
+            }
+
+            void add_row_break()
+            {
+                reset_line();
+                append_text("\n", false);
+                ++m_content_revision;
+            }
+
+            void add_required_breaks(int count)
+            {
+                if(!m_atomic_revisions.empty() && m_atomic_revisions.back() == m_content_revision)
+                {
+                    // The collapsible space before an atomic inline box stays before the first block
+                    // boundary inside that box.
+                    flush_space();
+                }
+                reset_line();
+                if(count <= 0)
+                {
+                    return;
+                }
+                if(!m_items.empty() && m_items.back().breaks > 0)
+                {
+                    // Consecutive required line break counts collapse to their maximum.
+                    m_items.back().breaks = std::max(m_items.back().breaks, count);
+                } else
+                {
+                    inner_text_item item;
+                    item.breaks = count;
+                    m_items.push_back(std::move(item));
+                }
+            }
+
+            // An atomic inline-level box (replaced element or an inline-block) separates adjacent
+            // collapsible spaces.
+            void add_separator()
+            {
+                flush_space();
+                m_line_started = true;
+                ++m_content_revision;
+            }
+
+            // Atomic inline-level boxes keep the collapsible spaces around them: those spaces belong to
+            // the outer line even when the box contents start or end with block boxes.
+            void begin_atomic_box()
+            {
+                m_atomic_revisions.push_back(m_content_revision);
+            }
+
+            void end_atomic_box()
+            {
+                if(!m_atomic_revisions.empty())
+                {
+                    m_atomic_revisions.pop_back();
+                }
+                m_line_started = true;
+            }
+
+            // Text of a visibility:hidden node: it contributes no characters but its box still takes
+            // space, so it separates collapsible spaces and starts a line.
+            void add_hidden_text(const std::string& text, bool collapsible)
+            {
+                for(const char ch : text)
+                {
+                    if(is_collapsible_space(ch))
+                    {
+                        if(!m_line_started)
+                        {
+                            // A collapsible space at the start of a line produces no box. A white-space
+                            // preserving one does occupy the line.
+                            m_line_started = !collapsible;
+                        } else
+                        {
+                            m_pending_space = true;
+                        }
+                    } else
+                    {
+                        flush_space();
+                        m_line_started = true;
+                    }
+                }
+            }
+
+            // Starts a new line: a pending collapsible space is dropped and following spaces are at a
+            // line start.
+            void reset_line()
+            {
+                m_pending_space = false;
+                m_line_started  = false;
+            }
+
+            size_t content_revision() const
+            {
+                return m_content_revision;
+            }
+
+            std::string result() const
+            {
+                size_t first = 0;
+                size_t last  = m_items.size();
+                while(first < last && m_items[first].breaks > 0)
+                {
+                    ++first;
+                }
+                while(last > first && m_items[last - 1].breaks > 0)
+                {
+                    --last;
+                }
+
+                std::string text;
+                for(size_t i = first; i < last; i++)
+                {
+                    if(m_items[i].breaks > 0)
+                    {
+                        text.append(static_cast<size_t>(m_items[i].breaks), '\n');
+                    } else
+                    {
+                        text += m_items[i].text;
+                    }
+                }
+                return text;
+            }
+
+          private:
+            static bool is_collapsible_space(char ch)
+            {
+                return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f';
+            }
+
+            void add_space()
+            {
+                if(m_pending_space || !m_line_started)
+                {
+                    return;
+                }
+                m_pending_space = true;
+            }
+
+            void flush_space()
+            {
+                if(!m_pending_space)
+                {
+                    return;
+                }
+                m_pending_space = false;
+                append_text(" ");
+                m_line_started = true;
+            }
+
+            void append_text(const std::string& text, bool merge = true)
+            {
+                if(text.empty())
+                {
+                    return;
+                }
+                if(merge && !m_items.empty() && m_items.back().breaks == 0 && m_items.back().text != "\n")
+                {
+                    m_items.back().text += text;
+                } else
+                {
+                    inner_text_item item;
+                    item.text = text;
+                    m_items.push_back(std::move(item));
+                }
+            }
+
+            std::vector<inner_text_item> m_items;
+            std::vector<size_t>          m_atomic_revisions;
+            bool                         m_pending_space    = false;
+            bool                         m_line_started     = false;
+            size_t                       m_content_revision = 0;
+        };
+
+        bool is_collapsible_white_space(white_space ws)
+        {
+            return is_one_of(ws, white_space_normal, white_space_nowrap, white_space_pre_line);
+        }
+
+        bool is_block_level_display(style_display display)
+        {
+            return is_one_of(display, display_block, display_list_item, display_table, display_table_caption,
+                             display_flex, display_grid);
+        }
+
+        bool is_atomic_inline_display(style_display display)
+        {
+            return is_one_of(display, display_inline_block, display_inline_table, display_inline_flex,
+                             display_inline_grid);
+        }
+
+        bool is_select_option_tag(string_id tag)
+        {
+            return tag == _option_ || tag == _optgroup_;
+        }
+
+        bool has_following_table_cell(const element::ptr& cell)
+        {
+            const auto parent = cell->parent();
+            if(!parent || parent->css().get_display() != display_table_row)
+            {
+                return false;
+            }
+            bool passed = false;
+            for(const auto& sibling : parent->children())
+            {
+                if(sibling == cell)
+                {
+                    passed = true;
+                } else if(passed && sibling->css().get_display() == display_table_cell)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool has_following_table_row(const element::ptr& row)
+        {
+            auto table = row->parent();
+            while(table && !is_one_of(table->css().get_display(), display_table, display_inline_table))
+            {
+                table = table->parent();
+            }
+            if(!table)
+            {
+                return false;
+            }
+
+            bool                                     passed = false;
+            bool                                     found  = false;
+            std::function<void(const element::ptr&)> walk;
+            walk = [&](const element::ptr& el) {
+                if(found || !el)
+                {
+                    return;
+                }
+                if(el == row)
+                {
+                    passed = true;
+                    return; // rows inside this row's cells belong to nested tables
+                }
+                const auto display = el->css().get_display();
+                if(display == display_none)
+                {
+                    return;
+                }
+                if(passed && display == display_table_row)
+                {
+                    found = true;
+                    return;
+                }
+                if(el != table && is_one_of(display, display_table, display_inline_table))
+                {
+                    // Rows of a nested table are not rows of the nearest ancestor table.
+                    return;
+                }
+                for(const auto& child : el->children())
+                {
+                    walk(child);
+                    if(found)
+                    {
+                        return;
+                    }
+                }
+            };
+            walk(table);
+            return found;
+        }
+
+        // Whether an ancestor does not generate a box, so this element is not rendered either.
+        bool has_display_none_ancestor(const element& el)
+        {
+            for(auto parent = el.parent(); parent; parent = parent->parent())
+            {
+                if(parent->css().get_display() == display_none)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        struct inner_text_context
+        {
+            // Inside a select, option/optgroup elements are rendered even though the UA sheet hides them.
+            bool select_contents = false;
+            // Inside an option, the contents are flattened into a single run of text.
+            bool option_contents = false;
+        };
+
+        void collect_inner_text(const element::ptr& el, inner_text_builder& out, const inner_text_context& ctx)
+        {
+            if(!el || el->is_comment())
+            {
+                return;
+            }
+
+            if(el->is_text())
+            {
+                if(el->css().get_visibility() != visibility_visible)
+                {
+                    if(el->is_break())
+                    {
+                        out.reset_line();
+                    } else if(const std::string* text = el->rendered_text())
+                    {
+                        // Hidden text contributes no characters, but its box still takes inline space.
+                        out.add_hidden_text(*text, is_collapsible_white_space(el->css().get_white_space()));
+                    }
+                    return;
+                }
+                if(el->is_break())
+                {
+                    // A segment break of white-space: pre/pre-line/pre-wrap.
+                    if(!ctx.option_contents)
+                    {
+                        out.add_break();
+                    }
+                    return;
+                }
+                const std::string* text = el->rendered_text();
+                if(!text)
+                {
+                    return;
+                }
+                if(is_collapsible_white_space(el->css().get_white_space()))
+                {
+                    out.add_collapsible_text(*text);
+                } else
+                {
+                    out.add_literal_text(*text);
+                }
+                return;
+            }
+
+            const auto display   = el->css().get_display();
+            const bool is_option = ctx.select_contents && is_select_option_tag(el->tag());
+            if(display == display_none && !is_option)
+            {
+                return;
+            }
+
+            const bool visible = el->css().get_visibility() == visibility_visible;
+
+            if(el->is_break())
+            {
+                if(ctx.option_contents)
+                {
+                    return;
+                }
+                if(visible)
+                {
+                    out.add_break();
+                } else
+                {
+                    // A hidden <br> still ends the line.
+                    out.reset_line();
+                }
+                return;
+            }
+
+            if(el->is_replaced())
+            {
+                if(el->tag() == _select_)
+                {
+                    // A select renders only its option and optgroup descendants.
+                    inner_text_context select_ctx = ctx;
+                    select_ctx.select_contents    = true;
+                    out.begin_atomic_box();
+                    for(const auto& child : el->children())
+                    {
+                        collect_inner_text(child, out, select_ctx);
+                    }
+                    out.end_atomic_box();
+                    return;
+                }
+                // Descendant nodes of the other replaced elements are not rendered. The box itself still
+                // takes inline space and separates adjacent spaces.
+                if(is_one_of(display, display_inline, display_inline_block, display_inline_table, display_inline_flex,
+                             display_inline_grid))
+                {
+                    out.add_separator();
+                }
+                return;
+            }
+
+            if(is_option)
+            {
+                if(!visible)
+                {
+                    return;
+                }
+                const bool add_breaks = !ctx.option_contents;
+                if(add_breaks)
+                {
+                    out.add_required_breaks(1);
+                }
+                inner_text_context option_ctx = ctx;
+                option_ctx.select_contents    = true;
+                option_ctx.option_contents    = option_ctx.option_contents || el->tag() == _option_;
+                for(const auto& child : el->children())
+                {
+                    collect_inner_text(child, out, option_ctx);
+                }
+                if(add_breaks)
+                {
+                    out.add_required_breaks(1);
+                }
+                return;
+            }
+
+            if(display == display_contents)
+            {
+                for(const auto& child : el->children())
+                {
+                    collect_inner_text(child, out, ctx);
+                }
+                return;
+            }
+
+            if(!visible)
+            {
+                // Hidden boxes still take space: an inline-level box starts the line, a block-level box
+                // ends it, and neither contributes the box separators themselves. Children are collected
+                // because visibility can be restored on a descendant.
+                const bool hidden_block = is_block_level_display(display) || el->is_flex_item() || el->is_grid_item();
+                if(hidden_block)
+                {
+                    out.reset_line();
+                }
+                for(const auto& child : el->children())
+                {
+                    collect_inner_text(child, out, ctx);
+                }
+                if(hidden_block)
+                {
+                    out.reset_line();
+                } else if(is_atomic_inline_display(display))
+                {
+                    out.add_separator();
+                }
+                return;
+            }
+
+            const bool p_box = el->tag() == _p_ && !ctx.option_contents;
+            const bool block_box =
+                !ctx.option_contents && (is_block_level_display(display) || el->is_flex_item() || el->is_grid_item());
+            const bool cell_tab   = display == display_table_cell && has_following_table_cell(el);
+            const bool row_break  = display == display_table_row && has_following_table_row(el);
+            const bool atomic_box = is_atomic_inline_display(display);
+
+            if(atomic_box)
+            {
+                out.begin_atomic_box();
+            }
+            if(p_box)
+            {
+                out.add_required_breaks(2);
+            }
+            if(block_box)
+            {
+                out.add_required_breaks(1);
+            }
+
+            const size_t revision = out.content_revision();
+            for(const auto& child : el->children())
+            {
+                collect_inner_text(child, out, ctx);
+            }
+
+            if(atomic_box && out.content_revision() == revision)
+            {
+                // An inline-block family box without text still separates adjacent spaces.
+                out.add_separator();
+            }
+            if(cell_tab)
+            {
+                out.add_cell_tab();
+            }
+            if(row_break)
+            {
+                out.add_row_break();
+            }
+            if(p_box)
+            {
+                out.add_required_breaks(2);
+            }
+            if(block_box)
+            {
+                out.add_required_breaks(1);
+            }
+            if(atomic_box)
+            {
+                out.end_atomic_box();
+            }
+        }
+    } // namespace
+
+    std::string element::get_inner_text()
+    {
+        const auto doc = get_document();
+
+        const auto is_rendered = [this]() {
+            if(has_display_none_ancestor(*this) || css().get_display() == display_none)
+            {
+                return false;
+            }
+            // display:contents has no box of its own, but its children are rendered in the parent.
+            if(css().get_display() == display_contents)
+            {
+                return true;
+            }
+            return get_render_item() != nullptr;
+        };
+
+        if(!doc || !is_rendered())
+        {
+            // Like HTMLElement.innerText on an element that is not being rendered: return its text content.
+            std::string text;
+            get_text(text);
+            return text;
+        }
+
+        doc->ensure_layout();
+
+        if(is_replaced() && tag() != _select_)
+        {
+            // Descendant nodes of replaced elements (textarea, input, ...) are not rendered by CSS.
+            return {};
+        }
+
+        inner_text_builder builder;
+        inner_text_context ctx;
+        ctx.select_contents = tag() == _select_;
+        for(const auto& child : m_children)
+        {
+            collect_inner_text(child, builder, ctx);
+        }
+        return builder.result();
+    }
+
     position element::get_placement() const
     {
         position pos;
