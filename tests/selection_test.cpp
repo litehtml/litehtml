@@ -72,6 +72,7 @@ namespace
 
         void clear_captures()
         {
+            last_cursor.clear();
             text_colors.clear();
             fill_colors.clear();
             decoration_lines.clear();
@@ -299,6 +300,54 @@ int main()
             ok &= check(container.text_colors[0] == web_color(255, 0, 0), "p::selection applies to the paragraph");
             ok &= check(container.text_colors[1] == web_color(0, 128, 0), "the universal rule applies to other text");
         }
+    }
+
+    // allow_selection(false) disables selection, clears the current one and stops the text cursor;
+    // enabling it again restores normal selection.
+    {
+        selection_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px} p{margin:0}</style><p>Hello world</p>", &container);
+        doc->render(800);
+
+        const auto words = document_words(doc);
+
+        ok &= check(doc->select_all_text(container.redraw) && doc->get_selection() == "Hello world",
+                    "selection is available by default");
+
+        container.clear_captures();
+        doc->allow_selection(false);
+        ok &= check(doc->get_selection().empty(), "disabling selection clears the current selection");
+        ok &= check(container.selection_changes == 1, "clearing on disable reports a selection change");
+
+        container.clear_captures();
+        click(doc, container, words[0]);
+        drag(doc, container, words[0], words[1]);
+        {
+            const auto pos = words[1]->get_placement();
+            const auto x   = static_cast<int>(pos.x + pos.width / 2);
+            const auto y   = static_cast<int>(pos.y + pos.height / 2);
+            doc->on_lbutton_down(x, y, x, y, mouse_modifier_none, container.redraw);
+            doc->on_lbutton_double_click(x, y, x, y, mouse_modifier_none, container.redraw);
+            doc->on_lbutton_up(x, y, x, y, mouse_modifier_none, container.redraw);
+        }
+        ok &= check(doc->get_selection().empty(), "no selection can be made while selection is disabled");
+        ok &=
+            check(container.selection_starts == 0 && container.selection_changes == 0 && container.selection_ends == 0,
+                  "no selection events are reported while selection is disabled");
+        ok &=
+            check(!doc->select_all_text(container.redraw), "select_all_text does nothing while selection is disabled");
+        ok &= check(doc->get_selection().empty(), "select_all_text selects nothing while selection is disabled");
+
+        const auto pos = words[0]->get_placement();
+        const auto x   = static_cast<int>(pos.x + pos.width / 2);
+        const auto y   = static_cast<int>(pos.y + pos.height / 2);
+        doc->on_mouse_over(x, y, x, y, mouse_modifier_none, container.redraw);
+        ok &= check(container.last_cursor != "text", "the text cursor is not used while selection is disabled");
+
+        doc->allow_selection(true);
+        drag(doc, container, words[0], words[1]);
+        ok &= check(doc->get_selection() == "Hello world", "selection works again after enabling");
     }
 
     std::cout << (ok ? "selection tests passed" : "selection tests failed") << '\n';
