@@ -30,6 +30,8 @@ public:
     virtual void                pop_opacity(litehtml::uint_ptr hdc) {}
     virtual void                push_mask(litehtml::uint_ptr hdc, const std::vector<litehtml::mask_layer>& layers) {}
     virtual void                pop_mask(litehtml::uint_ptr hdc) {}
+    virtual void                push_blend(litehtml::uint_ptr hdc, litehtml::mix_blend_mode mode) {}
+    virtual void                pop_blend(litehtml::uint_ptr hdc) {}
 
     virtual void                set_caption(const char* caption) = 0;
     virtual void                set_base_url(const char* base_url) = 0;
@@ -93,6 +95,8 @@ Below is the list of member functions you have to implement:
   - [pop_opacity](#pop_opacity)
   - [push_mask](#push_mask)
   - [pop_mask](#pop_mask)
+  - [push_blend](#push_blend)
+  - [pop_blend](#pop_blend)
 
 3. **Image Handling**
   - [load_image](#load_image)
@@ -552,6 +556,28 @@ virtual void pop_mask(uint_ptr hdc);
 Ends the layer started by the matching [push_mask](#push_mask) call. With Cairo, `push_mask` maps to `cairo_push_group()`, the layers are rendered to alpha masks and composited, and the element group is painted with `cairo_mask_surface()`; see `containers/cairo/container_cairo.cpp`.
 
 Masking affects painting only: layout, hit testing and focus are unchanged.
+
+### push_blend
+```cpp
+virtual void push_blend(uint_ptr hdc, mix_blend_mode mode);
+```
+
+Called before drawing everything an element paints (its own background, borders, shadows, markers and its whole subtree) when the element's computed `mix-blend-mode` is not `normal` (https://drafts.fxtf.org/compositing-1/#mix-blend-mode). The container must paint everything drawn between this call and [pop_blend](#pop_blend) into an isolated surface, and composite that surface onto what was painted below it using the blend mode **mode**.
+
+`mix_blend_mode` is defined in `include/litehtml/css_values.h`: `mix_blend_mode_multiply`, `mix_blend_mode_screen`, `mix_blend_mode_overlay`, `mix_blend_mode_darken`, `mix_blend_mode_lighten`, `mix_blend_mode_color_dodge`, `mix_blend_mode_color_burn`, `mix_blend_mode_hard_light`, `mix_blend_mode_soft_light`, `mix_blend_mode_difference`, `mix_blend_mode_exclusion`, `mix_blend_mode_hue`, `mix_blend_mode_saturation`, `mix_blend_mode_color`, `mix_blend_mode_luminosity`, `mix_blend_mode_plus_darker` and `mix_blend_mode_plus_lighter` (`mix_blend_mode_normal` is never passed).
+
+An element with a blend mode other than `normal` creates a stacking context. `push_blend` is the outermost layer of the element: it is called before [push_opacity](#push_opacity) and [push_mask](#push_mask), and `pop_blend` after [pop_opacity](#pop_opacity) and [pop_mask](#pop_mask), so the element is masked and made transparent first and then blended. Calls nest: when the element is inside a layer started by an ancestor's `push_opacity`, `push_mask` or `push_blend`, "below it" means what was painted earlier into that layer.
+
+The default implementation does nothing, so a container that cannot blend draws such elements normally. A container that supports only some modes may draw the others normally as well.
+
+### pop_blend
+```cpp
+virtual void pop_blend(uint_ptr hdc);
+```
+
+Ends the layer started by the matching [push_blend](#push_blend) call. With Cairo, `push_blend` maps to `cairo_push_group()` and `pop_blend` to `cairo_pop_group_to_source()` followed by `cairo_paint()` with the Cairo operator of the mode (`CAIRO_OPERATOR_MULTIPLY`, `CAIRO_OPERATOR_SCREEN`, ..., `CAIRO_OPERATOR_HSL_LUMINOSITY`; `CAIRO_OPERATOR_ADD` for `plus-lighter`). Cairo has no operator for `plus-darker`, so such an element is drawn normally; see `containers/cairo/container_cairo.cpp`.
+
+Blending affects painting only: layout, hit testing and focus are unchanged.
 
 ### set_caption
 ```cpp

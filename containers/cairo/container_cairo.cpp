@@ -788,6 +788,91 @@ void container_cairo::push_opacity(litehtml::uint_ptr hdc, float opacity)
     cairo_push_group(cr);
 }
 
+void container_cairo::push_blend(litehtml::uint_ptr hdc, litehtml::mix_blend_mode mode)
+{
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr)
+    {
+        return;
+    }
+    m_blend_stack.push_back(mode);
+    // As push_opacity(): the element is drawn into a group, composited when it ends
+    cairo_push_group(cr);
+}
+
+void container_cairo::pop_blend(litehtml::uint_ptr hdc)
+{
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr || m_blend_stack.empty())
+    {
+        return;
+    }
+    const litehtml::mix_blend_mode mode = m_blend_stack.back();
+    m_blend_stack.pop_back();
+
+    cairo_operator_t op = CAIRO_OPERATOR_OVER;
+    switch(mode)
+    {
+    case litehtml::mix_blend_mode_multiply:
+        op = CAIRO_OPERATOR_MULTIPLY;
+        break;
+    case litehtml::mix_blend_mode_screen:
+        op = CAIRO_OPERATOR_SCREEN;
+        break;
+    case litehtml::mix_blend_mode_overlay:
+        op = CAIRO_OPERATOR_OVERLAY;
+        break;
+    case litehtml::mix_blend_mode_darken:
+        op = CAIRO_OPERATOR_DARKEN;
+        break;
+    case litehtml::mix_blend_mode_lighten:
+        op = CAIRO_OPERATOR_LIGHTEN;
+        break;
+    case litehtml::mix_blend_mode_color_dodge:
+        op = CAIRO_OPERATOR_COLOR_DODGE;
+        break;
+    case litehtml::mix_blend_mode_color_burn:
+        op = CAIRO_OPERATOR_COLOR_BURN;
+        break;
+    case litehtml::mix_blend_mode_hard_light:
+        op = CAIRO_OPERATOR_HARD_LIGHT;
+        break;
+    case litehtml::mix_blend_mode_soft_light:
+        op = CAIRO_OPERATOR_SOFT_LIGHT;
+        break;
+    case litehtml::mix_blend_mode_difference:
+        op = CAIRO_OPERATOR_DIFFERENCE;
+        break;
+    case litehtml::mix_blend_mode_exclusion:
+        op = CAIRO_OPERATOR_EXCLUSION;
+        break;
+    case litehtml::mix_blend_mode_hue:
+        op = CAIRO_OPERATOR_HSL_HUE;
+        break;
+    case litehtml::mix_blend_mode_saturation:
+        op = CAIRO_OPERATOR_HSL_SATURATION;
+        break;
+    case litehtml::mix_blend_mode_color:
+        op = CAIRO_OPERATOR_HSL_COLOR;
+        break;
+    case litehtml::mix_blend_mode_luminosity:
+        op = CAIRO_OPERATOR_HSL_LUMINOSITY;
+        break;
+    case litehtml::mix_blend_mode_plus_lighter:
+        op = CAIRO_OPERATOR_ADD;
+        break;
+    default:
+        // normal, and plus-darker (no Cairo operator): drawn normally
+        break;
+    }
+
+    cairo_pop_group_to_source(cr);
+    cairo_save(cr);
+    cairo_set_operator(cr, op);
+    cairo_paint(cr);
+    cairo_restore(cr);
+}
+
 void container_cairo::pop_opacity(litehtml::uint_ptr hdc)
 {
     auto* cr = reinterpret_cast<cairo_t*>(hdc);

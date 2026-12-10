@@ -37,7 +37,9 @@ namespace
     // container layer that is composited with that opacity afterwards
     // (https://drafts.csswg.org/css-color-4/#propdef-opacity). An element with a mask is drawn into
     // an isolated layer that is composited through the mask (https://drafts.csswg.org/css-masking-1/).
-    // Masking is applied before opacity, as required by the compositing order.
+    // Masking is applied before opacity, as required by the compositing order. An element with a
+    // mix-blend-mode is drawn into an isolated layer blended with what is below it, after its
+    // opacity (https://drafts.fxtf.org/compositing-1/#mix-blend-mode).
     void draw_element_layer(const std::shared_ptr<litehtml::render_item>& el, litehtml::uint_ptr hdc,
                             litehtml::pixel_t x, litehtml::pixel_t y, const litehtml::position* clip,
                             const litehtml::clipping* draw_clipping, const litehtml::clipping* cur_clipping,
@@ -48,7 +50,13 @@ namespace
         const bool                    layer     = opacity < 1.0f && el->creates_stacking_context();
         const litehtml::mask&         mask      = el->src_el()->css().get_mask();
         const bool                    masked    = !mask.is_empty() && el->creates_stacking_context();
+        const litehtml::mix_blend_mode blend     = el->src_el()->css().get_mix_blend_mode();
+        const bool blended = blend != litehtml::mix_blend_mode_normal && el->creates_stacking_context();
 
+        if(blended)
+        {
+            container->push_blend(hdc, blend);
+        }
         if(layer)
         {
             container->push_opacity(hdc, opacity);
@@ -72,6 +80,10 @@ namespace
         if(layer)
         {
             container->pop_opacity(hdc);
+        }
+        if(blended)
+        {
+            container->pop_blend(hdc);
         }
     }
 } // namespace
@@ -1582,6 +1594,12 @@ bool litehtml::render_item::creates_stacking_context() const
     // https://drafts.csswg.org/css-masking-1/#propdef-mask-image — a non-none mask creates a
     // stacking context. Table internal boxes are excluded for the same reason as opacity.
     if(!css.get_mask().is_empty() && supports_atomic_painting(css))
+    {
+        return true;
+    }
+    // https://drafts.fxtf.org/compositing-1/#mix-blend-mode — a blend mode other than normal
+    // creates a stacking context. Table internal boxes are excluded for the same reason as opacity.
+    if(css.get_mix_blend_mode() != mix_blend_mode_normal && supports_atomic_painting(css))
     {
         return true;
     }

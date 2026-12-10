@@ -235,6 +235,7 @@ namespace litehtml
         {_align_self_,             flex_align_items_strings            },
 
         {_caption_side_,           caption_side_strings                },
+        {_mix_blend_mode_,         mix_blend_mode_strings              },
         {_container_type_,         container_type_strings              },
 
         {_box_decoration_break_,   box_decoration_break_strings        },
@@ -637,6 +638,7 @@ namespace litehtml
 
         case _caption_side_:
         case _container_type_:
+        case _mix_blend_mode_:
 
             if(auto index = m_valid_values.at(name).value_index(ident); index.has_value())
             {

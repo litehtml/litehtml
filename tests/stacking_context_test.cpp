@@ -28,6 +28,10 @@ namespace
         std::vector<int>                             fill_depths;
         std::vector<float>                           opacity_pushes;
         int                                          opacity_depth = 0;
+        std::vector<litehtml::mix_blend_mode>        blend_pushes;
+        int                                          blend_depth = 0;
+        // Layer and fill calls in order: "blend", "/blend", "opacity", "/opacity", "fill"
+        std::vector<std::string> layer_events;
 
         void on_anchor_click(const char* url, const litehtml::element::ptr&) override
         {
@@ -38,6 +42,7 @@ namespace
         {
             fills.push_back(color);
             fill_depths.push_back(opacity_depth);
+            layer_events.emplace_back("fill");
             fill_clips.emplace_back();
             litehtml::clipping::apply(clip, [this](const litehtml::clipping& region) {
                 fill_clips.back().push_back(region.pos());
@@ -47,10 +52,23 @@ namespace
         {
             opacity_pushes.push_back(opacity);
             ++opacity_depth;
+            layer_events.emplace_back("opacity");
         }
         void pop_opacity(litehtml::uint_ptr) override
         {
             --opacity_depth;
+            layer_events.emplace_back("/opacity");
+        }
+        void push_blend(litehtml::uint_ptr, litehtml::mix_blend_mode mode) override
+        {
+            blend_pushes.push_back(mode);
+            ++blend_depth;
+            layer_events.emplace_back("blend");
+        }
+        void pop_blend(litehtml::uint_ptr) override
+        {
+            --blend_depth;
+            layer_events.emplace_back("/blend");
         }
     };
 
@@ -618,6 +636,60 @@ int main()
                     "nested opacity layers push the outer and inner values in order");
         ok &= check(container.fill_depths == std::vector<int>{2}, "nested opacity fills inside both layers");
         ok &= check(container.opacity_depth == 0, "nested opacity layers are all closed");
+    }
+
+    {
+        // Compositing 1: a mix-blend-mode other than normal creates a stacking context painted at
+        // stack level 0, like opacity, and everything the element paints goes into one blend layer,
+        // outside its opacity layer (the element is blended after its opacity is applied).
+        click_container container;
+        auto            doc = document::createFromString("<!doctype html><style>body{margin:0}"
+                                                         "#first{width:100px;height:100px;background:#0000ff;"
+                                                         "mix-blend-mode:screen;opacity:.5}"
+                                                         "#second{width:100px;height:100px;margin-top:-50px;"
+                                                         "background:#ff0000}</style>"
+                                                         "<div id=first></div><div id=second></div>",
+                                                         &container);
+        doc->render(800);
+        container.fills.clear();
+        container.layer_events.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        ok &= check(container.fills == std::vector<web_color>{web_color(255, 0, 0), web_color(0, 0, 255)},
+                    "a blended element paints in the stack-level-0 layer, above a later in-flow sibling");
+        ok &= check(container.blend_pushes == std::vector<mix_blend_mode>{mix_blend_mode_screen} &&
+                        container.blend_depth == 0,
+                    "one blend layer with the computed mode wraps the element and is closed");
+        ok &= check(container.layer_events ==
+                        std::vector<std::string>{"fill", "blend", "opacity", "fill", "/opacity", "/blend"},
+                    "the blend layer wraps the opacity layer, which wraps the painting");
+    }
+
+    {
+        // mix-blend-mode keywords; an invalid value is ignored; the property is not inherited.
+        click_container container;
+        auto            doc =
+            document::createFromString("<style>body{margin:0}div{width:10px;height:10px;background:#000}</style>"
+                                       "<div id=diff style='mix-blend-mode:difference'><div id=child></div></div>"
+                                       "<div id=bad style='mix-blend-mode:difference;mix-blend-mode:sideways'></div>"
+                                       "<div id=hard style='mix-blend-mode:hard-light'></div>",
+                                       &container);
+        doc->render(800);
+
+        const auto mode = [&](const char* selector) {
+            return doc->root()->select_one(selector)->css().get_mix_blend_mode();
+        };
+        ok &= check(mode("#diff") == mix_blend_mode_difference && mode("#hard") == mix_blend_mode_hard_light,
+                    "mix-blend-mode keywords are parsed");
+        ok &= check(mode("#bad") == mix_blend_mode_difference, "an invalid mix-blend-mode declaration is ignored");
+        ok &= check(mode("#child") == mix_blend_mode_normal, "mix-blend-mode is not inherited");
+
+        container.blend_pushes.clear();
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.blend_pushes == std::vector<mix_blend_mode>{mix_blend_mode_difference,
+                                                                          mix_blend_mode_difference,
+                                                                          mix_blend_mode_hard_light},
+                    "each blended element is drawn in its own blend layer, the others are not");
     }
 
     {

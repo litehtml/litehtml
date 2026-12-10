@@ -66,6 +66,8 @@ class container_cairo : public litehtml::document_container
     void pop_opacity(litehtml::uint_ptr hdc) override;
     void push_mask(litehtml::uint_ptr hdc, const std::vector<litehtml::mask_layer>& layers) override;
     void pop_mask(litehtml::uint_ptr hdc) override;
+    void push_blend(litehtml::uint_ptr hdc, litehtml::mix_blend_mode mode) override;
+    void pop_blend(litehtml::uint_ptr hdc) override;
     void draw_list_marker(litehtml::uint_ptr hdc, const litehtml::list_marker& marker,
                           const litehtml::clipping* clip) override;
     void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos, const litehtml::web_color& color,
@@ -111,6 +113,8 @@ class container_cairo : public litehtml::document_container
 
     // Opacity of the currently open groups, innermost last. Cairo keeps the surface itself.
     std::vector<float> m_opacity_stack;
+    // Blend mode of the currently open blend groups, innermost last.
+    std::vector<litehtml::mix_blend_mode> m_blend_stack;
 
     struct mask_group_state
     {
