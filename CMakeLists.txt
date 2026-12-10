@@ -354,6 +354,11 @@ if(LITEHTML_BUILD_UNIT_TESTS)
 	target_link_libraries(litehtml-table-tests PRIVATE litehtml)
 	add_test(NAME litehtml-table-tests COMMAND litehtml-table-tests)
 
+	add_executable(litehtml-inline-tests tests/inline_layout_test.cpp)
+	target_include_directories(litehtml-inline-tests PRIVATE tests)
+	target_link_libraries(litehtml-inline-tests PRIVATE litehtml)
+	add_test(NAME litehtml-inline-tests COMMAND litehtml-inline-tests)
+
 	add_executable(litehtml-cache-tests tests/render_cache_test.cpp)
 	target_include_directories(litehtml-cache-tests PRIVATE tests)
 	target_link_libraries(litehtml-cache-tests PRIVATE litehtml)

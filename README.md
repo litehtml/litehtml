@@ -179,8 +179,8 @@ instructions on running the test suite.
 
 Enable the local unit tests with `LITEHTML_BUILD_UNIT_TESTS=ON`. They cover CSS Grid,
 CSS calculations, stacking and hit-testing, incremental re-layout, focus and keyboard
-navigation, form controls, inline SVG, table layout, inner text, the render cache, text
-selection, and webpage keyboard handling. The webpage test links `litehtml_webpage`, so
+navigation, form controls, inline SVG, table layout, inline layout, inner text, the render
+cache, text selection, and webpage keyboard handling. The webpage test links `litehtml_webpage`, so
 the build also enables the Cairo/Pango containers and requires pkg-config and the
 development files for Cairo, Pango, PangoCairo, and libcurl 7.68 or newer.
 
