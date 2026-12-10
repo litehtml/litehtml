@@ -373,7 +373,6 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
     items_dimensions top_aligned_max_height;
     items_dimensions bottom_aligned_max_height;
 
-    bool has_text    = false;
     bool has_content = false;
     for(const auto& item : m_items)
     {
@@ -383,12 +382,11 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
         }
 
         const auto& element  = item.get_el();
-        has_text            |= element->css().get_display() == display_inline_text || element->src_el()->is_break();
         has_content         |= !element->src_el()->is_break() && !element->skip();
     }
 
-    // Keep atomic-only lines' sizing; text lines include the block strut only in standards mode.
-    if(m_mode == no_quirks_mode && has_text)
+    // In standards mode every non-empty line includes the block strut, atomic-only lines too.
+    if(m_mode == no_quirks_mode && !m_items.empty())
     {
         const pixel_t half_leading = (m_default_line_height.computed_value - m_font_metrics.height) / 2_px;
         line_max_height.add_item(-m_font_metrics.ascent - half_leading, m_font_metrics.base_line() + half_leading);

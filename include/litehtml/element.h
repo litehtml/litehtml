@@ -205,26 +205,44 @@ namespace litehtml
         virtual void draw_background(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
                                      const clipping* clip_chain, const std::shared_ptr<render_item>& ri);
 
-        virtual void              get_text(std::string& text) const;
-        virtual void              parse_attributes();
-        virtual int               select(const css_selector::vector& selector_list, bool apply_pseudo = true);
-        virtual int               select(const std::string& selector);
-        virtual int               select(const css_selector& selector, bool apply_pseudo = true);
-        virtual int               select(const css_element_selector& selector, bool apply_pseudo = true);
-        virtual element::ptr      find_ancestor(const css_selector& selector, bool apply_pseudo = true,
-                                                bool* is_pseudo = nullptr);
-        virtual bool              is_ancestor(const ptr& el) const;
-        virtual element::ptr      find_adjacent_sibling(const element::ptr& el, const css_selector& selector,
-                                                        bool apply_pseudo = true, bool* is_pseudo = nullptr);
-        virtual element::ptr      find_sibling(const element::ptr& el, const css_selector& selector,
-                                               bool apply_pseudo = true, bool* is_pseudo = nullptr);
-        virtual void              get_content_size(size& sz, pixel_t max_width);
-        virtual bool              is_nth_child(const element::ptr& el, int num, int off, bool of_type,
+        virtual void get_text(std::string& text) const;
+        // Returns the text of this element's contents as it is rendered, following the semantics of
+        // HTMLElement.innerText: CSS display and visibility, white-space and text-transform are
+        // respected, <br> and block-level boxes produce line breaks and table cells are separated by
+        // tabs. Lays the document out when its layout is missing or stale. An element that is not
+        // being rendered returns its descendant text content.
+        virtual std::string get_inner_text();
+        // Returns the text as rendered (text-transform, whitespace collapsing and tab expansion
+        // applied), or nullptr when the element is not a text node.
+        virtual const std::string* rendered_text() const
+        {
+            return nullptr;
+        }
+        virtual void         parse_attributes();
+        virtual int          select(const css_selector::vector& selector_list, bool apply_pseudo = true);
+        virtual int          select(const std::string& selector);
+        virtual int          select(const css_selector& selector, bool apply_pseudo = true);
+        virtual int          select(const css_element_selector& selector, bool apply_pseudo = true);
+        virtual element::ptr find_ancestor(const css_selector& selector, bool apply_pseudo = true,
+                                           bool* is_pseudo = nullptr);
+        virtual bool         is_ancestor(const ptr& el) const;
+        virtual element::ptr find_adjacent_sibling(const element::ptr& el, const css_selector& selector,
+                                                   bool apply_pseudo = true, bool* is_pseudo = nullptr);
+        virtual element::ptr find_sibling(const element::ptr& el, const css_selector& selector,
+                                          bool apply_pseudo = true, bool* is_pseudo = nullptr);
+        virtual void         get_content_size(size& sz, pixel_t max_width);
+        virtual bool         is_nth_child(const element::ptr& el, int num, int off, bool of_type,
+                                          const css_selector::vector& selector_list = {}) const;
+        virtual bool         is_nth_last_child(const element::ptr& el, int num, int off, bool of_type,
                                                const css_selector::vector& selector_list = {}) const;
-        virtual bool              is_nth_last_child(const element::ptr& el, int num, int off, bool of_type,
-                                                    const css_selector::vector& selector_list = {}) const;
-        virtual bool              is_only_child(const element::ptr& el, bool of_type) const;
-        virtual void              add_style(const style& style);
+        virtual bool         is_only_child(const element::ptr& el, bool of_type) const;
+        virtual void         add_style(const style& style);
+        // Returns the declarations of the element-scoped ::selection rules that match this element
+        // (for example p::selection), or nullptr. Universal ::selection rules are kept by the document.
+        virtual const style* get_selection_style() const
+        {
+            return nullptr;
+        }
         virtual const background* get_background(bool own_only = false);
         // Gets the computed custom property tokens, including inherited values; returns false if unavailable.
         virtual bool get_custom_property(string_id /*name*/, css_token_vector& /*result*/) const

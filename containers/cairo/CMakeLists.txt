@@ -10,10 +10,12 @@ add_library(${PROJECT_NAME}
 	cairo_borders.cpp
 	conic_gradient.cpp
 	nanosvg_impl.c
+	svg.cpp
 	container_cairo.h
 	cairo_borders.h
 	cairo_images_cache.h
 	conic_gradient.h
+	svg.h
 	nanosvg/nanosvg.h
 	nanosvg/nanosvgrast.h
 )

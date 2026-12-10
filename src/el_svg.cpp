@@ -1,6 +1,7 @@
 #include "el_svg.h"
 #include "render_image.h"
 #include "document_container.h"
+#include "css_parser.h"
 
 litehtml::el_svg::el_svg(const document::ptr& doc) :
     html_tag(doc)
@@ -51,6 +52,14 @@ void litehtml::el_svg::parse_attributes()
     {
         map_to_dimension_property(_height_, str);
     }
+
+    // The fill presentation attribute is a presentational hint: stylesheet rules override it.
+    // https://www.w3.org/TR/SVG2/painting.html#FillProperty
+    str = get_attr("fill");
+    if(str)
+    {
+        add_attr_property(_fill_, normalize(str, f_componentize | f_remove_whitespace));
+    }
 }
 
 void litehtml::el_svg::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
@@ -67,7 +76,7 @@ void litehtml::el_svg::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* 
         ensure_loaded();
         if(m_svg_id)
         {
-            get_document()->container()->svg_draw(hdc, m_svg_id, pos, css().get_color(), clip_chain);
+            get_document()->container()->svg_draw(hdc, m_svg_id, pos, css().get_color(), css().get_fill(), clip_chain);
         }
     }
 }

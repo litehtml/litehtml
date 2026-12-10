@@ -130,7 +130,10 @@ its [window integration](https://github.com/litehtml/litebrowser-linux/blob/mast
   when there is no current page. `run_with_document(callback)` invokes the
   callback for the current document under its lock, if one exists. Do not
   retain that document beyond the page's lifetime; call `render()` after
-  changing document content when a new layout and redraw are needed.
+  changing document content when a new layout and redraw are needed. `render()`
+  reuses the intrinsic sizes cached by the previous layout, so changes litehtml
+  cannot observe (for example an image whose decoded size is now known) must
+  call `document::invalidate_layout_cache()` in the callback first.
 
 When only the fragment of the current history URL changes, `open_url` can
 scroll within the current page. A fragment on a newly loaded page is not

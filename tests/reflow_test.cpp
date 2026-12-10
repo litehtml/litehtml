@@ -43,6 +43,20 @@ namespace
         litehtml::uint_ptr next_font = 1;
     };
 
+    // A line box needs a non-zero descent to show the block strut below an atomic box.
+    class line_box_container : public grid_test_container
+    {
+      public:
+        litehtml::uint_ptr create_font(const litehtml::font_description& description, const litehtml::document* doc,
+                                       litehtml::font_metrics* metrics) override
+        {
+            grid_test_container::create_font(description, doc, metrics);
+            metrics->descent = description.size / 4;
+            metrics->height += metrics->descent;
+            return 1;
+        }
+    };
+
     // Every reported box must stay inside the given rectangle.
     bool redraws_within(const litehtml::position::vector& boxes, const litehtml::position& area)
     {
@@ -399,6 +413,38 @@ int main()
         ok &= check(scroll && scroll->get_render_item() && scroll->get_render_item()->get_scroll_left() == 0_px &&
                         scroll->h_scroll(1000_px) == 40_px,
                     "switching back to LTR clamps the RTL scroll position");
+    }
+
+    // A line holding only an atomic inline-level box starts with the block's strut, so it includes
+    // the font's descent below the box (CSS 2.1 10.8.1).
+    {
+        line_box_container container;
+        const auto         doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}</style>"
+            "<div id=line><span id=box style='display:inline-block;width:50px;height:50px'></span></div>",
+            &container);
+        doc->render(800);
+        const auto line = doc->root()->select_one("#line");
+        const auto box  = doc->root()->select_one("#box");
+        ok &= check(line && box && line->get_placement().height == 54_px && box->get_placement().y == 0_px,
+                    "an atomic-only line includes the block strut");
+    }
+
+    // An inline grid takes the line baseline from the first item of its first row, so items that
+    // overflow a zero-height grid stay at the top of the line.
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px}</style>"
+            "<div><div id=grid style='display:inline-grid;height:0'>"
+            "<div style='width:60px;height:100px'></div></div></div>"
+            "<div id=after style='height:10px'></div>",
+            &container);
+        doc->render(800);
+        const auto grid  = doc->root()->select_one("#grid");
+        const auto after = doc->root()->select_one("#after");
+        ok &= check(grid && after && grid->get_placement().y == 0_px && after->get_placement().y == 100_px,
+                    "an inline grid uses its first row item's baseline");
     }
 
     return ok ? 0 : 1;
