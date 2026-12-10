@@ -968,6 +968,23 @@ int main()
                     "an inline table takes the baseline from its cell bottom");
     }
 
+    // Cells spanning several columns are distributed narrowest span first: a wide span then only adds
+    // what its columns still lack once the narrower spans inside it are counted. A colspan=4 cell of
+    // 400px over a colspan=2 cell of 300px makes a 400px table (it was 500px: the wide span was spread
+    // over all four columns first, then the narrow one added to two of them again).
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}table{border-spacing:0}td{padding:0}div{height:10px}</style>"
+            "<table id=spans><tr><td colspan=4><div style='width:400px'></div></td></tr>"
+            "<tr><td colspan=2><div style='width:300px'></div></td><td></td><td></td></tr></table>",
+            &container);
+        doc->render(800);
+        const auto spans  = doc->root()->select_one("#spans");
+        ok               &= check(spans && spans->get_placement().width == 400_px,
+                                  "a wide column span must not be added again after a narrower span inside it");
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";
