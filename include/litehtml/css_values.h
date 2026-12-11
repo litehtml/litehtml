@@ -399,14 +399,27 @@ namespace litehtml
     // ==========================================================
     // CSS Property: align
     // ==========================================================
-    inline constexpr auto text_align_strings = split_css_values<4>("left;right;center;justify");
+    inline constexpr auto text_align_strings = split_css_values<6>("left;right;center;justify;start;end");
 
     enum text_align
     {
         text_align_left,
         text_align_right,
         text_align_center,
-        text_align_justify
+        text_align_justify,
+        text_align_start,
+        text_align_end
+    };
+
+    // ==========================================================
+    // CSS Property: text-overflow
+    // ==========================================================
+    inline constexpr auto text_overflow_strings = split_css_values<2>("clip;ellipsis");
+
+    enum text_overflow
+    {
+        text_overflow_clip,
+        text_overflow_ellipsis
     };
 
     // ==========================================================

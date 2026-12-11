@@ -154,7 +154,10 @@ namespace litehtml
         _box_decoration_break_, _transform_, _direction_, _overflow_x_, _overflow_y_,
 
         // SVG properties are appended here for the same reason.
-        _fill_, )
+        _fill_,
+
+        // Additional CSS text/transform properties.
+        _text_overflow_, _text_shadow_, _transform_origin_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

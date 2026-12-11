@@ -1,11 +1,146 @@
 #include "html.h"
 #include "line_box.h"
+#include "document.h"
+#include "document_container.h"
 #include "perf.h"
 #include "element.h"
 #include "render_item.h"
 #include "types.h"
+#include "utf8_strings.h"
 #include <algorithm>
 #include <vector>
+
+namespace
+{
+    enum bidi_dir
+    {
+        bidi_neutral = 0,
+        bidi_ltr     = 1,
+        bidi_rtl     = 2,
+    };
+
+    bool is_rtl_codepoint(char32_t cp)
+    {
+        return (cp >= 0x0590 && cp <= 0x08FF) || (cp >= 0xFB1D && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFF);
+    }
+
+    bool is_ltr_codepoint(char32_t cp)
+    {
+        return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') || (cp >= '0' && cp <= '9') ||
+               (cp >= 0x00C0 && cp <= 0x02AF) || (cp >= 0x0370 && cp <= 0x052F) || (cp >= 0x1E00 && cp <= 0x1FFF) ||
+               (cp >= 0x3040 && cp <= 0x9FFF) || (cp >= 0xAC00 && cp <= 0xD7AF);
+    }
+
+    bidi_dir classify_item_bidi(const litehtml::line_box_item& item)
+    {
+        if(item.get_type() != litehtml::line_box_item::type_text_part)
+        {
+            return bidi_neutral;
+        }
+        const auto& el = item.get_el()->src_el();
+        if(!el->is_text() || el->is_white_space())
+        {
+            return bidi_neutral;
+        }
+        const std::string* txt = el->rendered_text();
+        if(!txt || txt->empty())
+        {
+            return bidi_neutral;
+        }
+        int idx = 0;
+        const int len = static_cast<int>(txt->size());
+        while(idx < len)
+        {
+            const char32_t cp = litehtml::read_utf8_char(*txt, idx);
+            if(is_rtl_codepoint(cp))
+            {
+                return bidi_rtl;
+            }
+            if(is_ltr_codepoint(cp))
+            {
+                return bidi_ltr;
+            }
+        }
+        return bidi_neutral;
+    }
+
+    // Builds left-to-right visual ordering indices for an RTL paragraph line (UAX #9 level 1/2):
+    // base RTL items flow right-to-left, while embedded LTR runs (Latin/numbers, plus neutrals
+    // strictly between two LTR items) stay left-to-right within their RTL slot.
+    std::vector<size_t> compute_rtl_visual_order(const std::vector<litehtml::line_box_item>& items)
+    {
+        const size_t n = items.size();
+        std::vector<int> levels(n, 1);
+        std::vector<bidi_dir> dirs(n, bidi_neutral);
+        for(size_t i = 0; i < n; ++i)
+        {
+            dirs[i] = classify_item_bidi(items[i]);
+            if(dirs[i] == bidi_ltr)
+            {
+                levels[i] = 2;
+            }
+        }
+        // Neutrals strictly between two LTR runs join level 2 so "RTL Arabic + English 123" stays intact.
+        for(size_t i = 0; i < n; ++i)
+        {
+            if(dirs[i] != bidi_neutral)
+            {
+                continue;
+            }
+            bidi_dir prev_strong = bidi_rtl;
+            for(size_t j = i; j > 0; --j)
+            {
+                if(dirs[j - 1] != bidi_neutral)
+                {
+                    prev_strong = dirs[j - 1];
+                    break;
+                }
+            }
+            bidi_dir next_strong = bidi_rtl;
+            for(size_t j = i + 1; j < n; ++j)
+            {
+                if(dirs[j] != bidi_neutral)
+                {
+                    next_strong = dirs[j];
+                    break;
+                }
+            }
+            if(prev_strong == bidi_ltr && next_strong == bidi_ltr)
+            {
+                levels[i] = 2;
+            }
+        }
+
+        // UAX #9 L2: reverse maximal contiguous runs at level >= 2 (none here: LTR stays in logical
+        // order relative to level 1), then reverse the whole line for base level 1, then reverse each
+        // level-2 run back to left-to-right visual order!
+        std::vector<size_t> order(n);
+        for(size_t i = 0; i < n; ++i)
+        {
+            order[i] = i;
+        }
+        std::reverse(order.begin(), order.end());
+        size_t i = 0;
+        while(i < n)
+        {
+            if(levels[order[i]] >= 2)
+            {
+                size_t j = i + 1;
+                while(j < n && levels[order[j]] >= 2)
+                {
+                    ++j;
+                }
+                std::reverse(order.begin() + static_cast<std::ptrdiff_t>(i),
+                             order.begin() + static_cast<std::ptrdiff_t>(j));
+                i = j;
+            } else
+            {
+                ++i;
+            }
+        }
+        return order;
+    }
+} // namespace
 
 //////////////////////////////////////////////////////////////////////////////////////////
 
@@ -176,6 +311,7 @@ void litehtml::line_box_item::shift(pixel_t dx, pixel_t dy)
 void litehtml::line_box::add_item(line_box_item item)
 {
     item.get_el()->skip(false);
+    item.get_el()->clear_ellipsis_text();
     bool add = true;
     switch(item.get_type())
     {
@@ -305,10 +441,150 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
 
     const pixel_t closing_width  = clone_closing_width();
     m_width                     += closing_width;
-    pixel_t spacing_x            = 0_px; // Number of pixels to distribute between elements
-    pixel_t shift_x              = 0_px; // Shift elements by X to apply the text-align
 
-    switch(m_text_align)
+    // Resolve logical text-align (start/end) using the line's CSS direction.
+    text_align effective_align = m_text_align;
+    if(effective_align == text_align_start)
+    {
+        effective_align = (m_direction == css_direction_rtl) ? text_align_right : text_align_left;
+    } else if(effective_align == text_align_end)
+    {
+        effective_align = (m_direction == css_direction_rtl) ? text_align_left : text_align_right;
+    }
+
+    // Reorder items visually when direction: rtl is active (keeping m_items in logical order so
+    // inline start/end box tracking remains balanced).
+    std::vector<size_t> visual_order;
+    if(m_direction == css_direction_rtl && !m_items.empty())
+    {
+        visual_order = compute_rtl_visual_order(m_items);
+        pixel_t cur_x = m_left;
+        for(const size_t idx : visual_order)
+        {
+            m_items[idx].place_to(cur_x, m_top);
+            cur_x += m_items[idx].width();
+        }
+    }
+
+    // Apply CSS text-overflow: ellipsis when horizontal overflow occurs on a clipped line.
+    if(m_ellipsis && m_width > (m_right - m_left) && m_right > m_left && !m_items.empty())
+    {
+        const auto doc = m_items.front().get_el()->src_el()->get_document();
+        document_container* container = doc ? doc->container() : nullptr;
+        if(container)
+        {
+            constexpr const char* kEllipsis = "\xE2\x80\xA6";
+            const pixel_t         avail_w   = m_right - m_left;
+            // Walk items in inline-start -> inline-end order.
+            pixel_t consumed = 0_px;
+            bool    clipped  = false;
+            size_t  last_kept_idx = m_items.size();
+            for(size_t i = 0; i < m_items.size(); ++i)
+            {
+                line_box_item& lbi = m_items[i];
+                if(lbi.get_type() != line_box_item::type_text_part)
+                {
+                    if(clipped)
+                    {
+                        lbi.get_el()->skip(true);
+                    } else
+                    {
+                        consumed += lbi.width();
+                    }
+                    continue;
+                }
+                if(clipped)
+                {
+                    lbi.get_el()->skip(true);
+                    continue;
+                }
+                const auto& src  = lbi.get_el()->src_el();
+                uint_ptr    font = src->parent() ? src->parent()->css().get_font() : src->css().get_font();
+                const pixel_t ell_w = font ? container->text_width(kEllipsis, font) : 0_px;
+                const pixel_t limit = std::max(0_px, avail_w - ell_w);
+
+                if(consumed + lbi.width() <= limit)
+                {
+                    consumed     += lbi.width();
+                    last_kept_idx = i;
+                    continue;
+                }
+
+                // This item crosses the ellipsis threshold: truncate at UTF-8 boundary and append "…".
+                clipped = true;
+                if(src->is_text() && !src->is_white_space() && font)
+                {
+                    const std::string* full = src->rendered_text();
+                    std::string        prefix;
+                    if(full && !full->empty())
+                    {
+                        const pixel_t rem = std::max(0_px, limit - consumed);
+                        int           pos = 0;
+                        const int     len = static_cast<int>(full->size());
+                        while(pos < len)
+                        {
+                            int next = pos;
+                            litehtml::read_utf8_char(*full, next);
+                            const std::string cand = full->substr(0, static_cast<size_t>(next));
+                            if(container->text_width(cand.c_str(), font) <= rem)
+                            {
+                                prefix = cand;
+                                pos    = next;
+                            } else
+                            {
+                                break;
+                            }
+                        }
+                    }
+                    // Drop a trailing space right before the ellipsis for clean typography ("this…").
+                    if(prefix.empty() && last_kept_idx < m_items.size() &&
+                       m_items[last_kept_idx].get_el()->src_el()->is_white_space())
+                    {
+                        const pixel_t sp_w = m_items[last_kept_idx].width();
+                        m_items[last_kept_idx].get_el()->skip(true);
+                        if(m_direction != css_direction_rtl)
+                        {
+                            lbi.pos().x -= sp_w;
+                        }
+                        consumed = std::max(0_px, consumed - sp_w);
+                    }
+                    const std::string ell_str = prefix + kEllipsis;
+                    lbi.get_el()->set_ellipsis_text(ell_str);
+                    const pixel_t new_w = container->text_width(ell_str.c_str(), font);
+                    lbi.pos().width     = new_w;
+                    consumed           += new_w;
+                } else if(src->is_white_space() && last_kept_idx < m_items.size() &&
+                          m_items[last_kept_idx].get_el()->src_el()->is_text() &&
+                          !m_items[last_kept_idx].get_el()->src_el()->is_white_space())
+                {
+                    // Whitespace itself crossed the boundary: append "…" to the previous word.
+                    const auto& prev_el = m_items[last_kept_idx].get_el();
+                    uint_ptr    pfont   = prev_el->src_el()->parent() ? prev_el->src_el()->parent()->css().get_font()
+                                                                      : prev_el->src_el()->css().get_font();
+                    const std::string* ptxt = prev_el->src_el()->rendered_text();
+                    const std::string  ell_str = (ptxt ? *ptxt : std::string()) + kEllipsis;
+                    prev_el->set_ellipsis_text(ell_str);
+                    if(pfont)
+                    {
+                        m_items[last_kept_idx].pos().width = container->text_width(ell_str.c_str(), pfont);
+                    }
+                    lbi.get_el()->skip(true);
+                } else
+                {
+                    lbi.get_el()->skip(true);
+                }
+            }
+            if(clipped)
+            {
+                m_width = std::min(m_width, avail_w);
+            }
+        }
+    }
+
+    pixel_t spacing_x = 0_px; // Number of pixels to distribute between elements
+    pixel_t shift_x   = 0_px; // Shift elements by X to apply the text-align
+
+    switch(effective_align)
     {
     case text_align_right:
         if(m_width < (m_right - m_left))
@@ -414,9 +690,12 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
             lbi.pos().x += pixel_t(cixx);
         }
         counter++;
-        if((m_text_align == text_align_right || spacing_x != 0_px) && counter == static_cast<int>(m_items.size()))
+        const bool is_visual_rightmost =
+            visual_order.empty() ? (counter == static_cast<int>(m_items.size())) : (index == visual_order.back());
+        if((effective_align == text_align_right || spacing_x != 0_px) && is_visual_rightmost &&
+           m_width <= (m_right - m_left))
         {
-            // Forcible justify the last element to the right side for text align right and justify;
+            // Forcible justify the visually rightmost element to the right edge for right/justify alignment.
             lbi.pos().x = m_right - lbi.pos().width;
         } else if(shift_x != 0_px)
         {
@@ -682,8 +961,17 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
         {
             if(!inlines.empty())
             {
-                inlines.back().box.width = lbi.right() - lbi.get_el()->margin_right() +
-                                           lbi.get_el()->relative_shift(containing_block_size).x - inlines.back().box.x;
+                const pixel_t end_x = lbi.right() - lbi.get_el()->margin_right() +
+                                      lbi.get_el()->relative_shift(containing_block_size).x;
+                if(end_x < inlines.back().box.x)
+                {
+                    const pixel_t start_x    = inlines.back().box.x;
+                    inlines.back().box.x     = end_x;
+                    inlines.back().box.width = start_x - end_x;
+                } else
+                {
+                    inlines.back().box.width = end_x - inlines.back().box.x;
+                }
                 m_inline_boxes.push_back(
                     {inlines.back().element, inlines.back().element->add_inline_box_recorded(inlines.back().box)});
                 inlines.pop_back();

@@ -68,6 +68,8 @@ class container_cairo : public litehtml::document_container
     void pop_mask(litehtml::uint_ptr hdc) override;
     void push_blend(litehtml::uint_ptr hdc, litehtml::mix_blend_mode mode) override;
     void pop_blend(litehtml::uint_ptr hdc) override;
+    void push_transform(litehtml::uint_ptr hdc, const litehtml::transform_matrix& matrix) override;
+    void pop_transform(litehtml::uint_ptr hdc) override;
     void draw_list_marker(litehtml::uint_ptr hdc, const litehtml::list_marker& marker,
                           const litehtml::clipping* clip) override;
     void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos, const litehtml::web_color& color,
@@ -101,6 +103,7 @@ class container_cairo : public litehtml::document_container
 
     void        clip_background_layer(cairo_t* cr, const litehtml::background_layer& layer);
     void        apply_clip(cairo_t* cr, const litehtml::clipping* clip);
+    static void blur_a8_surface(cairo_surface_t* surface, int radius);
     static void set_color(cairo_t* cr, const litehtml::web_color& color)
     {
         cairo_set_source_rgba(cr, color.red / 255.0, color.green / 255.0, color.blue / 255.0, color.alpha / 255.0);

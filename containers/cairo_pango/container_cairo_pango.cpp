@@ -487,6 +487,86 @@ static void draw_double_line(cairo_t* cr, litehtml::pixel_t x, litehtml::pixel_t
     cairo_stroke(cr);
 }
 
+void container_cairo_pango::draw_text_shadow(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
+                                             const litehtml::position& pos, const litehtml::text_shadow_paint& shadow,
+                                             const litehtml::clipping* clip)
+{
+    if(!hdc || !text || !*text || !hFont || shadow.color.alpha == 0)
+    {
+        return;
+    }
+    std::lock_guard<std::recursive_mutex> lock(text_mutex());
+    auto* fnt = reinterpret_cast<cairo_font*>(hFont);
+    auto* cr  = reinterpret_cast<cairo_t*>(hdc);
+
+    PangoLayout* layout = pango_cairo_create_layout(cr);
+    pango_layout_set_font_description(layout, fnt->font);
+    pango_layout_set_text(layout, text, -1);
+
+    auto* font_options = get_font_options();
+    if(font_options)
+    {
+        auto* ctx = pango_layout_get_context(layout);
+        pango_cairo_context_set_font_options(ctx, font_options);
+    }
+
+    PangoRectangle ink_rect, logical_rect;
+    pango_layout_get_pixel_extents(layout, &ink_rect, &logical_rect);
+
+    const double base_x = static_cast<double>(pos.left()) + logical_rect.x + static_cast<double>(shadow.x);
+    const double base_y = static_cast<double>(pos.top()) + static_cast<double>(shadow.y);
+    const double blur   = std::clamp(static_cast<double>(shadow.blur), 0.0, 64.0);
+    const int    blur_radius = blur > 0.0 ? std::max(1, static_cast<int>(std::lround(blur / 2.0))) : 0;
+
+    if(blur_radius == 0)
+    {
+        cairo_save(cr);
+        apply_clip(cr, clip);
+        set_color(cr, shadow.color);
+        cairo_move_to(cr, base_x, base_y);
+        pango_cairo_update_layout(cr, layout);
+        pango_cairo_show_layout(cr, layout);
+        cairo_restore(cr);
+        g_object_unref(layout);
+        return;
+    }
+
+    const int pad = blur_radius * 3 + 2;
+    const int w   = ink_rect.width + pad * 2;
+    const int h   = ink_rect.height + pad * 2;
+    if(w <= 0 || h <= 0 || w > 4096 || h > 4096 || static_cast<long long>(w) * h > 4ll * 1024 * 1024)
+    {
+        g_object_unref(layout);
+        return;
+    }
+
+    cairo_surface_t* mask = cairo_image_surface_create(CAIRO_FORMAT_A8, w, h);
+    if(cairo_surface_status(mask) != CAIRO_STATUS_SUCCESS)
+    {
+        cairo_surface_destroy(mask);
+        g_object_unref(layout);
+        return;
+    }
+    cairo_t* mask_cr = cairo_create(mask);
+    cairo_set_source_rgba(mask_cr, 1.0, 1.0, 1.0, 1.0);
+    cairo_move_to(mask_cr, static_cast<double>(pad - ink_rect.x), static_cast<double>(pad - ink_rect.y));
+    pango_cairo_update_layout(mask_cr, layout);
+    pango_cairo_show_layout(mask_cr, layout);
+    cairo_destroy(mask_cr);
+
+    cairo_surface_flush(mask);
+    blur_a8_surface(mask, blur_radius);
+
+    cairo_save(cr);
+    apply_clip(cr, clip);
+    set_color(cr, shadow.color);
+    cairo_mask_surface(cr, mask, base_x + ink_rect.x - pad, base_y + ink_rect.y - pad);
+    cairo_restore(cr);
+
+    cairo_surface_destroy(mask);
+    g_object_unref(layout);
+}
+
 void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
                                       litehtml::web_color color, const litehtml::position& pos,
                                       const litehtml::clipping* clip)

@@ -5,6 +5,7 @@
 #include "background.h"
 #include "borders.h"
 #include "box_shadow.h"
+#include "transform.h"
 #include "css_margins.h"
 #include "css_grid.h"
 #include "css_offsets.h"
@@ -38,19 +39,22 @@ namespace litehtml
     {
       private:
         element_position m_el_position = element_position_static;
-        css_direction    m_direction   = css_direction_ltr;
-        text_align       m_text_align  = text_align_left;
-        overflow         m_overflow_x  = overflow_visible;
-        overflow         m_overflow_y  = overflow_visible;
-        white_space      m_white_space = white_space_normal;
-        style_display    m_display     = display_inline;
-        visibility       m_visibility  = visibility_visible;
-        appearance       m_appearance  = appearance_none;
-        box_sizing       m_box_sizing  = box_sizing_content_box;
-        css_length       m_z_index     = 0;
-        float            m_opacity     = 1.0f;
-        // Alternating x/y translations; an empty list is transform:none.
-        length_vector           m_transform;
+        css_direction    m_direction     = css_direction_ltr;
+        text_align       m_text_align    = text_align_start;
+        text_overflow    m_text_overflow = text_overflow_clip;
+        overflow         m_overflow_x    = overflow_visible;
+        overflow         m_overflow_y    = overflow_visible;
+        white_space      m_white_space   = white_space_normal;
+        style_display    m_display       = display_inline;
+        visibility       m_visibility    = visibility_visible;
+        appearance       m_appearance    = appearance_none;
+        box_sizing       m_box_sizing    = box_sizing_content_box;
+        css_length       m_z_index       = 0;
+        float            m_opacity       = 1.0f;
+        // 2D CSS transform operations; an empty list is transform:none.
+        transform_vector        m_transform;
+        length_vector           m_transform_origin;
+        text_shadow_vector      m_text_shadows;
         vertical_align          m_vertical_align = va_baseline;
         // vertical-align: <length-percentage>: the length (predefined otherwise), and how far it
         // raises the box (negative: lowers it)
@@ -92,7 +96,7 @@ namespace litehtml
         css_length              m_font_size = 0;
         std::string             m_font_family;
         css_length              m_font_weight;
-        font_style              m_font_style;
+        font_style              m_font_style = font_style_normal;
         int                     m_text_decoration_line  = text_decoration_line_none;
         text_decoration_style   m_text_decoration_style = text_decoration_style_solid;
         css_length              m_text_decoration_thickness;
@@ -179,6 +183,11 @@ namespace litehtml
         text_align get_text_align() const;
         void       set_text_align(text_align mTextAlign);
 
+        text_overflow get_text_overflow() const
+        {
+            return m_text_overflow;
+        }
+
         overflow get_overflow_x() const;
         overflow get_overflow_y() const;
 
@@ -208,9 +217,17 @@ namespace litehtml
         float get_opacity() const;
         void  set_opacity(float mOpacity);
 
-        const length_vector& get_transform() const
+        const transform_vector& get_transform() const
         {
             return m_transform;
+        }
+        const length_vector& get_transform_origin() const
+        {
+            return m_transform_origin;
+        }
+        const text_shadow_vector& get_text_shadows() const
+        {
+            return m_text_shadows;
         }
 
         vertical_align get_vertical_align() const;

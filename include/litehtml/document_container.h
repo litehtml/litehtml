@@ -6,6 +6,7 @@
 #include "background.h"
 #include "borders.h"
 #include "box_shadow.h"
+#include "transform.h"
 #include "clipping.h"
 #include "controls.h"
 #include "element.h"
@@ -44,6 +45,12 @@ namespace litehtml
         virtual void               draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
                                              litehtml::web_color color, const litehtml::position& pos,
                                              const litehtml::clipping* clip)                                     = 0;
+        // Draws one text shadow behind text. Default no-op for containers without shadow support.
+        virtual void draw_text_shadow(litehtml::uint_ptr /*hdc*/, const char* /*text*/, litehtml::uint_ptr /*hFont*/,
+                                      const litehtml::position& /*pos*/, const litehtml::text_shadow_paint& /*shadow*/,
+                                      const litehtml::clipping* /*clip*/)
+        {
+        }
         virtual pixel_t            pt_to_px(float pt) const                                                      = 0;
         virtual pixel_t            get_default_font_size() const                                                 = 0;
         virtual const char*        get_default_font_name() const                                                 = 0;
@@ -109,6 +116,11 @@ namespace litehtml
         // elements are then drawn normally. Blending never affects layout, hit testing or focus.
         virtual void push_blend(litehtml::uint_ptr /*hdc*/, litehtml::mix_blend_mode /*mode*/) {}
         virtual void pop_blend(litehtml::uint_ptr /*hdc*/) {}
+
+        // 2D CSS transforms (https://drafts.csswg.org/css-transforms-1/). litehtml calls push_transform()
+        // before drawing a transformed element and its stacking context subtree, and pop_transform() after.
+        virtual void push_transform(litehtml::uint_ptr /*hdc*/, const litehtml::transform_matrix& /*matrix*/) {}
+        virtual void pop_transform(litehtml::uint_ptr /*hdc*/) {}
 
         // Draw the dropdown marker of a one-line select (a down-pointing chevron) inside pos.
         virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,

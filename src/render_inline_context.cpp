@@ -315,17 +315,20 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
     el_pos.el_pos.width    += text_indent + first_line_margin;
     auto new_pos            = fmt_ctx->place_to_left(el_pos);
 
+    const bool use_ellipsis =
+        css().get_text_overflow() == text_overflow_ellipsis && css().get_overflow_x() != overflow_visible;
     if(m_line_pool.empty())
     {
         m_line_boxes.emplace_back(new_pos.top, new_pos.left + first_line_margin + text_indent,
                                   new_pos.left + new_pos.width, css().line_height(), css().get_font_metrics(),
-                                  css().get_text_align(), src_el()->get_document()->mode());
+                                  css().get_text_align(), src_el()->get_document()->mode(), css().get_direction(),
+                                  use_ellipsis);
     } else
     {
         line_box& line = m_line_pool.back();
         line.reset(new_pos.top, new_pos.left + first_line_margin + text_indent, new_pos.left + new_pos.width,
                    css().line_height(), css().get_font_metrics(), css().get_text_align(),
-                   src_el()->get_document()->mode());
+                   src_el()->get_document()->mode(), css().get_direction(), use_ellipsis);
         m_line_boxes.push_back(std::move(line));
         m_line_pool.pop_back();
     }
