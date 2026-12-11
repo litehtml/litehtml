@@ -100,9 +100,11 @@ namespace
 void litehtml::table_grid::add_cell(const std::shared_ptr<render_item>& el)
 {
     table_cell cell;
-    cell.el      = el;
-    cell.colspan = atoi(el->src_el()->get_attr("colspan", "1"));
-    cell.rowspan = atoi(el->src_el()->get_attr("rowspan", "1"));
+    cell.el = el;
+    // HTML5 table model clamps colspan to [1, 1000] and rowspan to [1, 65534] (capped at 4096
+    // here to prevent memory/CPU DoS and negative/zero span heap underflow, issue #358).
+    cell.colspan = std::clamp(atoi(el->src_el()->get_attr("colspan", "1")), 1, 1000);
+    cell.rowspan = std::clamp(atoi(el->src_el()->get_attr("rowspan", "1")), 1, 4096);
     cell.borders = el->get_borders();
 
     while(is_rowspanned(static_cast<int>(m_cells.size()) - 1, static_cast<int>(m_cells.back().size())))

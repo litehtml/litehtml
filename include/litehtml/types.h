@@ -58,6 +58,7 @@ namespace litehtml
         mouse_modifier_none  = 0,
         mouse_modifier_shift = 1u << 0u,
         mouse_modifier_ctrl  = 1u << 1u,
+        mouse_modifier_all   = mouse_modifier_shift | mouse_modifier_ctrl,
     };
 
     inline mouse_modifiers operator|(mouse_modifiers a, mouse_modifiers b)
