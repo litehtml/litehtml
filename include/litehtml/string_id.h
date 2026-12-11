@@ -1,13 +1,14 @@
 #ifndef LITEHTML_STRING_ID_H
 #define LITEHTML_STRING_ID_H
 
+#include <cstdint>
 #include <string>
 
 namespace litehtml
 {
 
 #define STRING_ID(...)                                                                                                 \
-    enum string_id                                                                                                     \
+    enum string_id : int                                                                                               \
     {                                                                                                                  \
         __VA_ARGS__                                                                                                    \
     };                                                                                                                 \

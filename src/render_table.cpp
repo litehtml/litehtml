@@ -384,11 +384,7 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
             table_cell* cell = m_grid->cell(col, row);
             if(cell->el)
             {
-                int span_col = col + cell->colspan - 1;
-                if(span_col >= m_grid->cols_count())
-                {
-                    span_col = m_grid->cols_count() - 1;
-                }
+                int span_col = std::clamp(col + cell->colspan - 1, col, m_grid->cols_count() - 1);
                 pixel_t box_left   = std::min(m_grid->column(col).left, m_grid->column(span_col).left);
                 pixel_t box_right  = std::max(m_grid->column(col).right, m_grid->column(span_col).right);
                 pixel_t cell_width = box_right - box_left;
@@ -425,7 +421,7 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
         return height;
     };
     const auto last_spanned_row = [&](int row, const table_cell& cell) {
-        return std::min(row + cell.rowspan - 1, m_grid->rows_count() - 1);
+        return std::clamp(row + cell.rowspan - 1, row, m_grid->rows_count() - 1);
     };
 
     // CSS 2.1 17.5.3: the row baseline is the largest distance between the top of the row and the
