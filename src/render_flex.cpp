@@ -112,6 +112,8 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
 
     bool single_line   = css().get_flex_wrap() == flex_wrap_nowrap;
     bool fit_container = false;
+    // The max-height of an auto-height column: where its lines break and what its items shrink to.
+    std::optional<pixel_t> max_main_size;
 
     const pixel_t column_gap = css().get_column_gap().calc_percent(self_size.render_width);
     const pixel_t row_gap    = css().get_row_gap().calc_percent(
@@ -126,28 +128,35 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
             container_main_size = self_size.height.value;
         } else
         {
-            // Direction columns, height is auto - always in single line
+            // Direction columns, height is auto - in single line unless a max-height breaks it
             container_main_size = 0;
-            single_line         = true;
             fit_container       = true;
+            if(self_size.max_height.type != containing_block_context::cbc_value_type_auto &&
+               self_size.max_height.type != containing_block_context::cbc_value_type_none)
+            {
+                max_main_size = self_size.max_height.value;
+            } else
+            {
+                single_line = true;
+            }
         }
         if(self_size.min_height.type != containing_block_context::cbc_value_type_auto &&
            self_size.min_height.value > container_main_size)
         {
             container_main_size = self_size.min_height;
         }
-        if(self_size.max_height.type != containing_block_context::cbc_value_type_auto &&
-           self_size.max_height.value > container_main_size)
+        if(max_main_size && *max_main_size < container_main_size)
         {
-            container_main_size = self_size.max_height;
-            single_line         = false;
+            // min-height wins over max-height
+            max_main_size = container_main_size;
         }
     }
 
     /////////////////////////////////////////////////////////////////
     /// Split flex items to lines
     /////////////////////////////////////////////////////////////////
-    m_lines = get_lines(self_size, fmt_ctx, is_row_direction, container_main_size, main_gap, single_line, second_pass);
+    m_lines = get_lines(self_size, fmt_ctx, is_row_direction, max_main_size ? *max_main_size : container_main_size,
+                        main_gap, single_line, second_pass);
 
     pixel_t    sum_cross_size    = 0_px;
     pixel_t    sum_main_size     = 0_px;
@@ -169,7 +178,14 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         {
             ln.items.reverse();
         }
-        ln.init(container_main_size, fit_container, is_row_direction, stretch_to_height, self_size, fmt_ctx);
+        if(max_main_size && ln.main_size + ln.gap_size() > *max_main_size)
+        {
+            // The line holds more than the max-height: the container is that tall and the items shrink.
+            ln.init(*max_main_size, false, is_row_direction, stretch_to_height, self_size, fmt_ctx);
+        } else
+        {
+            ln.init(container_main_size, fit_container, is_row_direction, stretch_to_height, self_size, fmt_ctx);
+        }
         if(is_row_direction)
         {
             // Items that grew past their base size use that width too
