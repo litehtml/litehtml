@@ -1062,6 +1062,10 @@ namespace litehtml
             parse_box_shadow(value, important, container);
             break;
 
+        case _text_shadow_:
+            parse_text_shadow(value, important, container);
+            break;
+
         // box-shadow-color = <color>#  https://drafts.csswg.org/css-backgrounds/#box-shadow-color
         case _box_shadow_color_:
             {
@@ -1936,6 +1940,59 @@ namespace litehtml
         add_parsed_property(_box_shadow_color_, property_value(colors, important));
         add_parsed_property(_box_shadow_position_, property_value(positions, important));
     }
+
+    void style::parse_text_shadow(const css_token_vector& tokens, bool important, document_container* container)
+    {
+        text_shadow_vector shadows;
+        auto               layers = parse_comma_separated_list(tokens);
+        if(layers.empty())
+        {
+            return;
+        }
+        if(layers.size() == 1 && layers[0].size() == 1 && is_one_of(layers[0][0].ident(), "none", "initial", "unset"))
+        {
+            add_parsed_property(_text_shadow_, property_value(shadows, important));
+            return;
+        }
+        if(layers.size() > 8)
+        {
+            layers.resize(8);
+        }
+        for(const auto& layer : layers)
+        {
+            css_length lengths[3];
+            int        count     = 0;
+            web_color  color     = web_color::current_color;
+            bool       has_color = false;
+            for(const auto& token : layer)
+            {
+                css_length length;
+                if(count < 3 && length.from_token(token, count == 2 ? f_length | f_positive : f_length))
+                {
+                    lengths[count++] = length;
+                    continue;
+                }
+                if(!has_color && parse_color(token, color, container))
+                {
+                    has_color = true;
+                    continue;
+                }
+                return;
+            }
+            if(count < 2)
+            {
+                return;
+            }
+            text_shadow ts;
+            ts.x     = lengths[0];
+            ts.y     = lengths[1];
+            ts.blur  = count > 2 ? lengths[2] : css_length(0);
+            ts.color = has_color ? color : web_color::current_color;
+            shadows.push_back(ts);
+        }
+        add_parsed_property(_text_shadow_, property_value(shadows, important));
+    }
+
 
     bool parse_length(const css_token& tok, css_length& length, int options, css_values keywords)
     {

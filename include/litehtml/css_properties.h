@@ -51,6 +51,7 @@ namespace litehtml
         float            m_opacity     = 1.0f;
         // Alternating x/y translations; an empty list is transform:none.
         length_vector           m_transform;
+        text_shadow_vector      m_text_shadows;
         vertical_align          m_vertical_align = va_baseline;
         // vertical-align: <length-percentage>: the length (predefined otherwise), and how far it
         // raises the box (negative: lowers it)
@@ -212,6 +213,13 @@ namespace litehtml
         {
             return m_transform;
         }
+
+        const text_shadow_vector& get_text_shadows() const
+        {
+            return m_text_shadows;
+        }
+        // The distance text shadows can paint outside the element's text boxes, or zero on each side when none.
+        margins text_shadow_extents() const;
 
         vertical_align get_vertical_align() const;
         pixel_t        get_vertical_align_shift() const;

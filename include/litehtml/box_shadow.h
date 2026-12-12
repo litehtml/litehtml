@@ -32,6 +32,25 @@ namespace litehtml
         web_color color;
         bool      inset = false;
     };
+
+    // A single computed text shadow (https://drafts.csswg.org/css-text-decor-3/#text-shadow-property).
+    struct text_shadow
+    {
+        css_length x;
+        css_length y;
+        css_length blur;
+        web_color  color = web_color::current_color;
+    };
+    using text_shadow_vector = std::vector<text_shadow>;
+
+    // A text shadow in pixels, passed to document_container::draw_text_shadow.
+    struct text_shadow_paint
+    {
+        pixel_t   x    = 0_px;
+        pixel_t   y    = 0_px;
+        pixel_t   blur = 0_px;
+        web_color color;
+    };
 } // namespace litehtml
 
 #endif // LITEHTML_BOX_SHADOW_H

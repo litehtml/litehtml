@@ -381,6 +381,13 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     {
         doc->cvt_units(length, m_font_metrics, 0_px);
     }
+    m_text_shadows = el->get_property<text_shadow_vector>(_text_shadow_, true, {}, offset(m_text_shadows));
+    for(auto& ts : m_text_shadows)
+    {
+        doc->cvt_units(ts.x, m_font_metrics, 0_px);
+        doc->cvt_units(ts.y, m_font_metrics, 0_px);
+        doc->cvt_units(ts.blur, m_font_metrics, 0_px);
+    }
     m_content = el->get_property<std::string>(_content_, false, "", offset(m_content));
     m_cursor  = el->get_property<std::string>(_cursor_, true, "auto", offset(m_cursor));
 
@@ -1182,4 +1189,26 @@ std::string litehtml::css_properties::layout_signature() const
     add_int("column_span", static_cast<int>(m_column_span));
 
     return ret;
+}
+
+litehtml::margins litehtml::css_properties::text_shadow_extents() const
+{
+    margins out{0_px, 0_px, 0_px, 0_px};
+    for(const auto& s : m_text_shadows)
+    {
+        if(s.color.alpha == 0)
+        {
+            continue;
+        }
+        const float blur = std::clamp(std::fabs(s.blur.val()), 0.f, 64.f);
+        // Containers paint blur up to ~1.5x blur radius + 2px; add 1px for glyph ink overhang.
+        const float pad = blur > 0.f ? (blur * 1.5f + 3.f) : 1.f;
+        const float sx  = s.x.val();
+        const float sy  = s.y.val();
+        out.left        = std::max(out.left, pixel_t(std::ceil(std::max(0.f, pad - sx))));
+        out.right       = std::max(out.right, pixel_t(std::ceil(std::max(0.f, pad + sx))));
+        out.top         = std::max(out.top, pixel_t(std::ceil(std::max(0.f, pad - sy))));
+        out.bottom      = std::max(out.bottom, pixel_t(std::ceil(std::max(0.f, pad + sy))));
+    }
+    return out;
 }

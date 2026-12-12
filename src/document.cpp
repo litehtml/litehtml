@@ -2176,6 +2176,10 @@ namespace litehtml
         {
             // The change could not be kept inside a subtree: lay out the whole document again.
             redraw_everything();
+        } else if(update.bounds_changed && m_root_render)
+        {
+            // Paint-only overflow (e.g. text-shadow) changed without a relayout: refresh paint culling bounds.
+            m_root_render->calc_bounds();
         }
         return changed;
     }

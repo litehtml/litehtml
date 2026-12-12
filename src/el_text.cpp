@@ -340,7 +340,9 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
     pos.y        += y;
     pos.round();
 
-    if(!pos.does_intersect(clip))
+    position paint_box  = pos;
+    paint_box          += el_parent->css().text_shadow_extents();
+    if(!paint_box.does_intersect(clip))
     {
         return;
     }
@@ -423,6 +425,20 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
         }
     }
 
+    const auto& text_shadows = el_parent->css().get_text_shadows();
+    if(!text_shadows.empty())
+    {
+        // CSS Text Decor 3: paint shadows back-to-front (last in list underneath first).
+        for(auto it = text_shadows.rbegin(); it != text_shadows.rend(); ++it)
+        {
+            text_shadow_paint sp;
+            sp.x     = it->x.val();
+            sp.y     = it->y.val();
+            sp.blur  = std::max(0_px, pixel_t(it->blur.val()));
+            sp.color = it->color.is_current_color ? color : it->color;
+            doc->container()->draw_text_shadow(hdc, display_text().c_str(), font, pos, sp, clip_chain);
+        }
+    }
     doc->container()->draw_text(hdc, display_text().c_str(), font, color, pos, clip_chain);
 }
 

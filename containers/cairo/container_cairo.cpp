@@ -562,7 +562,7 @@ void container_cairo::draw_borders(litehtml::uint_ptr hdc, const litehtml::borde
 
 // Three box-blur passes approximate a Gaussian blur. Integer arithmetic keeps the result
 // deterministic, so golden test images do not depend on the platform's libm.
-static void blur_a8_surface(cairo_surface_t* surface, int radius)
+void container_cairo::blur_a8_surface(cairo_surface_t* surface, int radius)
 {
     if(radius <= 0)
     {
