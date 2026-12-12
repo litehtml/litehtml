@@ -53,6 +53,16 @@ namespace litehtml
     {
         friend class document;
 
+      public:
+        // Mid-word wrapped fragments created during inline layout for overflow-wrap / word-break.
+        // Kept off the DOM so re-rendering at another width restores the unbroken text cleanly.
+        struct wrapped_text_fragment
+        {
+            std::shared_ptr<render_item> item;
+            size_t                       offset = 0;
+            size_t                       length = 0;
+        };
+
       protected:
         std::shared_ptr<element>                  m_element;
         std::weak_ptr<render_item>                m_parent;
@@ -119,6 +129,9 @@ namespace litehtml
         bool                          m_layout_stale = false;
         // Set on stale items and their ancestors, so ensure_layout_tree() visits only those branches.
         bool m_stale_subtree = false;
+
+        std::unique_ptr<std::vector<wrapped_text_fragment>> m_text_fragments;
+        bool                                                m_is_text_fragment = false;
 
         void    update_height_dependency(uint64_t generation);
         void    mark_stale_subtree();
@@ -907,6 +920,34 @@ namespace litehtml
         }
         // Calculate the bounding box of the element, including its children.
         void calc_bounds();
+
+        void clear_text_fragments()
+        {
+            if(m_text_fragments)
+            {
+                m_text_fragments->clear();
+            }
+        }
+        void add_text_fragment(std::shared_ptr<render_item> item, size_t offset, size_t length)
+        {
+            if(!m_text_fragments)
+            {
+                m_text_fragments = std::make_unique<std::vector<wrapped_text_fragment>>();
+            }
+            m_text_fragments->push_back({std::move(item), offset, length});
+        }
+        const std::vector<wrapped_text_fragment>* text_fragments() const
+        {
+            return m_text_fragments.get();
+        }
+        bool is_text_fragment() const
+        {
+            return m_is_text_fragment;
+        }
+        void set_is_text_fragment(bool v)
+        {
+            m_is_text_fragment = v;
+        }
         void calc_document_size(litehtml::size& sz, pixel_t x = 0_px, pixel_t y = 0_px,
                                 bool transformed_ancestor = false, pixel_t* min_x = nullptr);
         // Applies the css transforms, registers the viewport fixed boxes and computes the bounds and

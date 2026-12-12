@@ -1753,6 +1753,18 @@ void litehtml::render_item::calc_bounds()
             m_bounds.add_bounds(inline_bounds);
             return true;
         });
+        if(const auto* frags = text_fragments(); frags && !frags->empty())
+        {
+            for(const auto& frag : *frags)
+            {
+                if(frag.item && !frag.item->skip())
+                {
+                    position frag_bounds  = frag.item->pos();
+                    frag_bounds          += shadow_extents;
+                    m_bounds.add_bounds(frag_bounds);
+                }
+            }
+        }
 
         if(!clips_overflow_x() || !clips_overflow_y())
         {

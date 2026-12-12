@@ -437,6 +437,31 @@ namespace litehtml
     };
 
     // ==========================================================
+    // CSS Property: overflow-wrap (and legacy alias word-wrap)
+    // ==========================================================
+    inline constexpr auto overflow_wrap_strings = split_css_values<3>("normal;break-word;anywhere");
+
+    enum overflow_wrap
+    {
+        overflow_wrap_normal,
+        overflow_wrap_break_word,
+        overflow_wrap_anywhere
+    };
+
+    // ==========================================================
+    // CSS Property: word-break
+    // ==========================================================
+    inline constexpr auto word_break_strings = split_css_values<4>("normal;break-all;keep-all;break-word");
+
+    enum word_break
+    {
+        word_break_normal,
+        word_break_break_all,
+        word_break_keep_all,
+        word_break_break_word
+    };
+
+    // ==========================================================
     // CSS Property: overflow
     // ==========================================================
     inline constexpr auto overflow_strings = split_css_values<5>("visible;hidden;scroll;auto;clip");

@@ -198,6 +198,8 @@ namespace litehtml
         {_vertical_align_,         vertical_align_strings              },
         {_text_transform_,         text_transform_strings              },
         {_white_space_,            white_space_strings                 },
+        {_overflow_wrap_,          overflow_wrap_strings               },
+        {_word_break_,             word_break_strings                  },
 
         {_font_style_,             font_style_strings                  },
         {_font_variant_,           font_variant_strings                },
@@ -407,6 +409,9 @@ namespace litehtml
         } else if(name == _grid_column_gap_)
         {
             name = _column_gap_;
+        } else if(name == _word_wrap_)
+        {
+            name = _overflow_wrap_;
         }
 
         const auto alias = logical_property_alias(name);
@@ -769,6 +774,8 @@ namespace litehtml
         case _text_align_:
         case _text_transform_:
         case _white_space_:
+        case _overflow_wrap_:
+        case _word_break_:
 
         case _font_style_:
         case _font_variant_:

@@ -149,6 +149,8 @@ void litehtml::el_text::compute_styles(bool /*recursive*/)
         css().set_font(el_parent->css().get_font());
         css().set_font_metrics(el_parent->css().get_font_metrics());
         css().set_white_space(el_parent->css().get_white_space());
+        css().set_overflow_wrap(el_parent->css().get_overflow_wrap());
+        css().set_word_break(el_parent->css().get_word_break());
         css().set_text_transform(el_parent->css().get_text_transform());
         css().set_visibility(el_parent->css().get_visibility());
     }
@@ -335,16 +337,23 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
         return;
     }
 
-    position pos  = ri->pos();
-    pos.x        += x;
-    pos.y        += y;
-    pos.round();
+    const margins shadow_extents = el_parent->css().text_shadow_extents();
+    const auto*   frags          = ri ? ri->text_fragments() : nullptr;
+    const bool    has_frags      = frags && !frags->empty();
 
-    position paint_box  = pos;
-    paint_box          += el_parent->css().text_shadow_extents();
-    if(!paint_box.does_intersect(clip))
+    if(!has_frags)
     {
-        return;
+        position pos  = ri->pos();
+        pos.x        += x;
+        pos.y        += y;
+        pos.round();
+
+        position paint_box  = pos;
+        paint_box          += shadow_extents;
+        if(!paint_box.does_intersect(clip))
+        {
+            return;
+        }
     }
 
     document::ptr doc = get_document();
@@ -362,32 +371,6 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
     if(sel.color)
     {
         color = sel.color->is_current_color ? normal_color : *sel.color;
-    }
-
-    if(selected)
-    {
-        // Fallback matching the default ::selection rule in master_css.h.
-        web_color background = web_color(180, 213, 255);
-        if(sel.background_color)
-        {
-            background = sel.background_color->is_current_color ? color : *sel.background_color;
-        }
-
-        position      highlight   = pos;
-        const pixel_t line_height = el_parent->css().line_height().computed_value;
-        if(line_height > highlight.height)
-        {
-            const pixel_t extra  = line_height - highlight.height;
-            highlight.y         -= extra / 2;
-            highlight.height     = line_height;
-        }
-
-        background_layer layer;
-        layer.border_box = highlight;
-        layer.clip_box   = highlight;
-        layer.origin_box = highlight;
-        layer.repeat     = background_repeat_no_repeat;
-        doc->container()->draw_solid_fill(hdc, layer, background, clip_chain);
     }
 
     const bool has_decoration = sel.decoration_line && *sel.decoration_line != text_decoration_line_none;
@@ -426,20 +409,77 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
     }
 
     const auto& text_shadows = el_parent->css().get_text_shadows();
-    if(!text_shadows.empty())
-    {
-        // CSS Text Decor 3: paint shadows back-to-front (last in list underneath first).
-        for(auto it = text_shadows.rbegin(); it != text_shadows.rend(); ++it)
+    auto draw_slice = [&](const char* slice_text, position pos) {
+        pos.x += x;
+        pos.y += y;
+        pos.round();
+
+        position paint_box  = pos;
+        paint_box          += shadow_extents;
+        if(!paint_box.does_intersect(clip))
         {
-            text_shadow_paint sp;
-            sp.x     = it->x.val();
-            sp.y     = it->y.val();
-            sp.blur  = std::max(0_px, pixel_t(it->blur.val()));
-            sp.color = it->color.is_current_color ? color : it->color;
-            doc->container()->draw_text_shadow(hdc, display_text().c_str(), font, pos, sp, clip_chain);
+            return;
         }
+
+        if(selected)
+        {
+            // Fallback matching the default ::selection rule in master_css.h.
+            web_color background = web_color(180, 213, 255);
+            if(sel.background_color)
+            {
+                background = sel.background_color->is_current_color ? color : *sel.background_color;
+            }
+
+            position      highlight   = pos;
+            const pixel_t line_height = el_parent->css().line_height().computed_value;
+            if(line_height > highlight.height)
+            {
+                const pixel_t extra  = line_height - highlight.height;
+                highlight.y         -= extra / 2;
+                highlight.height     = line_height;
+            }
+
+            background_layer layer;
+            layer.border_box = highlight;
+            layer.clip_box   = highlight;
+            layer.origin_box = highlight;
+            layer.repeat     = background_repeat_no_repeat;
+            doc->container()->draw_solid_fill(hdc, layer, background, clip_chain);
+        }
+
+        if(!text_shadows.empty())
+        {
+            // CSS Text Decor 3: paint shadows back-to-front (last in list underneath first).
+            for(auto it = text_shadows.rbegin(); it != text_shadows.rend(); ++it)
+            {
+                text_shadow_paint sp;
+                sp.x     = it->x.val();
+                sp.y     = it->y.val();
+                sp.blur  = std::max(0_px, pixel_t(it->blur.val()));
+                sp.color = it->color.is_current_color ? color : it->color;
+                doc->container()->draw_text_shadow(hdc, slice_text, font, pos, sp, clip_chain);
+            }
+        }
+        doc->container()->draw_text(hdc, slice_text, font, color, pos, clip_chain);
+    };
+
+    const std::string& full_text = display_text();
+    if(has_frags)
+    {
+        for(const auto& frag : *frags)
+        {
+            if(!frag.item || frag.item->skip() || frag.offset >= full_text.size())
+            {
+                continue;
+            }
+            const size_t      len   = std::min(frag.length, full_text.size() - frag.offset);
+            const std::string slice = full_text.substr(frag.offset, len);
+            draw_slice(slice.c_str(), frag.item->pos());
+        }
+        return;
     }
-    doc->container()->draw_text(hdc, display_text().c_str(), font, color, pos, clip_chain);
+
+    draw_slice(full_text.c_str(), ri->pos());
 }
 
 std::string litehtml::el_text::dump_get_name()

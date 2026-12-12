@@ -47,6 +47,10 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
         el->get_property<int>(_text_transform_, true, text_transform_none, offset(m_text_transform)));
     m_white_space =
         static_cast<white_space>(el->get_property<int>(_white_space_, true, white_space_normal, offset(m_white_space)));
+    m_overflow_wrap = static_cast<overflow_wrap>(
+        el->get_property<int>(_overflow_wrap_, true, overflow_wrap_normal, offset(m_overflow_wrap)));
+    m_word_break =
+        static_cast<word_break>(el->get_property<int>(_word_break_, true, word_break_normal, offset(m_word_break)));
     m_caption_side = static_cast<caption_side>(
         el->get_property<int>(_caption_side_, true, caption_side_top, offset(m_caption_side)));
     m_mix_blend_mode = static_cast<mix_blend_mode>(
@@ -1028,6 +1032,8 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("overflow-x", css_values(overflow_strings).value_by_index(m_overflow_x));
     ret.emplace_back("overflow-y", css_values(overflow_strings).value_by_index(m_overflow_y));
     ret.emplace_back("white_space", css_values(white_space_strings).value_by_index(m_white_space));
+    ret.emplace_back("overflow-wrap", css_values(overflow_wrap_strings).value_by_index(m_overflow_wrap));
+    ret.emplace_back("word-break", css_values(word_break_strings).value_by_index(m_word_break));
     ret.emplace_back("visibility", css_values(visibility_strings).value_by_index(m_visibility));
     ret.emplace_back("appearance", css_values(appearance_strings).value_by_index(m_appearance));
     ret.emplace_back("box_sizing", css_values(box_sizing_strings).value_by_index(m_box_sizing));
@@ -1124,6 +1130,8 @@ std::string litehtml::css_properties::layout_signature() const
     }
 
     add_int("white_space", static_cast<int>(m_white_space));
+    add_int("overflow_wrap", static_cast<int>(m_overflow_wrap));
+    add_int("word_break", static_cast<int>(m_word_break));
     add_int("text_align", static_cast<int>(m_text_align));
     add_int("text_transform", static_cast<int>(m_text_transform));
     add_int("vertical_align", static_cast<int>(m_vertical_align));

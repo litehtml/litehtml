@@ -43,7 +43,9 @@ namespace litehtml
         text_align       m_text_align  = text_align_left;
         overflow         m_overflow_x  = overflow_visible;
         overflow         m_overflow_y  = overflow_visible;
-        white_space      m_white_space = white_space_normal;
+        white_space      m_white_space   = white_space_normal;
+        overflow_wrap    m_overflow_wrap = overflow_wrap_normal;
+        word_break       m_word_break    = word_break_normal;
         style_display    m_display     = display_inline;
         visibility       m_visibility  = visibility_visible;
         appearance       m_appearance  = appearance_none;
@@ -187,6 +189,12 @@ namespace litehtml
 
         white_space get_white_space() const;
         void        set_white_space(white_space mWhiteSpace);
+
+        overflow_wrap get_overflow_wrap() const;
+        void          set_overflow_wrap(overflow_wrap mOverflowWrap);
+
+        word_break get_word_break() const;
+        void       set_word_break(word_break mWordBreak);
 
         style_display get_display() const;
         void          set_display(style_display mDisplay);
@@ -498,6 +506,26 @@ namespace litehtml
     inline void css_properties::set_white_space(white_space mWhiteSpace)
     {
         m_white_space = mWhiteSpace;
+    }
+
+    inline overflow_wrap css_properties::get_overflow_wrap() const
+    {
+        return m_overflow_wrap;
+    }
+
+    inline void css_properties::set_overflow_wrap(overflow_wrap mOverflowWrap)
+    {
+        m_overflow_wrap = mOverflowWrap;
+    }
+
+    inline word_break css_properties::get_word_break() const
+    {
+        return m_word_break;
+    }
+
+    inline void css_properties::set_word_break(word_break mWordBreak)
+    {
+        m_word_break = mWordBreak;
     }
 
     inline style_display css_properties::get_display() const

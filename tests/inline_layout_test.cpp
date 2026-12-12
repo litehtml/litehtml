@@ -7,9 +7,80 @@
 
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace
 {
+    struct drawn_text_run
+    {
+        std::string        text;
+        litehtml::position pos;
+    };
+
+    class recording_text_container : public grid_test_container
+    {
+      public:
+        std::vector<drawn_text_run> runs;
+
+        litehtml::pixel_t text_width(const char* text, litehtml::uint_ptr) override
+        {
+            int cps = 0;
+            for(const auto* p = reinterpret_cast<const unsigned char*>(text); *p != 0; ++p)
+            {
+                if((*p & 0xC0) != 0x80)
+                {
+                    ++cps;
+                }
+            }
+            return cps * 8;
+        }
+
+        void draw_text(litehtml::uint_ptr, const char* text, litehtml::uint_ptr, litehtml::web_color,
+                       const litehtml::position& pos, const litehtml::clipping*) override
+        {
+            runs.push_back({text ? std::string(text) : std::string(), pos});
+        }
+    };
+
+    bool is_valid_utf8(const std::string& s)
+    {
+        size_t i = 0;
+        while(i < s.size())
+        {
+            const auto b = static_cast<unsigned char>(s[i]);
+            size_t     n = 0;
+            if(b < 0x80)
+            {
+                n = 1;
+            } else if((b & 0xE0) == 0xC0)
+            {
+                n = 2;
+            } else if((b & 0xF0) == 0xE0)
+            {
+                n = 3;
+            } else if((b & 0xF8) == 0xF0)
+            {
+                n = 4;
+            } else
+            {
+                return false;
+            }
+            if(i + n > s.size())
+            {
+                return false;
+            }
+            for(size_t k = 1; k < n; ++k)
+            {
+                if((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80)
+                {
+                    return false;
+                }
+            }
+            i += n;
+        }
+        return true;
+    }
+
     bool check(bool condition, const std::string& message)
     {
         if(!condition)
@@ -79,6 +150,168 @@ int main()
         const auto flat    = doc->root()->select_one("#flat")->get_placement();
         const auto raised  = doc->root()->select_one("#raised")->get_placement();
         ok                &= check(raised.height > flat.height, "a raised inline box makes its line taller");
+    }
+
+    // overflow-wrap: break-word moves an overlong word to a new line first, then breaks across lines inside width.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:64px;overflow-wrap:break-word}</style>"
+            "<div id=box>hi abcdefghijklmnopqrstuvwxyz</div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        const auto box = doc->root()->select_one("#box")->get_placement();
+        // Line 1: "hi" (2 chars), then 26 chars at 8px/char in 64px (8 chars/line) -> 4 lines -> 5 lines total = 100px
+        ok &= check(box.height == 100_px, "overflow-wrap: break-word wraps overlong word onto 4 new lines (100px)");
+        std::string joined;
+        bool        all_fit = true;
+        for(const auto& r : container.runs)
+        {
+            if(r.text != " ")
+            {
+                joined += r.text;
+            }
+            if(r.pos.x + r.pos.width > 64_px)
+            {
+                all_fit = false;
+            }
+        }
+        ok &= check(joined == "hiabcdefghijklmnopqrstuvwxyz", "overflow-wrap: break-word draws all characters intact");
+        ok &= check(all_fit, "overflow-wrap: break-word keeps every drawn fragment inside 64px");
+        ok &= check(!container.runs.empty() && container.runs[0].text == "hi" && container.runs[0].pos.y < 20_px,
+                    "overflow-wrap: break-word keeps leading word on line 1 before moving overlong word to line 2");
+        bool first_frag_on_line2 = false;
+        for(const auto& r : container.runs)
+        {
+            if(r.text.rfind("abcdefgh", 0) == 0)
+            {
+                first_frag_on_line2 = (r.pos.y >= 20_px && r.pos.y < 40_px);
+                break;
+            }
+        }
+        ok &= check(first_frag_on_line2, "overflow-wrap: break-word starts broken word on line 2");
+    }
+
+    // Legacy alias word-wrap: break-word participates in the same cascade as overflow-wrap.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            ".a{width:64px;word-wrap:break-word}"
+            ".b{width:64px;word-wrap:break-word;overflow-wrap:normal}</style>"
+            "<div id=a class=a>abcdefghijklmnop</div>"
+            "<div id=b class=b>abcdefghijklmnop</div>",
+            &container);
+        doc->render(800);
+
+        const auto a = doc->root()->select_one("#a")->get_placement();
+        const auto b = doc->root()->select_one("#b")->get_placement();
+        ok &= check(a.height == 40_px, "word-wrap: break-word wraps 16 chars (128px) into 2 lines in 64px");
+        ok &= check(b.height == 20_px, "overflow-wrap: normal overrides earlier word-wrap: break-word");
+    }
+
+    // word-break: break-all breaks inside the word on the current line (filling line 1 after "hi ").
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:64px;word-break:break-all}</style>"
+            "<div id=box>hi abcdefghijklmnop</div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        const auto box = doc->root()->select_one("#box")->get_placement();
+        // Line 1: "hi " (24px) + "abcde" (40px) = 64px; line 2: "fghijklm" (64px); line 3: "nop" (24px) -> 60px
+        ok &= check(box.height == 60_px, "word-break: break-all packs prefix onto line 1 (3 lines = 60px)");
+        bool broke_on_line1 = false;
+        for(const auto& r : container.runs)
+        {
+            if(r.text == "abcde" && r.pos.y < 20_px)
+            {
+                broke_on_line1 = true;
+            }
+        }
+        ok &= check(broke_on_line1, "word-break: break-all draws 'abcde' on line 1");
+    }
+
+    // white-space: nowrap and pre suppress overflow-wrap and word-break (CSS Text 3).
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            ".nw{width:40px;white-space:nowrap;overflow-wrap:break-word;word-break:break-all}"
+            ".pr{width:40px;white-space:pre;overflow-wrap:break-word;word-break:break-all}</style>"
+            "<div id=nw class=nw>abcdefghijklmnop</div>"
+            "<div id=pr class=pr>abcdefghijklmnop</div>",
+            &container);
+        doc->render(800);
+
+        ok &= check(doc->root()->select_one("#nw")->get_placement().height == 20_px,
+                    "white-space: nowrap suppresses overflow-wrap and word-break");
+        ok &= check(doc->root()->select_one("#pr")->get_placement().height == 20_px,
+                    "white-space: pre suppresses overflow-wrap and word-break");
+    }
+
+    // Multi-byte UTF-8 splitting stays on valid codepoint boundaries, and re-rendering wider restores 1 line.
+    {
+        recording_text_container container;
+        const std::string        utf8_word =
+            "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9"; // 10x 'é' (80px)
+        const auto doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}div{overflow-wrap:break-word}</style>"
+            "<div id=u>" +
+                utf8_word + "</div>",
+            &container);
+        doc->render(32); // 4 codepoints per line -> 3 lines = 60px
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        ok &= check(doc->root()->select_one("#u")->get_placement().height == 60_px,
+                    "UTF-8 10x 'é' wraps to 3 lines in 32px");
+        std::string joined;
+        bool        all_valid = true;
+        for(const auto& r : container.runs)
+        {
+            if(!is_valid_utf8(r.text))
+            {
+                all_valid = false;
+            }
+            joined += r.text;
+        }
+        ok &= check(all_valid, "every UTF-8 wrapped fragment is valid UTF-8");
+        ok &= check(joined == utf8_word, "concatenated UTF-8 fragments equal original word");
+
+        // Reflow wider: must cleanly un-split back to 1 line!
+        container.runs.clear();
+        doc->render(400);
+        doc->draw(0, 0, 0, &clip);
+        ok &= check(doc->root()->select_one("#u")->get_placement().height == 20_px,
+                    "re-rendering wider restores wrapped word to 1 line");
+        ok &= check(container.runs.size() == 1 && container.runs[0].text == utf8_word,
+                    "re-rendering wider draws one unbroken text run");
+    }
+
+    // Table cell with overflow-wrap: anywhere / word-break: break-all shrinks to constrained table width.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "table{border-collapse:collapse;width:80px}"
+            "td{padding:0;overflow-wrap:anywhere}</style>"
+            "<table id=t><tr><td id=c>https://example.com/very/long/tracking/url/1234567890</td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto tbl  = doc->root()->select_one("#t")->get_placement();
+        const auto cell = doc->root()->select_one("#c")->get_placement();
+        ok &= check(tbl.width <= 80_px, "table with overflow-wrap: anywhere stays within 80px width");
+        ok &= check(cell.height >= 100_px, "long URL inside 80px table cell wraps into multiple lines");
     }
 
     if(ok)

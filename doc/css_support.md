@@ -155,6 +155,8 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `text-indent` | ✅ | length/% | ~77 |
 | `text-transform` | ✅ | 4 | ~25 |
 | `white-space` | ✅ | 5 | ~97 |
+| `overflow-wrap` / `word-wrap` | ✅ | 3 (`normal`, `break-word`, `anywhere`) | inline layout tests |
+| `word-break` | ✅ | 4 (`normal`, `break-all`, `keep-all`, `break-word`) | inline layout tests |
 | `text-decoration` (+ longhands) | ✅ | see below | ~119 |
 | `text-emphasis` (+ longhands) | ❌ | — | 0 |
 | `list-style` (+ longhands) | ✅ | see below | ~72 |
@@ -711,6 +713,20 @@ Tests: [css21/text-transform-001.htm](https://github.com/litehtml/litehtml-tests
 
 Tests: [css21/white-space-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/white-space-001.htm),
 [css21/white-space-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/white-space-002.htm).
+
+#### `overflow-wrap` (and legacy alias `word-wrap`)
+✅ Supported — `normal`, `break-word`, `anywhere` (inherited).
+
+`word-wrap` is aliased to `overflow-wrap`. When `white-space` allows wrapping, `break-word` and `anywhere`
+break an overlong unbreakable word across UTF-8 codepoint boundaries if it would otherwise overflow its line
+box (first moving the word to a new line if the current line already has content). `anywhere` also allows
+character-level breaking when computing `min-content` intrinsic widths.
+
+#### `word-break`
+✅ Supported — `normal`, `break-all`, `keep-all`, `break-word` (inherited).
+
+When `white-space` allows wrapping, `break-all` allows breaking within any word on the current line and
+reduces `min-content` width accordingly; legacy `break-word` behaves like `overflow-wrap: anywhere`.
 
 #### `text-decoration` (shorthand), `-line`, `-style`, `-color`, `-thickness`
 ✅ Supported:

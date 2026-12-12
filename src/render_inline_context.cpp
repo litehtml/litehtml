@@ -1,9 +1,11 @@
 #include "render_inline_context.h"
 #include "css_values.h"
 #include "document.h"
+#include "document_container.h"
 #include "iterators.h"
 #include "types.h"
 #include <algorithm>
+#include <string>
 
 namespace
 {
@@ -376,10 +378,145 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
             item.set_rendered_min_width(item.get_el()->width());
         } else if(item.get_el()->src_el()->css().get_display() == display_inline_text)
         {
-            litehtml::size sz;
-            item.get_el()->src_el()->get_content_size(sz, self_size.render_width);
-            item.get_el()->pos() = sz;
-            item.set_rendered_min_width(sz.width);
+            if(item.get_el()->is_text_fragment())
+            {
+                item.set_rendered_min_width(item.get_el()->pos().width);
+            } else
+            {
+                item.get_el()->clear_text_fragments();
+                litehtml::size sz;
+                item.get_el()->src_el()->get_content_size(sz, self_size.render_width);
+                item.get_el()->pos() = sz;
+                item.set_rendered_min_width(sz.width);
+
+                const white_space   ws         = src_el()->css().get_white_space();
+                const overflow_wrap ow         = item.get_el()->src_el()->css().get_overflow_wrap();
+                const word_break    wb         = item.get_el()->src_el()->css().get_word_break();
+                const bool          can_wrap   = ws != white_space_nowrap && ws != white_space_pre;
+                const bool          break_all  = can_wrap && wb == word_break_break_all;
+                const bool          break_word = can_wrap && (ow == overflow_wrap_break_word ||
+                                                              ow == overflow_wrap_anywhere ||
+                                                              wb == word_break_break_word);
+
+                if((break_all || break_word) && item.get_el()->src_el()->is_text() &&
+                   !item.get_el()->src_el()->is_white_space() && !item.get_el()->src_el()->is_break())
+                {
+                    const std::string* txt  = item.get_el()->src_el()->rendered_text();
+                    const uint_ptr     font = item.get_el()->src_el()->css().get_font();
+                    const auto         doc  = item.get_el()->src_el()->get_document();
+                    if(txt && !txt->empty() && font && doc && doc->container())
+                    {
+                        std::vector<size_t> cp_offsets;
+                        cp_offsets.reserve(txt->size() + 1);
+                        for(size_t i = 0; i < txt->size(); ++i)
+                        {
+                            if((static_cast<unsigned char>((*txt)[i]) & 0xC0) != 0x80)
+                            {
+                                cp_offsets.push_back(i);
+                            }
+                        }
+                        cp_offsets.push_back(txt->size());
+                        const size_t total_cps = cp_offsets.size() - 1;
+
+                        const bool fits_current =
+                            !m_line_boxes.empty() && m_line_boxes.back().can_hold(item, ws) &&
+                            (!m_line_boxes.back().is_empty() || sz.width <= m_line_boxes.back().available_width());
+
+                        if(total_cps > 1 && !fits_current)
+                        {
+                            auto measure_slice = [&](size_t start_cp, size_t count) -> pixel_t {
+                                const size_t b0 = cp_offsets[start_cp];
+                                const size_t b1 = cp_offsets[start_cp + count];
+                                const std::string slice = txt->substr(b0, b1 - b0);
+                                return doc->container()->text_width(slice.c_str(), font);
+                            };
+
+                            auto make_probe = [&](size_t next_cp) -> line_box_item {
+                                auto probe = item.get_el()->src_el()->create_render_item(item.get_el()->parent());
+                                probe->set_is_text_fragment(true);
+                                const pixel_t w = measure_slice(next_cp, 1);
+                                probe->pos()    = {0_px, 0_px, w, sz.height};
+                                line_box_item lbi(probe);
+                                lbi.set_rendered_min_width(w);
+                                return lbi;
+                            };
+
+                            if(m_line_boxes.empty() || (!break_all && !m_line_boxes.back().is_empty()))
+                            {
+                                new_box(make_probe(0), self_size, fmt_ctx);
+                            }
+
+                            if(sz.width <= m_line_boxes.back().available_width())
+                            {
+                                m_line_boxes.back().add_item(std::move(item));
+                                return;
+                            }
+
+                            size_t cp_idx = 0;
+                            while(cp_idx < total_cps)
+                            {
+                                const pixel_t avail      = m_line_boxes.back().available_width();
+                                const bool    line_empty = m_line_boxes.back().is_empty();
+                                const size_t  rem_cps    = total_cps - cp_idx;
+                                const pixel_t rem_w      = measure_slice(cp_idx, rem_cps);
+
+                                size_t  take    = 0;
+                                pixel_t slice_w = 0_px;
+                                if(rem_w <= avail)
+                                {
+                                    take    = rem_cps;
+                                    slice_w = rem_w;
+                                } else
+                                {
+                                    size_t lo = line_empty ? 1 : 0;
+                                    size_t hi = rem_cps;
+                                    while(lo < hi)
+                                    {
+                                        const size_t  mid = lo + (hi - lo + 1) / 2;
+                                        const pixel_t mw  = measure_slice(cp_idx, mid);
+                                        if(mw <= avail)
+                                        {
+                                            lo = mid;
+                                        } else
+                                        {
+                                            hi = mid - 1;
+                                        }
+                                    }
+                                    take = lo;
+                                    if(take == 0)
+                                    {
+                                        new_box(make_probe(cp_idx), self_size, fmt_ctx);
+                                        continue;
+                                    }
+                                    slice_w = measure_slice(cp_idx, take);
+                                }
+
+                                const size_t b0   = cp_offsets[cp_idx];
+                                const size_t b1   = cp_offsets[cp_idx + take];
+                                auto         frag = item.get_el()->src_el()->create_render_item(item.get_el()->parent());
+                                frag->set_is_text_fragment(true);
+                                frag->pos() = {0_px, 0_px, slice_w, sz.height};
+                                item.get_el()->add_text_fragment(frag, b0, b1 - b0);
+                                line_box_item frag_lbi(frag);
+                                frag_lbi.set_rendered_min_width(slice_w);
+                                m_line_boxes.back().add_item(std::move(frag_lbi));
+
+                                cp_idx += take;
+                                if(cp_idx < total_cps)
+                                {
+                                    new_box(make_probe(cp_idx), self_size, fmt_ctx);
+                                }
+                            }
+
+                            if(const auto* frags = item.get_el()->text_fragments(); frags && !frags->empty())
+                            {
+                                item.get_el()->pos() = frags->front().item->pos();
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -578,9 +715,52 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                     spaces_width = 0_px;
                     if(el->src_el()->css().get_display() == display_inline_text && !el->src_el()->is_float())
                     {
-                        // Plain text can be glued to the adjacent text without a break opportunity.
-                        min_run_width += el->get_intrinsic_min_size().width;
-                        m_intrinsic_min_size.width = std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
+                        const overflow_wrap ow = el->src_el()->css().get_overflow_wrap();
+                        const word_break    wb = el->src_el()->css().get_word_break();
+                        const bool          char_breakable =
+                            ws != white_space_nowrap && ws != white_space_pre &&
+                            (wb == word_break_break_all || ow == overflow_wrap_anywhere ||
+                             wb == word_break_break_word);
+                        if(char_breakable && el->src_el()->is_text() && !el->src_el()->is_white_space())
+                        {
+                            pixel_t            char_min = 0_px;
+                            const std::string* txt      = el->src_el()->rendered_text();
+                            const uint_ptr     font     = el->src_el()->css().get_font();
+                            const auto         doc      = el->src_el()->get_document();
+                            if(txt && !txt->empty() && font && doc && doc->container())
+                            {
+                                if(txt->size() <= 256)
+                                {
+                                    for(size_t i = 0; i < txt->size();)
+                                    {
+                                        size_t next = i + 1;
+                                        while(next < txt->size() &&
+                                              (static_cast<unsigned char>((*txt)[next]) & 0xC0) == 0x80)
+                                        {
+                                            ++next;
+                                        }
+                                        const std::string ch = txt->substr(i, next - i);
+                                        char_min = std::max(char_min, doc->container()->text_width(ch.c_str(), font));
+                                        i        = next;
+                                    }
+                                } else
+                                {
+                                    char_min = std::min(el->get_intrinsic_min_size().width, el->src_el()->css().get_font_size());
+                                }
+                            } else
+                            {
+                                char_min = el->get_intrinsic_min_size().width;
+                            }
+                            min_run_width = 0_px;
+                            m_intrinsic_min_size.width =
+                                std::max(m_intrinsic_min_size.width, char_min + cloned_width);
+                        } else
+                        {
+                            // Plain text can be glued to the adjacent text without a break opportunity.
+                            min_run_width += el->get_intrinsic_min_size().width;
+                            m_intrinsic_min_size.width =
+                                std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
+                        }
                     } else
                     {
                         // Atomic inline boxes and floats offer a break opportunity on both sides.
