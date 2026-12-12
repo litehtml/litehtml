@@ -87,6 +87,7 @@ namespace litehtml
         pixel_t                  m_intrinsic_content_height    = 0_px;
         position                 m_bounds; // bounding box of the element
         bool                     m_skip                         = false;
+        std::optional<std::string> m_ellipsis_text;
         bool                     m_height_dependent             = false;
         uint64_t                 m_height_dependency_generation = 0;
 
@@ -328,6 +329,19 @@ namespace litehtml
         void skip(bool val)
         {
             m_skip = val;
+        }
+
+        const std::optional<std::string>& ellipsis_text() const
+        {
+            return m_ellipsis_text;
+        }
+        void set_ellipsis_text(std::string text)
+        {
+            m_ellipsis_text = std::move(text);
+        }
+        void clear_ellipsis_text()
+        {
+            m_ellipsis_text.reset();
         }
 
         // Element right (including margins, padding, and borders)

@@ -41,6 +41,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_overflow_y = compute_overflow(overflow_y, overflow_x);
     m_text_align =
         static_cast<text_align>(el->get_property<int>(_text_align_, true, text_align_left, offset(m_text_align)));
+    m_text_overflow = static_cast<text_overflow>(
+        el->get_property<int>(_text_overflow_, false, text_overflow_clip, offset(m_text_overflow)));
     m_vertical_align = static_cast<vertical_align>(
         el->get_property<int>(_vertical_align_, false, va_baseline, offset(m_vertical_align)));
     m_text_transform = static_cast<text_transform>(
@@ -1092,6 +1094,7 @@ std::string litehtml::css_properties::layout_signature() const
 
     add_int("white_space", static_cast<int>(m_white_space));
     add_int("text_align", static_cast<int>(m_text_align));
+    add_int("text_overflow", static_cast<int>(m_text_overflow));
     add_int("text_transform", static_cast<int>(m_text_transform));
     add_int("vertical_align", static_cast<int>(m_vertical_align));
     add_int("caption_side", static_cast<int>(m_caption_side));

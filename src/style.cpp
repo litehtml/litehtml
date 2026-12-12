@@ -195,6 +195,7 @@ namespace litehtml
         {_direction_,              css_direction_strings               },
 
         {_text_align_,             text_align_strings                  },
+        {_text_overflow_,          text_overflow_strings               },
         {_vertical_align_,         vertical_align_strings              },
         {_text_transform_,         text_transform_strings              },
         {_white_space_,            white_space_strings                 },
@@ -609,6 +610,7 @@ namespace litehtml
         case _direction_:
 
         case _text_align_:
+        case _text_overflow_:
         case _text_transform_:
         case _white_space_:
 
