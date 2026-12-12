@@ -376,8 +376,19 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_z_index = el->get_property<css_length>(_z_index_, false, _auto, offset(m_z_index));
     // The computed value of opacity is clamped to [0, 1]. https://drafts.csswg.org/css-color-4/#propdef-opacity
     m_opacity   = std::clamp(el->get_property<float>(_opacity_, false, 1.0f, offset(m_opacity)), 0.0f, 1.0f);
-    m_transform = el->get_property<length_vector>(_transform_, false, {}, offset(m_transform));
-    for(auto& length : m_transform)
+    m_transform = el->get_property<transform_vector>(_transform_, false, {}, offset(m_transform));
+    for(auto& op : m_transform)
+    {
+        if(op.type == transform_translate)
+        {
+            doc->cvt_units(op.tx, m_font_metrics, 0_px);
+            doc->cvt_units(op.ty, m_font_metrics, 0_px);
+        }
+    }
+    m_transform_origin = el->get_property<length_vector>(
+        _transform_origin_, false, {css_length(50, css_units_percentage), css_length(50, css_units_percentage)},
+        offset(m_transform_origin));
+    for(auto& length : m_transform_origin)
     {
         doc->cvt_units(length, m_font_metrics, 0_px);
     }
@@ -1085,9 +1096,22 @@ std::string litehtml::css_properties::layout_signature() const
     add_int("container_type", static_cast<int>(m_container_type));
     add("z_index", m_z_index.to_string());
     add_int("transform_count", static_cast<int>(m_transform.size()));
-    for(const auto& length : m_transform)
+    for(const auto& op : m_transform)
     {
-        add_length("transform", length);
+        add_int("transform_type", static_cast<int>(op.type));
+        if(op.type == transform_translate)
+        {
+            add_length("transform_tx", op.tx);
+            add_length("transform_ty", op.ty);
+        } else
+        {
+            add_float("transform_a", static_cast<float>(op.a));
+            add_float("transform_b", static_cast<float>(op.b));
+            add_float("transform_c", static_cast<float>(op.c));
+            add_float("transform_d", static_cast<float>(op.d));
+            add_float("transform_e", static_cast<float>(op.e));
+            add_float("transform_f", static_cast<float>(op.f));
+        }
     }
 
     add_int("white_space", static_cast<int>(m_white_space));

@@ -5,6 +5,7 @@
 #include "background.h"
 #include "borders.h"
 #include "box_shadow.h"
+#include "transform.h"
 #include "css_margins.h"
 #include "css_grid.h"
 #include "css_offsets.h"
@@ -49,8 +50,9 @@ namespace litehtml
         box_sizing       m_box_sizing  = box_sizing_content_box;
         css_length       m_z_index     = 0;
         float            m_opacity     = 1.0f;
-        // Alternating x/y translations; an empty list is transform:none.
-        length_vector           m_transform;
+        // 2D CSS transform operations; an empty list is transform:none.
+        transform_vector        m_transform;
+        length_vector           m_transform_origin;
         vertical_align          m_vertical_align = va_baseline;
         // vertical-align: <length-percentage>: the length (predefined otherwise), and how far it
         // raises the box (negative: lowers it)
@@ -208,9 +210,14 @@ namespace litehtml
         float get_opacity() const;
         void  set_opacity(float mOpacity);
 
-        const length_vector& get_transform() const
+        const transform_vector& get_transform() const
         {
             return m_transform;
+        }
+
+        const length_vector& get_transform_origin() const
+        {
+            return m_transform_origin;
         }
 
         vertical_align get_vertical_align() const;
