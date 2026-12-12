@@ -466,6 +466,57 @@ void container_cairo::draw_borders(litehtml::uint_ptr hdc, const litehtml::borde
         bdr_right = borders.right.width;
     }
 
+    // Fast path for uniform-color solid rectangular borders (no border-radius): avoids
+    // antialiased diagonal miter hairline seams between adjacent trapezoids.
+    const bool no_radius =
+        borders.radius.top_left_x == 0_px && borders.radius.top_left_y == 0_px &&
+        borders.radius.top_right_x == 0_px && borders.radius.top_right_y == 0_px &&
+        borders.radius.bottom_right_x == 0_px && borders.radius.bottom_right_y == 0_px &&
+        borders.radius.bottom_left_x == 0_px && borders.radius.bottom_left_y == 0_px;
+    if(no_radius && (bdr_top != 0_px || bdr_bottom != 0_px || bdr_left != 0_px || bdr_right != 0_px))
+    {
+        bool                 uniform_solid = true;
+        bool                 has_color     = false;
+        litehtml::web_color  solid_color;
+        auto check_side = [&](litehtml::pixel_t w, const litehtml::border& b) {
+            if(w == 0_px) return;
+            if(b.style != litehtml::border_style_solid)
+            {
+                uniform_solid = false;
+                return;
+            }
+            if(!has_color)
+            {
+                solid_color = b.color;
+                has_color   = true;
+            } else if(b.color != solid_color)
+            {
+                uniform_solid = false;
+            }
+        };
+        check_side(bdr_top, borders.top);
+        check_side(bdr_right, borders.right);
+        check_side(bdr_bottom, borders.bottom);
+        check_side(bdr_left, borders.left);
+        if(uniform_solid && has_color)
+        {
+            cairo_rectangle(cr, draw_pos.left(), draw_pos.top(), draw_pos.width, draw_pos.height);
+            const double iw = static_cast<double>(draw_pos.width) - static_cast<double>(bdr_left) -
+                              static_cast<double>(bdr_right);
+            const double ih = static_cast<double>(draw_pos.height) - static_cast<double>(bdr_top) -
+                              static_cast<double>(bdr_bottom);
+            if(iw > 0.0 && ih > 0.0)
+            {
+                cairo_rectangle(cr, draw_pos.left() + bdr_left, draw_pos.top() + bdr_top, iw, ih);
+            }
+            cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+            set_color(cr, solid_color);
+            cairo_fill(cr);
+            cairo_restore(cr);
+            return;
+        }
+    }
+
     // draw right border
     if(bdr_right != 0_px)
     {
