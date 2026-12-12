@@ -5,6 +5,7 @@
 #include "perf.h"
 #include "types.h"
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <typeinfo>
@@ -52,7 +53,14 @@ namespace
         const bool                    masked    = !mask.is_empty() && el->creates_stacking_context();
         const litehtml::mix_blend_mode blend     = el->src_el()->css().get_mix_blend_mode();
         const bool blended = blend != litehtml::mix_blend_mode_normal && el->creates_stacking_context();
+        litehtml::transform_matrix     xform{};
+        const bool transformed =
+            el->has_paint_transform() && el->creates_stacking_context() && el->compute_paint_transform(x, y, xform);
 
+        if(transformed)
+        {
+            container->push_transform(hdc, xform);
+        }
         if(blended)
         {
             container->push_blend(hdc, blend);
@@ -70,8 +78,9 @@ namespace
             mask.get_layers(pos, el->src_el().get(), el, layers);
             container->push_mask(hdc, layers);
         }
-        el->src_el()->draw(hdc, x, y, clip, draw_clipping, el);
-        el->draw_stacking_context(hdc, x, y, clip, el->creates_stacking_context(), cur_clipping, abs_clipping,
+        const litehtml::position* draw_clip = transformed ? nullptr : clip;
+        el->src_el()->draw(hdc, x, y, draw_clip, draw_clipping, el);
+        el->draw_stacking_context(hdc, x, y, draw_clip, el->creates_stacking_context(), cur_clipping, abs_clipping,
                                   fixed_clipping);
         if(masked)
         {
@@ -84,6 +93,10 @@ namespace
         if(blended)
         {
             container->pop_blend(hdc);
+        }
+        if(transformed)
+        {
+            container->pop_transform(hdc);
         }
     }
 } // namespace
@@ -830,6 +843,119 @@ bool litehtml::render_item::has_transform() const
            supports_atomic_painting(css());
 }
 
+bool litehtml::render_item::has_paint_transform() const
+{
+    if(!has_transform())
+    {
+        return false;
+    }
+    for(const auto& op : css().get_transform())
+    {
+        if(op.type != transform_translate)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool litehtml::render_item::compute_paint_transform(pixel_t x, pixel_t y, transform_matrix& out) const
+{
+    if(!has_paint_transform())
+    {
+        return false;
+    }
+    const pixel_t bw = m_pos.width + m_padding.width() + m_borders.width();
+    const pixel_t bh = m_pos.height + m_padding.height() + m_borders.height();
+    const double  bx = static_cast<double>(x + m_pos.x - m_padding.left - m_borders.left);
+    const double  by = static_cast<double>(y + m_pos.y - m_padding.top - m_borders.top);
+
+    double ox = static_cast<double>(bw) * 0.5;
+    double oy = static_cast<double>(bh) * 0.5;
+    const auto& origin = css().get_transform_origin();
+    if(origin.size() >= 2)
+    {
+        ox = static_cast<double>(origin[0].calc_percent(bw));
+        oy = static_cast<double>(origin[1].calc_percent(bh));
+    }
+
+    auto mul = [](const transform_matrix& m1, const transform_matrix& m2) -> transform_matrix {
+        transform_matrix r;
+        r.xx = m1.xx * m2.xx + m1.xy * m2.yx;
+        r.yx = m1.yx * m2.xx + m1.yy * m2.yx;
+        r.xy = m1.xx * m2.xy + m1.xy * m2.yy;
+        r.yy = m1.yx * m2.xy + m1.yy * m2.yy;
+        r.x0 = m1.xx * m2.x0 + m1.xy * m2.y0 + m1.x0;
+        r.y0 = m1.yx * m2.x0 + m1.yy * m2.y0 + m1.y0;
+        return r;
+    };
+
+    const double cx = bx + ox;
+    const double cy = by + oy;
+    transform_matrix cur{1.0, 0.0, 0.0, 1.0, cx, cy};
+
+    for(const auto& op : css().get_transform())
+    {
+        transform_matrix step{};
+        switch(op.type)
+        {
+        case transform_translate:
+            step.x0 = static_cast<double>(op.tx.calc_percent(bw));
+            step.y0 = static_cast<double>(op.ty.calc_percent(bh));
+            break;
+        case transform_rotate:
+            {
+                const double c = std::cos(op.a);
+                const double s = std::sin(op.a);
+                step.xx        = c;
+                step.yx        = s;
+                step.xy        = -s;
+                step.yy        = c;
+                break;
+            }
+        case transform_scale:
+            step.xx = op.a;
+            step.yy = op.b;
+            break;
+        case transform_skew:
+            {
+                const double ca = std::cos(op.a);
+                const double cb = std::cos(op.b);
+                if(std::abs(ca) < 1e-4 || std::abs(cb) < 1e-4)
+                {
+                    return false;
+                }
+                step.xy = std::tan(op.a);
+                step.yx = std::tan(op.b);
+                break;
+            }
+        case transform_matrix_op:
+            step.xx = op.a;
+            step.yx = op.b;
+            step.xy = op.c;
+            step.yy = op.d;
+            step.x0 = op.e;
+            step.y0 = op.f;
+            break;
+        }
+        cur = mul(cur, step);
+    }
+
+    cur = mul(cur, transform_matrix{1.0, 0.0, 0.0, 1.0, -cx, -cy});
+    if(!std::isfinite(cur.xx) || !std::isfinite(cur.yx) || !std::isfinite(cur.xy) || !std::isfinite(cur.yy) ||
+       !std::isfinite(cur.x0) || !std::isfinite(cur.y0))
+    {
+        return false;
+    }
+    const double det = cur.xx * cur.yy - cur.xy * cur.yx;
+    if(!std::isfinite(det) || std::abs(det) < 1e-6)
+    {
+        return false;
+    }
+    out = cur;
+    return true;
+}
+
 int litehtml::render_item::stacking_z_index() const
 {
     if(has_transform() && css().get_position() == element_position_static && !is_flex_item() && !is_grid_item())
@@ -873,13 +999,16 @@ void litehtml::render_item::reset_translations()
 
 void litehtml::render_item::apply_translation()
 {
-    if(has_transform())
+    if(has_transform() && !has_paint_transform())
     {
-        const auto& translations = css().get_transform();
-        for(size_t i = 0; i < translations.size(); i += 2)
+        const auto& ops = css().get_transform();
+        for(const auto& op : ops)
         {
-            m_translation.width  += translations[i].calc_percent(content_width());
-            m_translation.height += translations[i + 1].calc_percent(content_height());
+            if(op.type == transform_translate)
+            {
+                m_translation.width  += op.tx.calc_percent(content_width());
+                m_translation.height += op.ty.calc_percent(content_height());
+            }
         }
         m_pos.x += m_translation.width;
         m_pos.y += m_translation.height;

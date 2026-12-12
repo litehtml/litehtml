@@ -6,6 +6,7 @@
 #include "background.h"
 #include "borders.h"
 #include "box_shadow.h"
+#include "transform.h"
 #include "clipping.h"
 #include "controls.h"
 #include "element.h"
@@ -109,6 +110,11 @@ namespace litehtml
         // elements are then drawn normally. Blending never affects layout, hit testing or focus.
         virtual void push_blend(litehtml::uint_ptr /*hdc*/, litehtml::mix_blend_mode /*mode*/) {}
         virtual void pop_blend(litehtml::uint_ptr /*hdc*/) {}
+
+        // 2D CSS transforms (https://drafts.csswg.org/css-transforms-1/). litehtml calls push_transform()
+        // before drawing a transformed element and its stacking context subtree, and pop_transform() after.
+        virtual void push_transform(litehtml::uint_ptr /*hdc*/, const litehtml::transform_matrix& /*matrix*/) {}
+        virtual void pop_transform(litehtml::uint_ptr /*hdc*/) {}
 
         // Draw the dropdown marker of a one-line select (a down-pointing chevron) inside pos.
         virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,

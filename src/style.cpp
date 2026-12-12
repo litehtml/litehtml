@@ -555,9 +555,56 @@ namespace litehtml
 
         case _transform_:
             {
-                length_vector translations;
+                constexpr double kPi = 3.14159265358979323846;
+                auto parse_angle_rad = [&](const css_token& tok, double& rad) -> bool {
+                    if(tok.type == NUMBER && tok.n.number == 0.0f)
+                    {
+                        rad = 0.0;
+                        return true;
+                    }
+                    if(tok.type == DIMENSION && std::isfinite(tok.n.number))
+                    {
+                        switch(_id(lowcase(tok.unit())))
+                        {
+                        case _deg_:
+                            rad = static_cast<double>(tok.n.number) * kPi / 180.0;
+                            return true;
+                        case _rad_:
+                            rad = static_cast<double>(tok.n.number);
+                            return true;
+                        case _grad_:
+                            rad = static_cast<double>(tok.n.number) * kPi / 200.0;
+                            return true;
+                        case _turn_:
+                            rad = static_cast<double>(tok.n.number) * 2.0 * kPi;
+                            return true;
+                        default:
+                            return false;
+                        }
+                    }
+                    return false;
+                };
+                auto parse_scale_factor = [](const css_token& tok, double& out) -> bool {
+                    if(tok.type == NUMBER && std::isfinite(tok.n.number))
+                    {
+                        out = static_cast<double>(tok.n.number);
+                        return true;
+                    }
+                    if(tok.type == PERCENTAGE && std::isfinite(tok.n.number))
+                    {
+                        out = static_cast<double>(tok.n.number) / 100.0;
+                        return true;
+                    }
+                    return false;
+                };
+
+                transform_vector ops;
                 if(!is_one_of(ident, "none", "initial", "unset"))
                 {
+                    if(value.size() > 32)
+                    {
+                        return;
+                    }
                     for(const auto& function : value)
                     {
                         if(function.type != CV_FUNCTION)
@@ -566,36 +613,147 @@ namespace litehtml
                         }
                         const auto  function_name = lowcase(function.name());
                         const auto& args          = function.value;
-                        css_length  x(0), y(0);
+                        transform_op op;
                         if(function_name == "translate")
                         {
                             if(args.size() != 1 && (args.size() != 3 || args[1].type != COMMA))
                             {
                                 return;
                             }
-                            if(!x.from_token(args[0], f_length_percentage) ||
-                               (args.size() == 3 && !y.from_token(args[2], f_length_percentage)))
+                            op.type = transform_translate;
+                            if(!op.tx.from_token(args[0], f_length_percentage) ||
+                               (args.size() == 3 && !op.ty.from_token(args[2], f_length_percentage)))
                             {
                                 return;
                             }
                         } else if(function_name == "translatex" || function_name == "translatey")
                         {
-                            if(args.size() != 1 ||
-                               !(function_name == "translatex" ? x : y).from_token(args[0], f_length_percentage))
+                            if(args.size() != 1)
                             {
                                 return;
                             }
+                            op.type = transform_translate;
+                            if(!(function_name == "translatex" ? op.tx : op.ty).from_token(args[0], f_length_percentage))
+                            {
+                                return;
+                            }
+                        } else if(function_name == "translate3d")
+                        {
+                            css_length tz(0);
+                            if(args.size() != 5 || args[1].type != COMMA || args[3].type != COMMA ||
+                               !op.tx.from_token(args[0], f_length_percentage) ||
+                               !op.ty.from_token(args[2], f_length_percentage) ||
+                               !tz.from_token(args[4], f_length))
+                            {
+                                return;
+                            }
+                            op.type = transform_translate;
+                        } else if(function_name == "rotate" || function_name == "rotatez")
+                        {
+                            if(args.size() != 1 || !parse_angle_rad(args[0], op.a))
+                            {
+                                return;
+                            }
+                            op.type = transform_rotate;
+                        } else if(function_name == "scale")
+                        {
+                            if(args.size() != 1 && (args.size() != 3 || args[1].type != COMMA))
+                            {
+                                return;
+                            }
+                            op.type = transform_scale;
+                            if(!parse_scale_factor(args[0], op.a))
+                            {
+                                return;
+                            }
+                            op.b = op.a;
+                            if(args.size() == 3 && !parse_scale_factor(args[2], op.b))
+                            {
+                                return;
+                            }
+                        } else if(function_name == "scalex")
+                        {
+                            op.type = transform_scale;
+                            op.b    = 1.0;
+                            if(args.size() != 1 || !parse_scale_factor(args[0], op.a))
+                            {
+                                return;
+                            }
+                        } else if(function_name == "scaley")
+                        {
+                            op.type = transform_scale;
+                            op.a    = 1.0;
+                            if(args.size() != 1 || !parse_scale_factor(args[0], op.b))
+                            {
+                                return;
+                            }
+                        } else if(function_name == "skew")
+                        {
+                            if(args.size() != 1 && (args.size() != 3 || args[1].type != COMMA))
+                            {
+                                return;
+                            }
+                            op.type = transform_skew;
+                            op.b    = 0.0;
+                            if(!parse_angle_rad(args[0], op.a) || (args.size() == 3 && !parse_angle_rad(args[2], op.b)))
+                            {
+                                return;
+                            }
+                        } else if(function_name == "skewx")
+                        {
+                            op.type = transform_skew;
+                            op.b    = 0.0;
+                            if(args.size() != 1 || !parse_angle_rad(args[0], op.a))
+                            {
+                                return;
+                            }
+                        } else if(function_name == "skewy")
+                        {
+                            op.type = transform_skew;
+                            op.a    = 0.0;
+                            if(args.size() != 1 || !parse_angle_rad(args[0], op.b))
+                            {
+                                return;
+                            }
+                        } else if(function_name == "matrix")
+                        {
+                            if(args.size() != 11)
+                            {
+                                return;
+                            }
+                            double vals[6];
+                            for(int k = 0; k < 6; ++k)
+                            {
+                                if(k > 0 && args[k * 2 - 1].type != COMMA)
+                                {
+                                    return;
+                                }
+                                if(args[k * 2].type != NUMBER || !std::isfinite(args[k * 2].n.number))
+                                {
+                                    return;
+                                }
+                                vals[k] = static_cast<double>(args[k * 2].n.number);
+                            }
+                            op.type = transform_matrix_op;
+                            op.a    = vals[0];
+                            op.b    = vals[1];
+                            op.c    = vals[2];
+                            op.d    = vals[3];
+                            op.e    = vals[4];
+                            op.f    = vals[5];
                         } else
                         {
                             return;
                         }
-                        translations.push_back(x);
-                        translations.push_back(y);
+                        ops.push_back(op);
                     }
                 }
-                add_parsed_property(name, property_value(translations, important));
+                add_parsed_property(name, property_value(ops, important));
                 return;
             }
+        case _transform_origin_:
+            parse_transform_origin(value, important);
+            return;
             //  =============================  SINGLE KEYWORD  =============================
 
         case _display_:
@@ -1935,6 +2093,61 @@ namespace litehtml
         add_parsed_property(_box_shadow_spread_, property_value(spreads, important));
         add_parsed_property(_box_shadow_color_, property_value(colors, important));
         add_parsed_property(_box_shadow_position_, property_value(positions, important));
+    }
+
+    void style::parse_transform_origin(const css_token_vector& tokens, bool important)
+    {
+        if(tokens.size() == 1 && is_one_of(tokens[0].ident(), "initial", "unset"))
+        {
+            length_vector def{css_length(50, css_units_percentage), css_length(50, css_units_percentage)};
+            add_parsed_property(_transform_origin_, property_value(def, important));
+            return;
+        }
+        if(tokens.empty() || tokens.size() > 2)
+        {
+            return;
+        }
+        auto parse_x = [](const css_token& tok, css_length& out) -> bool {
+            const auto id = tok.ident();
+            if(id == "left") { out = css_length(0, css_units_percentage); return true; }
+            if(id == "center") { out = css_length(50, css_units_percentage); return true; }
+            if(id == "right") { out = css_length(100, css_units_percentage); return true; }
+            return out.from_token(tok, f_length_percentage);
+        };
+        auto parse_y = [](const css_token& tok, css_length& out) -> bool {
+            const auto id = tok.ident();
+            if(id == "top") { out = css_length(0, css_units_percentage); return true; }
+            if(id == "center") { out = css_length(50, css_units_percentage); return true; }
+            if(id == "bottom") { out = css_length(100, css_units_percentage); return true; }
+            return out.from_token(tok, f_length_percentage);
+        };
+        css_length ox(50, css_units_percentage);
+        css_length oy(50, css_units_percentage);
+        if(tokens.size() == 1)
+        {
+            const auto id = tokens[0].ident();
+            if(is_one_of(id, "top", "bottom"))
+            {
+                parse_y(tokens[0], oy);
+            } else if(!parse_x(tokens[0], ox))
+            {
+                return;
+            }
+        } else
+        {
+            const auto id0 = tokens[0].ident();
+            const auto id1 = tokens[1].ident();
+            if((is_one_of(id0, "top", "bottom") || is_one_of(id1, "left", "right")) &&
+               parse_y(tokens[0], oy) && parse_x(tokens[1], ox))
+            {
+                // Swapped keyword order (e.g. "top left").
+            } else if(!parse_x(tokens[0], ox) || !parse_y(tokens[1], oy))
+            {
+                return;
+            }
+        }
+        length_vector origin{ox, oy};
+        add_parsed_property(_transform_origin_, property_value(origin, important));
     }
 
     bool parse_length(const css_token& tok, css_length& length, int options, css_values keywords)
