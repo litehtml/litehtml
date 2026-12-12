@@ -886,6 +886,29 @@ void container_cairo::pop_opacity(litehtml::uint_ptr hdc)
     cairo_paint_with_alpha(cr, opacity);
 }
 
+void container_cairo::push_transform(litehtml::uint_ptr hdc, const litehtml::transform_matrix& matrix)
+{
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr)
+    {
+        return;
+    }
+    cairo_save(cr);
+    cairo_matrix_t cm;
+    cairo_matrix_init(&cm, matrix.xx, matrix.yx, matrix.xy, matrix.yy, matrix.x0, matrix.y0);
+    cairo_transform(cr, &cm);
+}
+
+void container_cairo::pop_transform(litehtml::uint_ptr hdc)
+{
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr)
+    {
+        return;
+    }
+    cairo_restore(cr);
+}
+
 static double srgb_to_linear(double channel)
 {
     return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);

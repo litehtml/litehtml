@@ -307,6 +307,8 @@ namespace litehtml
         }
 
         bool has_transform() const;
+        bool has_paint_transform() const;
+        bool compute_paint_transform(pixel_t x, pixel_t y, transform_matrix& out) const;
         bool is_viewport_fixed() const;
 
         // Calculates the position of the element in the document
