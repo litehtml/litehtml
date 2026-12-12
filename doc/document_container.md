@@ -33,6 +33,8 @@ public:
     virtual void                pop_mask(litehtml::uint_ptr hdc) {}
     virtual void                push_blend(litehtml::uint_ptr hdc, litehtml::mix_blend_mode mode) {}
     virtual void                pop_blend(litehtml::uint_ptr hdc) {}
+    virtual void                push_transform(litehtml::uint_ptr hdc, const litehtml::transform_matrix& matrix) {}
+    virtual void                pop_transform(litehtml::uint_ptr hdc) {}
 
     virtual void                set_caption(const char* caption) = 0;
     virtual void                set_base_url(const char* base_url) = 0;
@@ -99,6 +101,8 @@ Below is the list of member functions you have to implement:
   - [pop_mask](#pop_mask)
   - [push_blend](#push_blend)
   - [pop_blend](#pop_blend)
+  - [push_transform](#push_transform)
+  - [pop_transform](#pop_transform)
 
 3. **Image Handling**
   - [load_image](#load_image)
@@ -602,6 +606,60 @@ virtual void pop_blend(uint_ptr hdc);
 Ends the layer started by the matching [push_blend](#push_blend) call. With Cairo, `push_blend` maps to `cairo_push_group()` and `pop_blend` to `cairo_pop_group_to_source()` followed by `cairo_paint()` with the Cairo operator of the mode (`CAIRO_OPERATOR_MULTIPLY`, `CAIRO_OPERATOR_SCREEN`, ..., `CAIRO_OPERATOR_HSL_LUMINOSITY`; `CAIRO_OPERATOR_ADD` for `plus-lighter`). Cairo has no operator for `plus-darker`, so such an element is drawn normally; see `containers/cairo/container_cairo.cpp`.
 
 Blending affects painting only: layout, hit testing and focus are unchanged.
+
+### push_transform
+```cpp
+virtual void push_transform(uint_ptr hdc, const transform_matrix& matrix);
+```
+
+Called before drawing everything an element paints (its own backgrounds, borders, shadows, markers
+and its whole subtree) when the element's computed `transform` contains a function other than
+`translate*` (https://drafts.csswg.org/css-transforms-1/). The container must compose **matrix** with
+the current transformation matrix, so everything drawn until [pop_transform](#pop_transform) is
+transformed. Pure `translate*` transforms do not call this hook: litehtml applies them to the element
+position after layout, so hit testing and clipping follow the moved element.
+
+`push_transform` is the outermost compositing hook: it is called before [push_blend](#push_blend),
+[push_opacity](#push_opacity) and [push_mask](#push_mask), and `pop_transform` after their matching
+pop calls, so the compositing layers themselves are painted in the transformed coordinate system.
+Calls nest for transformed ancestors, and each matrix applies on top of the ones already pushed.
+
+`transform_matrix` is defined in `include/litehtml/transform.h` and is a 2D affine matrix in the
+Cairo/CSS convention:
+
+```cpp
+struct transform_matrix
+{
+    double xx = 1.0;
+    double yx = 0.0;
+    double xy = 0.0;
+    double yy = 1.0;
+    double x0 = 0.0;
+    double y0 = 0.0;
+};
+```
+
+It maps `(x, y)` to `(xx * x + xy * y + x0, yx * x + yy * y + y0)`. The matrix already includes the
+`transform-origin` translation and is expressed in document coordinates; it has no 3D or perspective
+component.
+
+The default implementation does nothing, so a container that cannot transform draws such elements
+untransformed. Clip rectangles passed to draw callbacks remain in document coordinates; while a
+transform is active, apply them in device space or convert them to the transformed coordinate system.
+
+### pop_transform
+```cpp
+virtual void pop_transform(uint_ptr hdc);
+```
+
+Ends the transformation started by the matching [push_transform](#push_transform) call and restores
+the drawing state saved by it. With Cairo, `push_transform` maps to `cairo_save()` followed by
+`cairo_matrix_init()` and `cairo_transform()` with `(xx, yx, xy, yy, x0, y0)`, and `pop_transform` to
+`cairo_restore()`; see `containers/cairo/container_cairo.cpp`.
+
+A painted transform affects painting only: layout and hit testing keep using the untransformed box,
+and redraw culling is disabled for the transformed element's subtree. Only the pure `translate*` path
+moves hit targets.
 
 ### set_caption
 ```cpp

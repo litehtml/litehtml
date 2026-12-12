@@ -129,7 +129,8 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `box-sizing` | ✅ | 2 | 1 |
 | `z-index` | ✅ | `auto` + integer | ~37 |
 | `opacity` | ✅ | number / percentage, computed value clamped to `[0,1]` | opacity tests |
-| `transform` | ⚠️ | `none`, 2D translation functions; see below | transform-translate tests |
+| `transform` | ⚠️ | 2D translate/rotate/scale/skew/matrix functions; see below | transform tests |
+| `transform-origin` | ⚠️ | 1–2 keywords / length-percentage; see below | transform-origin tests |
 | `top` / `right` / `bottom` / `left` | ✅ | `auto` + length/% | — |
 | `overflow`, `overflow-x`, `overflow-y` | ⚠️ | 5 keywords + `overlay` alias | ~30 |
 | `visibility` | ⚠️ | 3 | ~16 |
@@ -172,6 +173,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`,
 `unicode-bidi`,
 `transition`, `animation`, `filter`, `clip-path`,
+`perspective`, `transform-style`, `transform-box`, `backface-visibility`,
 `object-fit` … (everything else not listed above).
 
 ---
@@ -205,25 +207,71 @@ Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/b
 
 #### `transform`
 
-Partial support: `none` or a list of `translate(<length-percentage>[, <length-percentage>])`,
-`translateX(<length-percentage>)`, and `translateY(<length-percentage>)` functions.
-Percentages refer to the element's border-box width/height, excluding margins.
-Relative units, CSS math, and custom properties use the normal length-value machinery.
-Translation is applied after layout, preserving sibling positions while moving painting,
-clipping, hit targets, and descendants. A non-`none` translation, including zero,
-creates a stacking context and a containing block for absolute/fixed descendants.
-Non-replaced inline boxes are not transformable. Internal table boxes and captions
-are not supported by this implementation's atomic painting path; transform those
-by wrapping the whole table in a translated block instead.
+Partial support for [CSS Transforms Level 1](https://drafts.csswg.org/css-transforms-1/): `none` or a
+list of 2D transform functions:
 
-Rotation, scaling, skew, matrices, 3D functions, independent `translate`/`rotate`/`scale`
-properties, and `transform-box` selection are not supported. A list containing an
-unsupported or invalid function is ignored as a whole; supported functions in that
-list are not applied partially. `transform-origin` does not affect pure translation.
+- `translate(<length-percentage>[, <length-percentage>])`,
+  `translateX(<length-percentage>)`, `translateY(<length-percentage>)`, and
+  `translate3d(<length-percentage>, <length-percentage>, <length>)`. The z coordinate of
+  `translate3d()` is parsed and ignored. Percentages refer to the element's border-box
+  width/height, excluding margins.
+- `rotate(<angle>)` and `rotateZ(<angle>)`. Angles accept `deg`, `rad`, `grad`, `turn`, and a
+  unitless zero.
+- `scale(<number-percentage>[, <number-percentage>])`, `scaleX(<number-percentage>)`, and
+  `scaleY(<number-percentage>)`. Percentage factors are divided by 100.
+- `skew(<angle>[, <angle>])`, `skewX(<angle>)`, and `skewY(<angle>)`.
+- `matrix(<number>, <number>, <number>, <number>, <number>, <number>)`.
 
-Tests: `transform-search-icon.htm`, `transform-translate.htm`, and
-`transform-translate-context.htm` in the external rendering suite; translated hit
-testing and repeated/style-triggered layout are covered by `litehtml-stacking-tests`.
+Function names are case-insensitive. Functions are composed left to right into one affine matrix.
+Length and percentage values (in the `translate*` functions and in `transform-origin`) use the
+normal length-value machinery, including relative units and CSS math; `var()` works whenever it
+resolves to a supported token. Angle and scale arguments are plain numbers or dimensions and do not
+accept `calc()`. A declaration with more than 32 functions is ignored.
+
+A non-`none` transform creates a stacking context and a containing block for absolute/fixed
+descendants. A list containing only `translate*` functions is applied after layout: sibling
+positions are preserved while painting, clipping, hit targets, and descendants move with the
+element. A list containing any other function is instead painted through the container's
+`push_transform()`/`pop_transform()` hooks with the composed matrix; layout and hit testing keep
+using the untransformed box, and redraw culling is disabled for that element's subtree. The point a
+non-translation transform maps around is selected with [`transform-origin`](#transform-origin).
+
+Non-replaced inline boxes are not transformable. Internal table boxes and captions are not supported
+by this implementation's atomic painting path; transform a wrapping block instead. A declaration
+containing an unsupported or invalid function is ignored as a whole; supported functions in that
+list are not applied partially. A transform whose composed matrix is degenerate (determinant close
+to zero, for example `scale(0)`) is ignored and the element is painted untransformed.
+
+3D functions other than `translate3d()` — `rotateX()`, `rotateY()`, `rotate3d()`, `scale3d()`,
+`translateZ()`, `perspective()` — and `transform-style`, `transform-box`, `backface-visibility`,
+and the independent `translate`/`rotate`/`scale` properties are not supported.
+
+Tests: [transform-translate.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/transform-translate.htm),
+[transform-rotate.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/transform-rotate.htm),
+[transform-scale.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/transform-scale.htm),
+[transform-skew.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/transform-skew.htm),
+[transform-matrix.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/transform-matrix.htm),
+[transform-invalid.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/transform-invalid.htm),
+and [transform-stacking.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/transform-stacking.htm);
+translated hit testing and repeated/style-triggered layout are covered by `litehtml-stacking-tests`.
+
+#### `transform-origin`
+
+Partial support: one or two values select the origin of a non-translation transform. Keywords
+`left`/`center`/`right` map to `0%`/`50%`/`100%` horizontally and `top`/`center`/`bottom` vertically;
+the two keyword axes may appear in either order. A single keyword sets its own axis and leaves the
+other at `center`, except `top`/`bottom`, which set the vertical axis. `<length-percentage>` values
+are also accepted, and percentages refer to the element's border-box width/height, excluding
+margins. The initial value is `50% 50%`; the property is not inherited, and `inherit`, `initial`,
+and `unset` work as usual.
+
+`transform-origin` only affects functions that rotate, scale, or skew around a point; `translate*`
+functions ignore it because they do not map around an origin.
+
+Not supported: a third z value (for example `left top 10px`) and `transform-box` selection. An
+invalid value is ignored, so the next winning declaration (or the initial `50% 50%`) applies.
+
+Tests: [transform-origin.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/transform-origin.htm).
 
 #### `float`
 ✅ Supported — `none`, `left`, `right`.
