@@ -47,6 +47,8 @@ namespace litehtml
         std::shared_ptr<css_properties>       m_text_css;
         std::list<std::weak_ptr<render_item>> m_renders;
         used_selector::vector                 m_used_styles;
+        // True when this element or one of its ancestors has display:none, so it is not rendered.
+        bool m_in_display_none_subtree = false;
 
         virtual void select_all(const css_selector& selector, elements_list& res);
         element::ptr _add_before_after(int type, const style& style);
@@ -64,6 +66,10 @@ namespace litehtml
         css_properties&       css();
 
         bool     in_normal_flow() const;
+        bool     is_in_display_none_subtree() const
+        {
+            return m_in_display_none_subtree;
+        }
         bool     is_inline() const;     // returns true if element is inline
         bool     is_inline_box() const; // returns true if element is inline box (inline-table, inline-box, inline-flex)
         bool     is_block_box() const;

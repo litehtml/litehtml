@@ -448,6 +448,10 @@ namespace litehtml
 
         m_css->compute(this, doc);
 
+        const element::ptr el_parent = parent();
+        m_in_display_none_subtree =
+            m_css->get_display() == display_none || (el_parent && el_parent->is_in_display_none_subtree());
+
         if(recursive)
         {
             for(const auto& el : m_children)

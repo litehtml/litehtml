@@ -92,6 +92,15 @@ namespace litehtml
       private:
         props_map                              m_properties;
         std::uint32_t                          m_next_order = 0;
+        // Set when a direction-sensitive logical inline property (margin-inline-start, ...) is stored.
+        // find_property() then has to consult the logical counterpart of a physical property.
+        bool m_has_logical_inline = false;
+        // Set while at least one declaration still contains a var() reference.
+        bool m_has_var_properties = false;
+        // Set when any background/mask layer longhand is stored. Elements without one keep the
+        // layer lists empty, which background::get_layer()/mask::get_layer() treat as the initial values.
+        bool m_has_background_layers = false;
+        bool m_has_mask_layers       = false;
         static std::map<string_id, css_values> m_valid_values;
 
       public:
@@ -119,6 +128,14 @@ namespace litehtml
         {
             return m_properties.empty();
         }
+        bool has_background_layers() const
+        {
+            return m_has_background_layers;
+        }
+        bool has_mask_layers() const
+        {
+            return m_has_mask_layers;
+        }
 
         void combine(const style& src);
         // Adds only the declarations of src for which keep returns true. Used by pseudo-elements
@@ -127,7 +144,11 @@ namespace litehtml
         void clear()
         {
             m_properties.clear();
-            m_next_order = 0;
+            m_next_order            = 0;
+            m_has_logical_inline    = false;
+            m_has_var_properties    = false;
+            m_has_background_layers = false;
+            m_has_mask_layers       = false;
         }
 
         void subst_vars(const html_tag* el);

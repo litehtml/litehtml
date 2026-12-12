@@ -52,6 +52,31 @@ namespace litehtml
             {_border_left_color_, _border_right_color_, _border_inline_start_color_, _border_inline_end_color_},
         };
 
+        bool is_logical_inline_property(string_id name)
+        {
+            for(const auto& property : inline_properties)
+            {
+                if(name == property.start || name == property.end)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool is_background_layer_property(string_id name)
+        {
+            return is_one_of(name, _background_image_, _background_image_baseurl_, _background_position_x_,
+                             _background_position_y_, _background_size_, _background_repeat_,
+                             _background_attachment_, _background_origin_, _background_clip_);
+        }
+
+        bool is_mask_layer_property(string_id name)
+        {
+            return is_one_of(name, _mask_image_, _mask_image_baseurl_, _mask_position_x_, _mask_position_y_,
+                             _mask_size_, _mask_repeat_, _mask_origin_, _mask_clip_, _mask_mode_, _mask_composite_);
+        }
+
         string_id logical_inline_for_physical(string_id name, css_direction direction)
         {
             for(const auto& property : inline_properties)
@@ -3548,6 +3573,10 @@ namespace litehtml
     {
         property_value value  = propval;
         value.m_order         = ++m_next_order;
+        m_has_logical_inline  = m_has_logical_inline || is_logical_inline_property(name);
+        m_has_var_properties  = m_has_var_properties || value.m_has_var;
+        m_has_background_layers = m_has_background_layers || is_background_layer_property(name);
+        m_has_mask_layers       = m_has_mask_layers || is_mask_layer_property(name);
         value.m_cascade_scope = m_cascade_scope;
         value.m_cascade_rank  = m_cascade_rank;
 
@@ -3615,6 +3644,11 @@ namespace litehtml
 
     const property_value* style::find_property(string_id name, css_direction direction) const
     {
+        if(!m_has_logical_inline)
+        {
+            auto it = m_properties.find(name);
+            return it != m_properties.end() ? &it->second : nullptr;
+        }
         auto       it      = m_properties.find(name);
         const auto logical = m_properties.find(logical_inline_for_physical(name, direction));
         if(logical != m_properties.end() && logical != it &&
@@ -3730,6 +3764,10 @@ namespace litehtml
 
     void style::subst_vars(const html_tag* el)
     {
+        if(!m_has_var_properties)
+        {
+            return;
+        }
         std::vector<string_id> var_names;
         var_names.reserve(m_properties.size());
         for(const auto& property : m_properties)
@@ -3748,6 +3786,10 @@ namespace litehtml
             value.m_order         = pending.m_order;
             value.m_cascade_scope = pending.m_cascade_scope;
             value.m_cascade_rank  = pending.m_cascade_rank;
+
+            m_has_logical_inline    = m_has_logical_inline || is_logical_inline_property(name);
+            m_has_background_layers = m_has_background_layers || is_background_layer_property(name);
+            m_has_mask_layers       = m_has_mask_layers || is_mask_layer_property(name);
 
             auto prop = m_properties.find(name);
             if(prop == m_properties.end())
@@ -3811,6 +3853,7 @@ namespace litehtml
             }
             merge(name, parsed, pending);
         }
+        m_has_var_properties = false;
     }
 
 } // namespace litehtml

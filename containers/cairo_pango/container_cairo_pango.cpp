@@ -68,6 +68,10 @@ container_cairo_pango::~container_cairo_pango()
 {
     std::lock_guard<std::recursive_mutex> lock(text_mutex());
     clear_images();
+    if(m_text_layout)
+    {
+        g_object_unref(m_text_layout);
+    }
     cairo_surface_destroy(m_temp_surface);
     cairo_destroy(m_temp_cr);
     if(m_font_options)
@@ -303,7 +307,11 @@ litehtml::pixel_t container_cairo_pango::text_width(const char* text, litehtml::
 
     cairo_save(m_temp_cr);
 
-    PangoLayout* layout = pango_cairo_create_layout(m_temp_cr);
+    if(!m_text_layout)
+    {
+        m_text_layout = pango_cairo_create_layout(m_temp_cr);
+    }
+    PangoLayout* layout = m_text_layout;
     pango_layout_set_font_description(layout, fnt->font);
 
     pango_layout_set_text(layout, text, -1);
@@ -314,10 +322,9 @@ litehtml::pixel_t container_cairo_pango::text_width(const char* text, litehtml::
 
     cairo_restore(m_temp_cr);
 
-    g_object_unref(layout);
-
-    // Cache short strings to avoid repeated expensive measurements
-    if(strlen(text) < 8)
+    // Cache short and medium strings; very long text is measured once and retaining a copy would
+    // only cost memory.
+    if(strlen(text) <= 512)
     {
         return font_cache.emplace(text, static_cast<litehtml::pixel_t>(x_width)).first->second;
     }

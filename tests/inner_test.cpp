@@ -1,9 +1,12 @@
 #include "litehtml/document.h"
 #include "litehtml/element.h"
 #include "grid_test_container.h"
+#include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -67,6 +70,24 @@ namespace
         return el ? el->get_inner_text() : std::string("<missing element>");
     }
 
+    // Records every string passed to text_width() so tests can assert which text was measured.
+    class counting_text_container : public inner_test_container
+    {
+      public:
+        std::vector<std::string> measured;
+
+        litehtml::pixel_t text_width(const char* text, litehtml::uint_ptr font) override
+        {
+            measured.emplace_back(text);
+            return inner_test_container::text_width(text, font);
+        }
+    };
+
+    bool measured_text(const counting_text_container& container, const char* text)
+    {
+        return std::find(container.measured.begin(), container.measured.end(), text) != container.measured.end();
+    }
+
     litehtml::document::ptr make_document(inner_test_container& container, const char* html)
     {
         return litehtml::document::createFromString(html, &container);
@@ -120,6 +141,57 @@ int main()
                                      "<span style=\"visibility:visible\">shown</span></span>tail</div>");
         const auto text  = inner_text(doc, "#t");
         ok              &= check(text == "showntail", "visibility:visible descendant is wrong: " + text);
+    }
+    // Text inside a display:none subtree is not measured during style computation.
+    {
+        counting_text_container container;
+        const auto              doc = make_document(
+            container,
+            "<!DOCTYPE html><div id=\"t\"><span style=\"display:none\">hidden text</span>visible text</div>");
+        const auto text = inner_text(doc, "#t");
+        ok &= check(text == "visible text", "display:none text leaked into inner text: " + text);
+        // Text nodes are split at white space, so "hidden text" is measured as "hidden", " " and "text".
+        ok &= check(!measured_text(container, "hidden"), "text in a display:none subtree should not be measured");
+        ok &= check(measured_text(container, "visible") && measured_text(container, "text"),
+                    "visible text should be measured");
+    }
+    // The background/mask early-outs must keep the values that are still used.
+    {
+        inner_test_container container;
+        const auto doc = make_document(
+            container,
+            "<!DOCTYPE html><div id=\"clip\" style=\"background-color:red;background-clip:content-box\">x</div>"
+            "<div id=\"image\" style=\"background-image:url(bg.png);background-position:10px 20px\">x</div>"
+            "<div id=\"mask\" style=\"mask-image:url(mask.png);mask-position:10px 20px\">x</div>"
+            "<div id=\"inherit-parent\" style=\"background-repeat:repeat-x\">"
+            "<div id=\"inherit-child\" style=\"background-image:url(bg.png);background-repeat:inherit\">x</div>"
+            "</div>");
+        const auto clip         = doc->root()->select_one("#clip");
+        const auto image        = doc->root()->select_one("#image");
+        const auto mask         = doc->root()->select_one("#mask");
+        const auto inherit_child = doc->root()->select_one("#inherit-child");
+        ok &= check(clip && image && mask && inherit_child, "background/mask test elements should exist");
+        if(clip && image && mask && inherit_child)
+        {
+            const auto& bg_clip = clip->css().get_bg().m_clip;
+            ok &= check(bg_clip.size() == 1 && bg_clip.front() == background_box_content,
+                        "background-clip should be computed for a color-only background");
+            const auto& positions_x = image->css().get_bg().m_position_x;
+            const auto& positions_y = image->css().get_bg().m_position_y;
+            ok &= check(positions_x.size() == 1 && positions_y.size() == 1 &&
+                            std::abs(positions_x.front().val() - 10.0f) < 0.001f &&
+                            std::abs(positions_y.front().val() - 20.0f) < 0.001f,
+                        "background position should be computed when an image layer exists");
+            const auto& mask_x = mask->css().get_mask().m_position_x;
+            const auto& mask_y = mask->css().get_mask().m_position_y;
+            ok &= check(mask_x.size() == 1 && mask_y.size() == 1 &&
+                            std::abs(mask_x.front().val() - 10.0f) < 0.001f &&
+                            std::abs(mask_y.front().val() - 20.0f) < 0.001f,
+                        "mask position should be computed when a mask layer exists");
+            const auto& inherited_repeat = inherit_child->css().get_bg().m_repeat;
+            ok &= check(inherited_repeat.size() == 1 && inherited_repeat.front() == background_repeat_repeat_x,
+                        "background-repeat: inherit should use the parent's computed value");
+        }
     }
 
     // text-transform is applied through the container (rendered text of the nodes).
