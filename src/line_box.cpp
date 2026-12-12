@@ -2,7 +2,10 @@
 #include "line_box.h"
 #include "perf.h"
 #include "element.h"
+#include "document.h"
+#include "document_container.h"
 #include "render_item.h"
+#include "utf8_strings.h"
 #include "types.h"
 #include <algorithm>
 #include <vector>
@@ -176,6 +179,7 @@ void litehtml::line_box_item::shift(pixel_t dx, pixel_t dy)
 void litehtml::line_box::add_item(line_box_item item)
 {
     item.get_el()->skip(false);
+    item.get_el()->clear_ellipsis_text();
     bool add = true;
     switch(item.get_type())
     {
@@ -305,6 +309,118 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
 
     const pixel_t closing_width  = clone_closing_width();
     m_width                     += closing_width;
+    // Apply CSS text-overflow: ellipsis when horizontal overflow occurs on a clipped line.
+    if(m_ellipsis && m_width > (m_right - m_left) && m_right > m_left && !m_items.empty())
+    {
+        const auto doc = m_items.front().get_el()->src_el()->get_document();
+        document_container* container = doc ? doc->container() : nullptr;
+        if(container)
+        {
+            constexpr const char* kEllipsis = "\xE2\x80\xA6";
+            const pixel_t         avail_w   = m_right - m_left;
+            // Walk items in inline-start -> inline-end order.
+            pixel_t consumed = 0_px;
+            bool    clipped  = false;
+            size_t  last_kept_idx = m_items.size();
+            for(size_t i = 0; i < m_items.size(); ++i)
+            {
+                line_box_item& lbi = m_items[i];
+                if(lbi.get_type() != line_box_item::type_text_part)
+                {
+                    if(clipped)
+                    {
+                        lbi.get_el()->skip(true);
+                    } else
+                    {
+                        consumed += lbi.width();
+                    }
+                    continue;
+                }
+                if(clipped)
+                {
+                    lbi.get_el()->skip(true);
+                    continue;
+                }
+                const auto& src  = lbi.get_el()->src_el();
+                uint_ptr    font = src->parent() ? src->parent()->css().get_font() : src->css().get_font();
+                const pixel_t ell_w = font ? container->text_width(kEllipsis, font) : 0_px;
+                const pixel_t limit = std::max(0_px, avail_w - ell_w);
+
+                if(consumed + lbi.width() <= limit)
+                {
+                    consumed     += lbi.width();
+                    last_kept_idx = i;
+                    continue;
+                }
+
+                // This item crosses the ellipsis threshold: truncate at UTF-8 boundary and append "…".
+                clipped = true;
+                if(src->is_text() && !src->is_white_space() && font)
+                {
+                    const std::string* full = src->rendered_text();
+                    std::string        prefix;
+                    if(full && !full->empty())
+                    {
+                        const pixel_t rem = std::max(0_px, limit - consumed);
+                        int           pos = 0;
+                        const int     len = static_cast<int>(full->size());
+                        while(pos < len)
+                        {
+                            int next = pos;
+                            litehtml::read_utf8_char(*full, next);
+                            const std::string cand = full->substr(0, static_cast<size_t>(next));
+                            if(container->text_width(cand.c_str(), font) <= rem)
+                            {
+                                prefix = cand;
+                                pos    = next;
+                            } else
+                            {
+                                break;
+                            }
+                        }
+                    }
+                    // Drop a trailing space right before the ellipsis for clean typography ("this…").
+                    if(prefix.empty() && last_kept_idx < m_items.size() &&
+                       m_items[last_kept_idx].get_el()->src_el()->is_white_space())
+                    {
+                        const pixel_t sp_w = m_items[last_kept_idx].width();
+                        m_items[last_kept_idx].get_el()->skip(true);
+                        lbi.pos().x -= sp_w;
+                        consumed = std::max(0_px, consumed - sp_w);
+                    }
+                    const std::string ell_str = prefix + kEllipsis;
+                    lbi.get_el()->set_ellipsis_text(ell_str);
+                    const pixel_t new_w = container->text_width(ell_str.c_str(), font);
+                    lbi.pos().width     = new_w;
+                    consumed           += new_w;
+                } else if(src->is_white_space() && last_kept_idx < m_items.size() &&
+                          m_items[last_kept_idx].get_el()->src_el()->is_text() &&
+                          !m_items[last_kept_idx].get_el()->src_el()->is_white_space())
+                {
+                    // Whitespace itself crossed the boundary: append "…" to the previous word.
+                    const auto& prev_el = m_items[last_kept_idx].get_el();
+                    uint_ptr    pfont   = prev_el->src_el()->parent() ? prev_el->src_el()->parent()->css().get_font()
+                                                                      : prev_el->src_el()->css().get_font();
+                    const std::string* ptxt = prev_el->src_el()->rendered_text();
+                    const std::string  ell_str = (ptxt ? *ptxt : std::string()) + kEllipsis;
+                    prev_el->set_ellipsis_text(ell_str);
+                    if(pfont)
+                    {
+                        m_items[last_kept_idx].pos().width = container->text_width(ell_str.c_str(), pfont);
+                    }
+                    lbi.get_el()->skip(true);
+                } else
+                {
+                    lbi.get_el()->skip(true);
+                }
+            }
+            if(clipped)
+            {
+                m_width = std::min(m_width, avail_w);
+            }
+        }
+    }
+
     pixel_t spacing_x            = 0_px; // Number of pixels to distribute between elements
     pixel_t shift_x              = 0_px; // Shift elements by X to apply the text-align
 

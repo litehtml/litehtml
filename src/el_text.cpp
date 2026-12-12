@@ -423,7 +423,8 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
         }
     }
 
-    doc->container()->draw_text(hdc, display_text().c_str(), font, color, pos, clip_chain);
+    const std::string& text_to_draw = ri->ellipsis_text() ? *ri->ellipsis_text() : display_text();
+    doc->container()->draw_text(hdc, text_to_draw.c_str(), font, color, pos, clip_chain);
 }
 
 std::string litehtml::el_text::dump_get_name()
