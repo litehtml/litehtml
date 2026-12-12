@@ -144,6 +144,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `empty-cells` | ✅ | 2 | empty-cells tests |
 | `outline` (+ `outline-width/style/color/offset`) | ✅ | see below | ~15 |
 | `box-shadow` (+ `box-shadow-color/offset/blur/spread/position`) | ✅ | see below | box-shadow tests |
+| `text-shadow` | ✅ | see below | text-shadow tests |
 | `box-decoration-break` | ⚠️ | `slice`, `clone` (line and column breaks) | inline-background / decoration-break tests |
 | `color` | ✅ | any color | ~950 |
 | `font` (+ `font-family/-size/-style/-weight`) | ✅ | see below | ~225 |
@@ -169,7 +170,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `appearance` | ❌ | 16 | 0 |
 
 Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`,
-`unicode-bidi`, `text-shadow`,
+`unicode-bidi`,
 `transition`, `animation`, `filter`, `clip-path`,
 `object-fit` … (everything else not listed above).
 
@@ -674,6 +675,24 @@ All are rendered by the container (verified: each style produces a distinct line
 
 Tests: [text-decoration.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-decoration.htm),
 [css21/text-decoration-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-decoration-001.htm).
+
+#### `text-shadow`
+✅ Supported — a comma-separated list of `<color>? && <length>{2,3}`. The first two lengths are
+the x/y offsets and the optional third is the blur radius, which must be non-negative; a declaration
+with fewer lengths, a negative blur, an unknown token or `inset` is rejected. There is no spread.
+`none`, `initial` and `unset` clear the list. The property is inherited, and an omitted color is
+`currentColor`. Offsets and blur accept the usual length units and are computed to pixels.
+
+Shadows do not affect layout. Each text run paints its shadows back to front (the first list entry
+last, on top) through `document_container::draw_text_shadow`, before the text itself; blur is
+approximated by the container. Shadow extents are included in redraw invalidation, paint culling and
+render bounds, so a shadow that paints outside the text box is not clipped away.
+
+Tests: [text-shadow/basic.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-shadow/basic.htm),
+[text-shadow/multiple.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-shadow/multiple.htm),
+[text-shadow/none-invalid.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-shadow/none-invalid.htm),
+[text-shadow/clip.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-shadow/clip.htm),
+[text-shadow/redraw.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-shadow/redraw.htm).
 
 #### `text-emphasis` (shorthand), `-style`, `-color`, `-position`
 ❌ Not supported — parsed and computed into the font description, but neither litehtml nor the

@@ -10,6 +10,7 @@ public:
     virtual void                delete_font(litehtml::uint_ptr hFont) = 0;
     virtual pixel_t             text_width(const char* text, litehtml::uint_ptr hFont) = 0;
     virtual void                draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont, litehtml::web_color color, const litehtml::position& pos, const litehtml::clipping* clip) = 0;
+    virtual void                draw_text_shadow(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont, const litehtml::position& pos, const litehtml::text_shadow_paint& shadow, const litehtml::clipping* clip) {}
     virtual pixel_t             pt_to_px(float pt) const = 0;
     virtual pixel_t             get_default_font_size() const = 0;
     virtual const char*         get_default_font_name() const = 0;
@@ -78,6 +79,7 @@ Below is the list of member functions you have to implement:
   - [delete_font](#delete_font)
   - [text_width](#text_width)
   - [draw_text](#draw_text)
+  - [draw_text_shadow](#draw_text_shadow)
   - [pt_to_px](#pt_to_px)
   - [get_default_font_size](#get_default_font_size)
   - [get_default_font_name](#get_default_font_name)
@@ -241,6 +243,27 @@ virtual void draw_text(uint_ptr hdc, const char* text, uint_ptr hFont, litehtml:
 ```
 
 This function draw the text string.
+
+### draw_text_shadow
+```cpp
+virtual void draw_text_shadow(uint_ptr hdc, const char* text, uint_ptr hFont, const litehtml::position& pos, const litehtml::text_shadow_paint& shadow, const litehtml::clipping* clip);
+```
+
+Draws one `text-shadow` (CSS example: `text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);`). This function has a default empty implementation, so containers without shadow support keep working.
+
+litehtml calls this once per shadow, back to front (the first shadow in the CSS list is painted last, on top), before the matching [draw_text](#draw_text) call. `text`, `hFont` and `pos` are the same as for `draw_text`, and `shadow` holds the shadow in pixels:
+
+```cpp
+struct text_shadow_paint
+{
+    pixel_t   x;      // horizontal offset
+    pixel_t   y;      // vertical offset
+    pixel_t   blur;   // blur radius (>= 0)
+    web_color color;
+};
+```
+
+A shadow may paint outside `pos`; the container must honour `clip`. Blur is approximated by the container (the Cairo/Pango container uses a triple box blur).
 
 ### pt_to_px
 ```cpp
