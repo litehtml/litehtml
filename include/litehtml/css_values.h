@@ -410,6 +410,17 @@ namespace litehtml
     };
 
     // ==========================================================
+    // CSS Property: text-overflow
+    // ==========================================================
+    inline constexpr auto text_overflow_strings = split_css_values<2>("clip;ellipsis");
+
+    enum text_overflow
+    {
+        text_overflow_clip,
+        text_overflow_ellipsis
+    };
+
+    // ==========================================================
     // CSS Property: text-transform
     // ==========================================================
     inline constexpr auto text_transform_strings = split_css_values<4>("none;capitalize;uppercase;lowercase");
