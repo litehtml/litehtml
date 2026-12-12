@@ -44,6 +44,12 @@ namespace litehtml
         virtual void               draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
                                              litehtml::web_color color, const litehtml::position& pos,
                                              const litehtml::clipping* clip)                                     = 0;
+        // Draws one text shadow behind text. Default no-op for containers without shadow support.
+        virtual void draw_text_shadow(litehtml::uint_ptr /*hdc*/, const char* /*text*/, litehtml::uint_ptr /*hFont*/,
+                                      const litehtml::position& /*pos*/, const litehtml::text_shadow_paint& /*shadow*/,
+                                      const litehtml::clipping* /*clip*/)
+        {
+        }
         virtual pixel_t            pt_to_px(float pt) const                                                      = 0;
         virtual pixel_t            get_default_font_size() const                                                 = 0;
         virtual const char*        get_default_font_name() const                                                 = 0;

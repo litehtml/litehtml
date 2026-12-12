@@ -2,6 +2,7 @@
 #define LITEHTML_STYLE_H
 
 #include "background.h"
+#include "box_shadow.h"
 #include "css_length.h"
 #include "css_grid.h"
 #include "css_position.h"
@@ -39,7 +40,8 @@ namespace litehtml
     struct property_value
         : variant<invalid, inherit, int, int_vector, css_length, length_vector, float, web_color, color_vector,
                   std::vector<image>, std::string, std::vector<std::string>, size_vector, css_token_vector,
-                  grid_track_list, grid_track_size, grid_line, grid_template_areas, css_quotes, svg_paint>
+                  grid_track_list, grid_track_size, grid_line, grid_template_areas, css_quotes, svg_paint,
+                  text_shadow_vector>
     {
         bool                     m_important = false;
         bool                     m_has_var   = false; // css_token_vector, parsing is delayed because of var()
@@ -159,6 +161,7 @@ namespace litehtml
         void parse_border_radius(const css_token_vector& tokens, bool important);
         void parse_outline(const css_token_vector& tokens, bool important, document_container* container);
         void parse_box_shadow(const css_token_vector& tokens, bool important, document_container* container);
+        void parse_text_shadow(const css_token_vector& tokens, bool important, document_container* container);
 
         bool parse_list_style_image(const css_token& tok, std::string& url);
         void parse_list_style(const css_token_vector& tokens, const std::string& baseurl, bool important);
