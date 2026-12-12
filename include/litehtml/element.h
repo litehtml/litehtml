@@ -306,6 +306,8 @@ namespace litehtml
         bool render_tree_changed = false;
         // A property that can change layout changed; the affected subtrees must be laid out again.
         bool layout_changed = false;
+        // A paint-only property (such as text-shadow) changed visual paint bounds without changing layout.
+        bool bounds_changed = false;
         // Elements whose computed style changed.
         std::vector<element::ptr> changed_elements;
         // Render items of the elements whose computed style changed. They are reported before the

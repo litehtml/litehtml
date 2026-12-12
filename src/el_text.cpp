@@ -340,7 +340,9 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
     pos.y        += y;
     pos.round();
 
-    if(!pos.does_intersect(clip))
+    position paint_box  = pos;
+    paint_box          += el_parent->css().text_shadow_extents();
+    if(!paint_box.does_intersect(clip))
     {
         return;
     }

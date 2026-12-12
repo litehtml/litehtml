@@ -1610,7 +1610,20 @@ void litehtml::render_item::calc_bounds()
 {
     if(is_visible())
     {
+        const margins shadow_extents = (src_el()->is_text() && src_el()->parent())
+                                           ? src_el()->parent()->css().text_shadow_extents()
+                                           : src_el()->css().text_shadow_extents();
         m_bounds = {content_left(), content_top(), content_width(), content_height()};
+        if(m_bounds.width > 0_px || m_bounds.height > 0_px)
+        {
+            m_bounds += shadow_extents;
+        }
+        for_inline_boxes([&](const position& box, bool, bool) {
+            position inline_bounds = {m_pos.x + box.x, m_pos.y + box.y, box.width, box.height};
+            inline_bounds += shadow_extents;
+            m_bounds.add_bounds(inline_bounds);
+            return true;
+        });
 
         if(!clips_overflow_x() || !clips_overflow_y())
         {
@@ -1664,21 +1677,30 @@ void litehtml::render_item::calc_document_size_impl(litehtml::size& sz, pixel_t 
         }
     }
 
-    m_bounds                    = {content_left(), content_top(), content_width(), content_height()};
+    const margins shadow_extents = (src_el()->is_text() && src_el()->parent())
+                                       ? src_el()->parent()->css().text_shadow_extents()
+                                       : src_el()->css().text_shadow_extents();
+    m_bounds                     = {content_left(), content_top(), content_width(), content_height()};
+    if(m_bounds.width > 0_px || m_bounds.height > 0_px)
+    {
+        m_bounds += shadow_extents;
+    }
     const bool scroll_container = uses_overflow_scroll_view();
     if(!scroll_container)
     {
         m_scroll_view.reset();
     }
 
-    auto add_inline_box = [this, &sz, &x, &y, min_x](const position& box, bool, bool) {
+    auto add_inline_box = [this, &sz, &x, &y, min_x, shadow_extents](const position& box, bool, bool) {
         sz.width  = std::max(sz.width, x + box.x + box.width);
         sz.height = std::max(sz.height, y + box.y + box.height);
         if(min_x)
         {
             *min_x = std::min(*min_x, x + box.x);
         }
-        m_bounds.add_bounds({m_pos.x + box.x, m_pos.y + box.y, box.width, box.height});
+        position inline_bounds = {m_pos.x + box.x, m_pos.y + box.y, box.width, box.height};
+        inline_bounds         += shadow_extents;
+        m_bounds.add_bounds(inline_bounds);
         return true;
     };
     // std::ref keeps std::function from allocating a copy of the lambda for every element.
@@ -2537,14 +2559,22 @@ void litehtml::render_item::get_rendering_boxes(const std::function<void(const p
         add_y = view_port.top();
     }
 
-    // The outline is painted outside the border box, so it has to be part of the reported area
-    // when the boxes are used for redraw invalidation.
+    // Outlines and text shadows are painted outside the border/text box, so they have to be part
+    // of the reported area when the boxes are used for redraw invalidation.
     const pixel_t outline_extent = include_outline ? src_el()->css().outline_extent() : 0_px;
-    const auto    grow           = [outline_extent](position box) {
-        box.x      -= outline_extent;
-        box.y      -= outline_extent;
-        box.width  += outline_extent * 2;
-        box.height += outline_extent * 2;
+    const margins shadow_extents =
+        include_outline ? ((src_el()->is_text() && src_el()->parent()) ? src_el()->parent()->css().text_shadow_extents()
+                                                                       : src_el()->css().text_shadow_extents())
+                        : margins{0_px, 0_px, 0_px, 0_px};
+    const auto grow = [outline_extent, shadow_extents](position box) {
+        const pixel_t l = std::max(outline_extent, shadow_extents.left);
+        const pixel_t r = std::max(outline_extent, shadow_extents.right);
+        const pixel_t t = std::max(outline_extent, shadow_extents.top);
+        const pixel_t b = std::max(outline_extent, shadow_extents.bottom);
+        box.x      -= l;
+        box.y      -= t;
+        box.width  += l + r;
+        box.height += t + b;
         return box;
     };
 

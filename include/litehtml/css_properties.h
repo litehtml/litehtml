@@ -218,6 +218,8 @@ namespace litehtml
         {
             return m_text_shadows;
         }
+        // The distance text shadows can paint outside the element's text boxes, or zero on each side when none.
+        margins text_shadow_extents() const;
 
         vertical_align get_vertical_align() const;
         pixel_t        get_vertical_align_shift() const;

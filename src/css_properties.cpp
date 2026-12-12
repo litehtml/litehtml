@@ -1188,3 +1188,25 @@ std::string litehtml::css_properties::layout_signature() const
 
     return ret;
 }
+
+litehtml::margins litehtml::css_properties::text_shadow_extents() const
+{
+    margins out{0_px, 0_px, 0_px, 0_px};
+    for(const auto& s : m_text_shadows)
+    {
+        if(s.color.alpha == 0)
+        {
+            continue;
+        }
+        const float blur = std::clamp(std::fabs(s.blur.val()), 0.f, 64.f);
+        // Containers paint blur up to ~1.5x blur radius + 2px; add 1px for glyph ink overhang.
+        const float pad = blur > 0.f ? (blur * 1.5f + 3.f) : 1.f;
+        const float sx  = s.x.val();
+        const float sy  = s.y.val();
+        out.left        = std::max(out.left, pixel_t(std::ceil(std::max(0.f, pad - sx))));
+        out.right       = std::max(out.right, pixel_t(std::ceil(std::max(0.f, pad + sx))));
+        out.top         = std::max(out.top, pixel_t(std::ceil(std::max(0.f, pad - sy))));
+        out.bottom      = std::max(out.bottom, pixel_t(std::ceil(std::max(0.f, pad + sy))));
+    }
+    return out;
+}

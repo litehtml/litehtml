@@ -863,8 +863,9 @@ namespace litehtml
 
         if(requires_styles_update())
         {
-            const size_t  first_changed_render = update.changed_renders.size();
-            const pixel_t old_outline_extent   = css().outline_extent();
+            const size_t  first_changed_render     = update.changed_renders.size();
+            const pixel_t old_outline_extent       = css().outline_extent();
+            const margins old_text_shadow_extents  = css().text_shadow_extents();
 
             auto process_boxes = [&](const std::shared_ptr<element>& el, const auto& self) -> void {
                 for(const auto& weak_ri : el->m_renders)
@@ -934,10 +935,20 @@ namespace litehtml
             {
                 update.layout_changed = true;
             }
-            if(!update.render_tree_changed && css().outline_extent() != old_outline_extent)
+            const margins new_text_shadow_extents = css().text_shadow_extents();
+            const bool    text_shadow_changed =
+                new_text_shadow_extents.left != old_text_shadow_extents.left ||
+                new_text_shadow_extents.right != old_text_shadow_extents.right ||
+                new_text_shadow_extents.top != old_text_shadow_extents.top ||
+                new_text_shadow_extents.bottom != old_text_shadow_extents.bottom;
+            if(text_shadow_changed)
             {
-                // The outline is painted outside the element's boxes. The old area was reported above;
-                // also report the new outline area so a paint-only outline change is fully repainted.
+                update.bounds_changed = true;
+            }
+            if(!update.render_tree_changed && (css().outline_extent() != old_outline_extent || text_shadow_changed))
+            {
+                // Outlines and text shadows are painted outside the element's boxes. The old area was reported above;
+                // also report the new area so paint-only changes are fully repainted and erased cleanly.
                 for(size_t i = first_changed_render; i < update.changed_renders.size(); i++)
                 {
                     update.changed_renders[i]->get_rendering_boxes(redraw_box);
