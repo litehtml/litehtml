@@ -40,7 +40,7 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_overflow_x = compute_overflow(overflow_x, overflow_y);
     m_overflow_y = compute_overflow(overflow_y, overflow_x);
     m_text_align =
-        static_cast<text_align>(el->get_property<int>(_text_align_, true, text_align_left, offset(m_text_align)));
+        static_cast<text_align>(el->get_property<int>(_text_align_, true, text_align_start, offset(m_text_align)));
     m_vertical_align = static_cast<vertical_align>(
         el->get_property<int>(_vertical_align_, false, va_baseline, offset(m_vertical_align)));
     m_text_transform = static_cast<text_transform>(

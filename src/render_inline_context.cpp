@@ -319,13 +319,13 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
     {
         m_line_boxes.emplace_back(new_pos.top, new_pos.left + first_line_margin + text_indent,
                                   new_pos.left + new_pos.width, css().line_height(), css().get_font_metrics(),
-                                  css().get_text_align(), src_el()->get_document()->mode());
+                                  css().get_text_align(), src_el()->get_document()->mode(), css().get_direction());
     } else
     {
         line_box& line = m_line_pool.back();
         line.reset(new_pos.top, new_pos.left + first_line_margin + text_indent, new_pos.left + new_pos.width,
                    css().line_height(), css().get_font_metrics(), css().get_text_align(),
-                   src_el()->get_document()->mode());
+                   src_el()->get_document()->mode(), css().get_direction());
         m_line_boxes.push_back(std::move(line));
         m_line_pool.pop_back();
     }
