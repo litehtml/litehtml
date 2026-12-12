@@ -370,6 +370,11 @@ if(LITEHTML_BUILD_UNIT_TESTS)
 	target_link_libraries(litehtml-selection-tests PRIVATE litehtml)
 	add_test(NAME litehtml-selection-tests COMMAND litehtml-selection-tests)
 
+	add_executable(litehtml-style-match-tests tests/style_match_test.cpp)
+	target_include_directories(litehtml-style-match-tests PRIVATE tests)
+	target_link_libraries(litehtml-style-match-tests PRIVATE litehtml)
+	add_test(NAME litehtml-style-match-tests COMMAND litehtml-style-match-tests)
+
 	add_executable(litehtml-webpage-tests tests/web_page_keyboard_test.cpp)
 	target_include_directories(litehtml-webpage-tests PRIVATE tests)
 	target_link_libraries(litehtml-webpage-tests PRIVATE litehtml_webpage)

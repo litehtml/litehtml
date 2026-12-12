@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 
 #include "html.h"
 #include "document.h"
@@ -208,42 +209,16 @@ namespace litehtml
 
     void litehtml::html_tag::apply_stylesheet(const litehtml::css& stylesheet)
     {
-        for(const auto& sel : stylesheet.selectors())
-        {
-            // optimization
+        const auto apply_selection_selector = [this](const css_selector::ptr& sel) {
+            bool matched = false;
+            if(sel->is_media_valid())
             {
-                const auto& r = sel->m_right;
-                if(r.m_tag != star_id && r.m_tag != m_tag)
-                {
-                    continue;
-                }
-
-                if(!r.m_attrs.empty())
-                {
-                    const auto& attr = r.m_attrs[0];
-                    if(attr.type == select_class && !(attr.name in m_classes))
-                    {
-                        continue;
-                    }
-                }
+                matched = apply_selection_rule(*sel);
             }
+            m_selection_used_styles.push_back(std::make_unique<used_selector>(sel, matched));
+        };
 
-            if(has_selection_pseudo_element(sel->m_right))
-            {
-                // Universal ::selection rules are collected once by the document; the scoped ones
-                // (for example p::selection) are kept per element.
-                if(!is_universal_selection_selector(*sel))
-                {
-                    bool matched = false;
-                    if(sel->is_media_valid())
-                    {
-                        matched = apply_selection_rule(*sel);
-                    }
-                    m_selection_used_styles.push_back(std::make_unique<used_selector>(sel, matched));
-                }
-                continue;
-            }
-
+        const auto apply_selector = [this](const css_selector::ptr& sel) {
             uint32_t apply = select(*sel, false);
 
             if(apply != select_no_match)
@@ -319,6 +294,54 @@ namespace litehtml
                     }
                 }
                 m_used_styles.push_back(std::move(us));
+            }
+        };
+
+        const selector_lookup& lookup = stylesheet.lookup();
+        if(!lookup.built())
+        {
+            // The stylesheet was not sorted, so there is no lookup to use; fall back to the linear scan.
+            for(const auto& sel : stylesheet.selectors())
+            {
+                // optimization
+                const auto& r = sel->m_right;
+                if(r.m_tag != star_id && r.m_tag != m_tag)
+                {
+                    continue;
+                }
+                if(!r.m_attrs.empty())
+                {
+                    const auto& attr = r.m_attrs[0];
+                    if(attr.type == select_class && !(attr.name in m_classes))
+                    {
+                        continue;
+                    }
+                }
+                if(has_selection_pseudo_element(r))
+                {
+                    // Universal ::selection rules are collected once by the document; the scoped ones
+                    // (for example p::selection) are kept per element.
+                    if(!is_universal_selection_selector(*sel))
+                    {
+                        apply_selection_selector(sel);
+                    }
+                    continue;
+                }
+                apply_selector(sel);
+            }
+        } else
+        {
+            const css_selector::vector& selectors = stylesheet.selectors();
+            for(const std::uint32_t index : lookup.selection_selectors())
+            {
+                apply_selection_selector(selectors[index]);
+            }
+
+            selector_lookup::index_vector candidates;
+            lookup.candidates(m_tag, m_id, m_classes, m_attrs, candidates);
+            for(const std::uint32_t index : candidates)
+            {
+                apply_selector(selectors[index]);
             }
         }
 
@@ -893,22 +916,36 @@ namespace litehtml
             return select_no_match;
         }
 
-        std::string attr_value = sel.caseless_match ? lowcase(sz_attr_value) : sz_attr_value;
+        if(sel.matcher == attribute_exists)
+        {
+            return select_match;
+        }
+
+        // The value is compared in place; copying it here used to allocate for every attribute selector checked on
+        // every element. Only a case-insensitive match needs the lowercase copy.
+        std::string            lowcase_value;
+        std::string_view       attr_value(sz_attr_value);
+        const std::string_view expected(sel.value);
+        if(sel.caseless_match)
+        {
+            lowcase_value = lowcase(sz_attr_value);
+            attr_value    = lowcase_value;
+        }
 
         switch(sel.matcher)
         {
-        case attribute_exists:
-            return select_match;
+        case attribute_exists: // handled above
+            break;
 
         case attribute_equals:
-            if(attr_value == sel.value)
+            if(attr_value == expected)
             {
                 return select_match;
             }
             break;
 
         case attribute_contains_string: // *=
-            if(sel.value != "" && contains(attr_value, sel.value))
+            if(!expected.empty() && attr_value.find(expected) != std::string_view::npos)
             {
                 return select_match;
             }
@@ -916,14 +953,15 @@ namespace litehtml
 
         // Attribute value is a whitespace-separated list of words, one of which is exactly sel.value
         case attribute_contains_word: // ~=
-            if(sel.value != "" && contains(split_string(attr_value), sel.value))
+            if(!expected.empty() && contains(split_string(std::string(attr_value)), sel.value))
             {
                 return select_match;
             }
             break;
 
         case attribute_starts_with_string: // ^=
-            if(sel.value != "" && match(attr_value, 0, sel.value))
+            if(!expected.empty() && attr_value.size() >= expected.size() &&
+               attr_value.compare(0, expected.size(), expected) == 0)
             {
                 return select_match;
             }
@@ -932,14 +970,17 @@ namespace litehtml
         // Attribute value is either equals sel.value or begins with sel.value immediately followed by "-".
         case attribute_starts_with_string_hyphen: // |=
             // Note: no special treatment for sel.value == ""
-            if(attr_value == sel.value || match(attr_value, 0, sel.value + '-'))
+            if(attr_value == expected ||
+               (attr_value.size() > expected.size() && attr_value.compare(0, expected.size(), expected) == 0 &&
+                attr_value[expected.size()] == '-'))
             {
                 return select_match;
             }
             break;
 
         case attribute_ends_with_string: // $=
-            if(sel.value != "" && match(attr_value, -static_cast<int>(sel.value.size()), sel.value))
+            if(!expected.empty() && attr_value.size() >= expected.size() &&
+               attr_value.compare(attr_value.size() - expected.size(), expected.size(), expected) == 0)
             {
                 return select_match;
             }

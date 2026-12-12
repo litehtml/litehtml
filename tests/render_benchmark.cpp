@@ -248,6 +248,12 @@ int main(int argc, char* argv[])
 
     benchmark_container container(base_path, opts.width.value(), 720);
 
+    if(opts.phases)
+    {
+        litehtml::perf::instance().reset();
+        litehtml::perf::instance().start();
+    }
+
     const auto   parse_start = clock::now();
     const auto   doc         = litehtml::document::createFromString(html, &container);
     const auto   parse_end   = clock::now();
@@ -259,11 +265,6 @@ int main(int argc, char* argv[])
 
     std::vector<double> samples;
     samples.reserve(opts.iterations);
-    if(opts.phases)
-    {
-        litehtml::perf::instance().reset();
-        litehtml::perf::instance().start();
-    }
     for(int i = 0; i < opts.iterations; i++)
     {
         const auto start = clock::now();
