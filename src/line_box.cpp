@@ -3,6 +3,142 @@
 #include "perf.h"
 #include "element.h"
 #include "render_item.h"
+#include "utf8_strings.h"
+#include <algorithm>
+#include <vector>
+
+namespace
+{
+    enum bidi_dir
+    {
+        bidi_neutral = 0,
+        bidi_ltr     = 1,
+        bidi_rtl     = 2,
+    };
+
+    bool is_rtl_codepoint(char32_t cp)
+    {
+        return (cp >= 0x0590 && cp <= 0x08FF) || (cp >= 0xFB1D && cp <= 0xFDFF) || (cp >= 0xFE70 && cp <= 0xFEFF);
+    }
+
+    bool is_ltr_codepoint(char32_t cp)
+    {
+        return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') || (cp >= '0' && cp <= '9') ||
+               (cp >= 0x00C0 && cp <= 0x02AF) || (cp >= 0x0370 && cp <= 0x052F) || (cp >= 0x1E00 && cp <= 0x1FFF) ||
+               (cp >= 0x3040 && cp <= 0x9FFF) || (cp >= 0xAC00 && cp <= 0xD7AF);
+    }
+
+    bidi_dir classify_item_bidi(const litehtml::line_box_item& item)
+    {
+        if(item.get_type() != litehtml::line_box_item::type_text_part)
+        {
+            return bidi_neutral;
+        }
+        const auto& el = item.get_el()->src_el();
+        if(!el->is_text() || el->is_white_space())
+        {
+            return bidi_neutral;
+        }
+        const std::string* txt = el->rendered_text();
+        if(!txt || txt->empty())
+        {
+            return bidi_neutral;
+        }
+        int idx = 0;
+        const int len = static_cast<int>(txt->size());
+        while(idx < len)
+        {
+            const char32_t cp = litehtml::read_utf8_char(*txt, idx);
+            if(is_rtl_codepoint(cp))
+            {
+                return bidi_rtl;
+            }
+            if(is_ltr_codepoint(cp))
+            {
+                return bidi_ltr;
+            }
+        }
+        return bidi_neutral;
+    }
+
+    // Builds left-to-right visual ordering indices for an RTL paragraph line (UAX #9 level 1/2):
+    // base RTL items flow right-to-left, while embedded LTR runs (Latin/numbers, plus neutrals
+    // strictly between two LTR items) stay left-to-right within their RTL slot.
+    std::vector<size_t> compute_rtl_visual_order(const std::vector<litehtml::line_box_item>& items)
+    {
+        const size_t n = items.size();
+        std::vector<int> levels(n, 1);
+        std::vector<bidi_dir> dirs(n, bidi_neutral);
+        for(size_t i = 0; i < n; ++i)
+        {
+            dirs[i] = classify_item_bidi(items[i]);
+            if(dirs[i] == bidi_ltr)
+            {
+                levels[i] = 2;
+            }
+        }
+        // Neutrals strictly between two LTR runs join level 2 so "RTL Arabic + English 123" stays intact.
+        for(size_t i = 0; i < n; ++i)
+        {
+            if(dirs[i] != bidi_neutral)
+            {
+                continue;
+            }
+            bidi_dir prev_strong = bidi_rtl;
+            for(size_t j = i; j > 0; --j)
+            {
+                if(dirs[j - 1] != bidi_neutral)
+                {
+                    prev_strong = dirs[j - 1];
+                    break;
+                }
+            }
+            bidi_dir next_strong = bidi_rtl;
+            for(size_t j = i + 1; j < n; ++j)
+            {
+                if(dirs[j] != bidi_neutral)
+                {
+                    next_strong = dirs[j];
+                    break;
+                }
+            }
+            if(prev_strong == bidi_ltr && next_strong == bidi_ltr)
+            {
+                levels[i] = 2;
+            }
+        }
+
+        // UAX #9 L2: reverse maximal contiguous runs at level >= 2 (none here: LTR stays in logical
+        // order relative to level 1), then reverse the whole line for base level 1, then reverse each
+        // level-2 run back to left-to-right visual order!
+        std::vector<size_t> order(n);
+        for(size_t i = 0; i < n; ++i)
+        {
+            order[i] = i;
+        }
+        std::reverse(order.begin(), order.end());
+        size_t i = 0;
+        while(i < n)
+        {
+            if(levels[order[i]] >= 2)
+            {
+                size_t j = i + 1;
+                while(j < n && levels[order[j]] >= 2)
+                {
+                    ++j;
+                }
+                std::reverse(order.begin() + static_cast<std::ptrdiff_t>(i),
+                             order.begin() + static_cast<std::ptrdiff_t>(j));
+                i = j;
+            } else
+            {
+                ++i;
+            }
+        }
+        return order;
+    }
+} // namespace
+
 #include "types.h"
 #include <algorithm>
 #include <vector>
@@ -305,10 +441,34 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
 
     const pixel_t closing_width  = clone_closing_width();
     m_width                     += closing_width;
-    pixel_t spacing_x            = 0_px; // Number of pixels to distribute between elements
-    pixel_t shift_x              = 0_px; // Shift elements by X to apply the text-align
+    // Resolve logical text-align (start/end) using the line's CSS direction.
+    text_align effective_align = m_text_align;
+    if(effective_align == text_align_start)
+    {
+        effective_align = (m_direction == css_direction_rtl) ? text_align_right : text_align_left;
+    } else if(effective_align == text_align_end)
+    {
+        effective_align = (m_direction == css_direction_rtl) ? text_align_left : text_align_right;
+    }
 
-    switch(m_text_align)
+    // Reorder items visually when direction: rtl is active (keeping m_items in logical order so
+    // inline start/end box tracking remains balanced).
+    std::vector<size_t> visual_order;
+    if(m_direction == css_direction_rtl && !m_items.empty())
+    {
+        visual_order = compute_rtl_visual_order(m_items);
+        pixel_t cur_x = m_left;
+        for(const size_t idx : visual_order)
+        {
+            m_items[idx].place_to(cur_x, m_top);
+            cur_x += m_items[idx].width();
+        }
+    }
+
+    pixel_t spacing_x = 0_px; // Number of pixels to distribute between elements
+    pixel_t shift_x   = 0_px; // Shift elements by X to apply the text-align
+
+    switch(effective_align)
     {
     case text_align_right:
         if(m_width < (m_right - m_left))
@@ -414,9 +574,12 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
             lbi.pos().x += pixel_t(cixx);
         }
         counter++;
-        if((m_text_align == text_align_right || spacing_x != 0_px) && counter == static_cast<int>(m_items.size()))
+        const bool is_visual_rightmost =
+            visual_order.empty() ? (counter == static_cast<int>(m_items.size())) : (index == visual_order.back());
+        if((effective_align == text_align_right || spacing_x != 0_px) && is_visual_rightmost &&
+           m_width <= (m_right - m_left))
         {
-            // Forcible justify the last element to the right side for text align right and justify;
+            // Forcible justify the visually rightmost element to the right edge for right/justify alignment.
             lbi.pos().x = m_right - lbi.pos().width;
         } else if(shift_x != 0_px)
         {
@@ -682,8 +845,17 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
         {
             if(!inlines.empty())
             {
-                inlines.back().box.width = lbi.right() - lbi.get_el()->margin_right() +
-                                           lbi.get_el()->relative_shift(containing_block_size).x - inlines.back().box.x;
+                const pixel_t end_x = lbi.right() - lbi.get_el()->margin_right() +
+                                      lbi.get_el()->relative_shift(containing_block_size).x;
+                if(end_x < inlines.back().box.x)
+                {
+                    const pixel_t start_x    = inlines.back().box.x;
+                    inlines.back().box.x     = end_x;
+                    inlines.back().box.width = start_x - end_x;
+                } else
+                {
+                    inlines.back().box.width = end_x - inlines.back().box.x;
+                }
                 m_inline_boxes.push_back(
                     {inlines.back().element, inlines.back().element->add_inline_box_recorded(inlines.back().box)});
                 inlines.pop_back();
