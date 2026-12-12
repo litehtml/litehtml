@@ -540,6 +540,153 @@ namespace litehtml
                       }
                       return (*v1) < (*v2);
                   });
+
+        // The lookup depends on the selector order, which the sort above just established.
+        m_lookup.build(m_selectors);
+    }
+
+    namespace
+    {
+        // The constraints of a compound selector that the element itself has to satisfy, from the most to the
+        // least selective one.
+        struct selector_key
+        {
+            string_id id        = empty_id;
+            string_id cls       = empty_id;
+            string_id tag       = star_id;
+            string_id attribute = empty_id;
+        };
+
+        // Collects the key of one compound selector. The selectors of :is()/:where() are followed when they hold
+        // a single complex selector, because that selector then has to match the element as well.
+        void collect_selector_key(const css_element_selector& selector, selector_key& key)
+        {
+            if(key.tag == star_id)
+            {
+                key.tag = selector.m_tag;
+            }
+            for(const auto& attr : selector.m_attrs)
+            {
+                switch(attr.type)
+                {
+                case select_id:
+                    if(key.id == empty_id)
+                    {
+                        key.id = attr.name;
+                    }
+                    break;
+                case select_class:
+                    if(key.cls == empty_id)
+                    {
+                        key.cls = attr.name;
+                    }
+                    break;
+                case select_attr:
+                    if(key.attribute == empty_id)
+                    {
+                        key.attribute = attr.name;
+                    }
+                    break;
+                case select_pseudo_class:
+                    if(is_one_of(attr.name, _is_, _where_) && attr.selector_list.size() == 1)
+                    {
+                        collect_selector_key(attr.selector_list.front()->m_right, key);
+                    }
+                    break;
+                default:
+                    break;
+                }
+            }
+        }
+    } // namespace
+
+    void selector_lookup::build(const css_selector::vector& selectors)
+    {
+        m_by_id.clear();
+        m_by_class.clear();
+        m_by_tag.clear();
+        m_by_attr.clear();
+        m_universal.clear();
+        m_selection_selectors.clear();
+        m_built = true;
+
+        for(std::uint32_t index = 0; index < static_cast<std::uint32_t>(selectors.size()); ++index)
+        {
+            const css_selector& selector = *selectors[index];
+            if(has_selection_pseudo_element(selector.m_right))
+            {
+                // Universal ::selection rules are collected by the document once; only the scoped ones are kept
+                // per element, and they are kept for every element like before.
+                if(!is_universal_selection_selector(selector))
+                {
+                    m_selection_selectors.push_back(index);
+                }
+                continue;
+            }
+
+            // Only constraints verified directly against the element can serve as a key, the ones nested in
+            // :not()/... are found by select() itself.
+            selector_key key;
+            collect_selector_key(selector.m_right, key);
+
+            // The keys are ordered from the most to the least selective one, so an element only evaluates a
+            // selector through the narrowest bucket it can. Pseudo-classes are deliberately not used as keys:
+            // a rule like .foo:hover has to be recorded for elements that do not have the state yet, so that
+            // refresh_styles() can apply it when the state changes.
+            if(key.id != empty_id)
+            {
+                m_by_id[key.id].push_back(index);
+            } else if(key.cls != empty_id)
+            {
+                m_by_class[key.cls].push_back(index);
+            } else if(key.tag != star_id)
+            {
+                m_by_tag[key.tag].push_back(index);
+            } else if(key.attribute != empty_id)
+            {
+                m_by_attr[key.attribute].push_back(index);
+            } else
+            {
+                m_universal.push_back(index);
+            }
+        }
+    }
+
+    const selector_lookup::index_vector& selector_lookup::find_bucket(const bucket_map& buckets, string_id key)
+    {
+        static const index_vector empty;
+        const auto                it = buckets.find(key);
+        return it != buckets.end() ? it->second : empty;
+    }
+
+    void selector_lookup::candidates(string_id tag, string_id id, const std::vector<string_id>& classes,
+                                     const string_map& attributes, index_vector& out) const
+    {
+        out.clear();
+        if(m_universal.empty() && m_by_id.empty() && m_by_class.empty() && m_by_tag.empty() && m_by_attr.empty())
+        {
+            return;
+        }
+
+        const auto append = [&out](const index_vector& bucket) { out.insert(out.end(), bucket.begin(), bucket.end()); };
+        append(m_universal);
+        append(find_bucket(m_by_tag, tag));
+        append(find_bucket(m_by_id, id));
+        for(const string_id cls : classes)
+        {
+            append(find_bucket(m_by_class, cls));
+        }
+        for(const auto& attribute : attributes)
+        {
+            append(find_bucket(m_by_attr, _id(attribute.first)));
+        }
+
+        // Each selector is stored in exactly one bucket, so the indices are unique; only the order has to be
+        // restored, because the matched selectors are applied in selector (cascade) order.
+        if(out.size() > 1)
+        {
+            std::sort(out.begin(), out.end());
+        }
     }
 
 } // namespace litehtml

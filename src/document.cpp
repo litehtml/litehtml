@@ -168,7 +168,11 @@ namespace litehtml
         document::ptr doc = std::make_shared<document>(container);
 
         // Parse document into GumboOutput
-        GumboOutput* output = doc->parse_html(str);
+        GumboOutput* output = nullptr;
+        {
+            LITEHTML_PERF_SCOPE("parse: document::parse_html");
+            output = doc->parse_html(str);
+        }
 
         // mode must be set before doc->create_node because it is used in html_tag::set_attr
         switch(output->document->v.document.doc_type_quirks_mode)
@@ -186,7 +190,10 @@ namespace litehtml
 
         // Create litehtml::elements.
         elements_list root_elements;
-        doc->create_node(output->root, root_elements, true, true, &doc->m_text);
+        {
+            LITEHTML_PERF_SCOPE("parse: document::create_node");
+            doc->create_node(output->root, root_elements, true, true, &doc->m_text);
+        }
         element::ptr root;
         if(!root_elements.empty())
         {
@@ -196,7 +203,10 @@ namespace litehtml
         // Destroy GumboOutput
         gumbo_destroy_output(&kGumboDefaultOptions, output);
 
-        doc->finalize_from_external_root(root, master_styles, user_styles);
+        {
+            LITEHTML_PERF_SCOPE("parse: document::finalize_from_external_root");
+            doc->finalize_from_external_root(root, master_styles, user_styles);
+        }
 
         return doc;
     }
@@ -223,16 +233,19 @@ namespace litehtml
 
         if(master_styles != "")
         {
+            LITEHTML_PERF_SCOPE("parse: parse_master_styles");
             m_master_css.parse_css_stylesheet(master_styles, "", shared_from_this());
             m_master_css.sort_selectors();
         }
         if(m_mode == quirks_mode)
         {
+            LITEHTML_PERF_SCOPE("parse: parse_quirks_css");
             m_master_css.parse_css_stylesheet(std::string(quirks_css), "", shared_from_this());
             m_master_css.sort_selectors();
         }
         if(user_styles != "")
         {
+            LITEHTML_PERF_SCOPE("parse: parse_user_styles");
             m_user_css.parse_css_stylesheet(user_styles, "", shared_from_this());
             m_user_css.sort_selectors();
         }
@@ -245,10 +258,16 @@ namespace litehtml
             m_root->set_pseudo_class(_root_, true);
 
             // apply master CSS
-            m_root->apply_stylesheet(m_master_css);
+            {
+                LITEHTML_PERF_SCOPE("parse: apply_master_stylesheet");
+                m_root->apply_stylesheet(m_master_css);
+            }
 
             // parse elements attributes
-            m_root->parse_attributes();
+            {
+                LITEHTML_PERF_SCOPE("parse: parse_attributes");
+                m_root->parse_attributes();
+            }
 
             // parse style sheets linked in document
             auto skip = find_overridden_duplicates(m_css);
@@ -266,33 +285,60 @@ namespace litehtml
                     media        = std::make_shared<media_query_list_list>();
                     media->add(mq_list);
                 }
-                m_styles.parse_css_stylesheet(css.text, css.baseurl, shared_from_this(), media);
+                {
+                    LITEHTML_PERF_SCOPE("parse: parse_linked_styles");
+                    m_styles.parse_css_stylesheet(css.text, css.baseurl, shared_from_this(), media);
+                }
             }
             // Sort css selectors using CSS rules.
-            m_styles.sort_selectors();
+            {
+                LITEHTML_PERF_SCOPE("parse: sort_selectors");
+                m_styles.sort_selectors();
+            }
 
             // Apply media features.
-            update_media_lists(m_media);
+            {
+                LITEHTML_PERF_SCOPE("parse: update_media_lists");
+                update_media_lists(m_media);
+            }
 
             // Collect the universal ::selection rules once, so the UA default does not allocate a
             // style object for every element.
-            collect_selection_styles(m_master_css);
-            collect_selection_styles(m_styles);
-            collect_selection_styles(m_user_css);
-            rebuild_selection_style();
+            {
+                LITEHTML_PERF_SCOPE("parse: collect_selection_styles");
+                collect_selection_styles(m_master_css);
+                collect_selection_styles(m_styles);
+                collect_selection_styles(m_user_css);
+                rebuild_selection_style();
+            }
 
-            // Apply parsed styles.
-            m_root->apply_stylesheet(m_styles);
+            {
+                LITEHTML_PERF_SCOPE("parse: apply_parsed_styles");
+                // Apply parsed styles.
+                m_root->apply_stylesheet(m_styles);
+            }
 
-            // Apply user styles if any
-            m_root->apply_stylesheet(m_user_css);
+            {
+                LITEHTML_PERF_SCOPE("parse: apply_user_styles");
+                // Apply user styles if any
+                m_root->apply_stylesheet(m_user_css);
+            }
 
-            // Initialize element::m_css
-            m_root->compute_styles();
+            {
+                LITEHTML_PERF_SCOPE("parse: compute_styles");
+                // Initialize element::m_css
+                m_root->compute_styles();
+            }
 
-            resolve_generated_quotes();
+            {
+                LITEHTML_PERF_SCOPE("parse: resolve_generated_quotes");
+                resolve_generated_quotes();
+            }
 
-            rebuild_render_tree();
+            {
+                LITEHTML_PERF_SCOPE("parse: rebuild_render_tree");
+                rebuild_render_tree();
+            }
         }
     }
 
