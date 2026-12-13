@@ -375,10 +375,10 @@ Tests: [logical-properties.htm](https://github.com/litehtml/litehtml-tests/blob/
 
 #### `direction`
 ⚠️ Partially supported — `ltr` and `rtl` are inherited and control table columns, flex axes, grid
-columns, logical inline properties and horizontal scrolling in overflow elements. Explicit `dir="ltr"`
-and `dir="rtl"` HTML attributes are supported as presentational hints; author CSS overrides them.
-RTL document viewport scrolling, `dir="auto"`, vertical writing modes and bidirectional text layout,
-shaping and reordering are not supported.
+columns, logical inline properties, list marker placement (inside/outside) and horizontal scrolling
+in overflow elements. Explicit `dir="ltr"` and `dir="rtl"` HTML attributes are supported as
+presentational hints; author CSS overrides them. RTL document viewport scrolling, `dir="auto"`,
+vertical writing modes and bidirectional text layout, shaping and reordering are not supported.
 
 #### `box-sizing`
 ✅ Supported — `content-box`, `border-box`.
@@ -789,7 +789,9 @@ no emphasis).
 ✅ Supported — `none` | `<url>`.
 
 Tests: [css21/list-style-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/list-style-001.htm),
-[css21/list-style-position-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/list-style-position-001.htm).
+[css21/list-style-position-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/list-style-position-001.htm),
+[rtl-list-markers.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-list-markers.htm),
+[rtl-list-markers-inside.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-list-markers-inside.htm).
 
 ---
 
