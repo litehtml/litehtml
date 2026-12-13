@@ -15,6 +15,7 @@
 #include "svg_paint.h"
 #include <memory>
 #include <functional>
+#include <optional>
 
 namespace litehtml
 {
@@ -26,6 +27,17 @@ namespace litehtml
         position                pos;
         int                     index;
         uint_ptr                font;
+    };
+
+    // Options of one text drawing call. `direction` holds the resolved bidi direction of the run; it is
+    // unset when litehtml has no resolved direction for the run and the container detects it on its own.
+    struct draw_text_opt
+    {
+        uint_ptr                     font = 0;
+        web_color                    color;
+        position                     pos;
+        const clipping*              clip = nullptr;
+        std::optional<css_direction> direction;
     };
 
     enum mouse_event
@@ -42,13 +54,12 @@ namespace litehtml
                                                litehtml::font_metrics* fm)                                       = 0;
         virtual void               delete_font(litehtml::uint_ptr hFont)                                         = 0;
         virtual pixel_t            text_width(const char* text, litehtml::uint_ptr hFont)                        = 0;
-        virtual void               draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
-                                             litehtml::web_color color, const litehtml::position& pos,
-                                             const litehtml::clipping* clip)                                     = 0;
+        virtual void               draw_text(litehtml::uint_ptr hdc, const char* text,
+                                             const litehtml::draw_text_opt& opt)                                 = 0;
         // Draws one text shadow behind text. Default no-op for containers without shadow support.
-        virtual void draw_text_shadow(litehtml::uint_ptr /*hdc*/, const char* /*text*/, litehtml::uint_ptr /*hFont*/,
-                                      const litehtml::position& /*pos*/, const litehtml::text_shadow_paint& /*shadow*/,
-                                      const litehtml::clipping* /*clip*/)
+        virtual void draw_text_shadow(litehtml::uint_ptr /*hdc*/, const char* /*text*/,
+                                      const litehtml::text_shadow_paint& /*shadow*/,
+                                      const litehtml::draw_text_opt& /*opt*/)
         {
         }
         virtual pixel_t            pt_to_px(float pt) const                                                      = 0;

@@ -132,6 +132,9 @@ namespace litehtml
 
         std::unique_ptr<std::vector<wrapped_text_fragment>> m_text_fragments;
         bool                                                m_is_text_fragment = false;
+        // Resolved bidi direction of this text run on the line it was placed on; a text fragment carries the
+        // direction resolved for its line item, a plain inline-text item the direction of the whole run.
+        css_direction m_text_direction = css_direction_ltr;
 
         void    update_height_dependency(uint64_t generation);
         void    mark_stale_subtree();
@@ -947,6 +950,14 @@ namespace litehtml
         void set_is_text_fragment(bool v)
         {
             m_is_text_fragment = v;
+        }
+        css_direction text_direction() const
+        {
+            return m_text_direction;
+        }
+        void set_text_direction(css_direction direction)
+        {
+            m_text_direction = direction;
         }
         void calc_document_size(litehtml::size& sz, pixel_t x = 0_px, pixel_t y = 0_px,
                                 bool transformed_ancestor = false, pixel_t* min_x = nullptr);

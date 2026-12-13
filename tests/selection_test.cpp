@@ -37,11 +37,10 @@ namespace
             last_cursor = cursor ? cursor : "";
         }
 
-        void draw_text(litehtml::uint_ptr /*hdc*/, const char* /*text*/, litehtml::uint_ptr /*hFont*/,
-                       litehtml::web_color color, const litehtml::position& /*pos*/,
-                       const litehtml::clipping* /*clip*/) override
+        void draw_text(litehtml::uint_ptr /*hdc*/, const char* /*text*/,
+                       const litehtml::draw_text_opt& opt) override
         {
-            text_colors.push_back(color);
+            text_colors.push_back(opt.color);
         }
 
         void draw_solid_fill(litehtml::uint_ptr /*hdc*/, const litehtml::background_layer& /*layer*/,

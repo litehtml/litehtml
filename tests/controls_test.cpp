@@ -116,11 +116,10 @@ namespace
             border_draws.push_back({borders, pos});
         }
 
-        void draw_text(litehtml::uint_ptr /*hdc*/, const char* text, litehtml::uint_ptr /*font*/,
-                       litehtml::web_color color, const litehtml::position& pos,
-                       const litehtml::clipping* /*clip*/) override
+        void draw_text(litehtml::uint_ptr /*hdc*/, const char* text,
+                       const litehtml::draw_text_opt& opt) override
         {
-            text_draws.push_back({text, color, pos});
+            text_draws.push_back({text, opt.color, opt.pos});
         }
     };
 

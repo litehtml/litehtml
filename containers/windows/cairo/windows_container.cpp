@@ -101,22 +101,20 @@ litehtml::pixel_t windows_container::text_width(const char* text, litehtml::uint
     return (litehtml::pixel_t) ret;
 }
 
-void windows_container::draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
-                                  litehtml::web_color color, const litehtml::position& pos,
-                                  const litehtml::clipping* clip)
+void windows_container::draw_text(litehtml::uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt)
 {
-    if(hFont)
+    if(opt.font)
     {
-        cairo_font* fnt = (cairo_font*) hFont;
+        cairo_font* fnt = (cairo_font*) opt.font;
         cairo_t*    cr  = (cairo_t*) hdc;
         cairo_save(cr);
 
-        apply_clip(cr, clip);
+        apply_clip(cr, opt.clip);
 
-        int x = pos.left();
-        int y = pos.bottom() - fnt->metrics().descent;
+        int x = opt.pos.left();
+        int y = opt.pos.bottom() - fnt->metrics().descent;
 
-        set_color(cr, color);
+        set_color(cr, opt.color);
         fnt->show_text(cr, x, y, text);
 
         cairo_restore(cr);

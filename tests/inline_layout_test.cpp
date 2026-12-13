@@ -35,10 +35,9 @@ namespace
             return cps * 8;
         }
 
-        void draw_text(litehtml::uint_ptr, const char* text, litehtml::uint_ptr, litehtml::web_color,
-                       const litehtml::position& pos, const litehtml::clipping*) override
+        void draw_text(litehtml::uint_ptr, const char* text, const litehtml::draw_text_opt& opt) override
         {
-            runs.push_back({text ? std::string(text) : std::string(), pos});
+            runs.push_back({text ? std::string(text) : std::string(), opt.pos});
         }
     };
 

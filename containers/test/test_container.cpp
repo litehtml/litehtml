@@ -135,11 +135,10 @@ pixel_t test_container::text_width(const char* text, uint_ptr hFont)
     return font->text_width(text);
 }
 
-void test_container::draw_text(uint_ptr hdc, const char* text, uint_ptr hFont, web_color color, const position& pos,
-                               const clipping* /*clip*/)
+void test_container::draw_text(uint_ptr hdc, const char* text, const draw_text_opt& opt)
 {
-    Font* font = (Font*) hFont;
-    font->draw_text(*(canvas*) hdc, text, color, (int) pos.x, (int) pos.y);
+    Font* font = (Font*) opt.font;
+    font->draw_text(*(canvas*) hdc, text, opt.color, (int) opt.pos.x, (int) opt.pos.y);
 }
 
 pixel_t test_container::pt_to_px(float pt) const

@@ -57,6 +57,11 @@ class container_cairo_pango : public container_cairo
     // Expensive font metrics are computed once per (family, size, style, weight).
     std::unordered_map<std::string, font_metrics_cache_entry> m_font_metrics_cache;
 
+    // Shapes a text run in the resolved bidi direction litehtml computed for it. Pango's own
+    // direction detection guesses from the first strong character, so a run of neutral characters
+    // (generated content like "[") stays LTR and loses UAX #9 glyph mirroring.
+    static void apply_text_direction(PangoLayout* layout, litehtml::css_direction direction);
+
   public:
     // cairo-ft keeps a process-wide cache of open FreeType faces that is not safe to use from
     // several threads at once (a face locked by one thread can be closed by another). Every
@@ -69,11 +74,9 @@ class container_cairo_pango : public container_cairo
                                    litehtml::font_metrics* fm) override;
     void               delete_font(litehtml::uint_ptr hFont) override;
     litehtml::pixel_t  text_width(const char* text, litehtml::uint_ptr hFont) override;
-    void draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont, litehtml::web_color color,
-                   const litehtml::position& pos, const litehtml::clipping* clip) override;
-    void draw_text_shadow(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
-                          const litehtml::position& pos, const litehtml::text_shadow_paint& shadow,
-                          const litehtml::clipping* clip) override;
+    void draw_text(litehtml::uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt) override;
+    void draw_text_shadow(litehtml::uint_ptr hdc, const char* text, const litehtml::text_shadow_paint& shadow,
+                          const litehtml::draw_text_opt& opt) override;
 
     // Lets a host application (e.g. a GTK-embedding container) mirror the
     // desktop's actual Xft/fontconfig antialiasing/hinting settings instead

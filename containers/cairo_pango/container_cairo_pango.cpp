@@ -494,21 +494,25 @@ static void draw_double_line(cairo_t* cr, litehtml::pixel_t x, litehtml::pixel_t
     cairo_stroke(cr);
 }
 
-void container_cairo_pango::draw_text_shadow(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
-                                             const litehtml::position& pos, const litehtml::text_shadow_paint& shadow,
-                                             const litehtml::clipping* clip)
+void container_cairo_pango::draw_text_shadow(litehtml::uint_ptr hdc, const char* text,
+                                             const litehtml::text_shadow_paint& shadow,
+                                             const litehtml::draw_text_opt&       opt)
 {
-    if(!hdc || !text || !*text || !hFont || shadow.color.alpha == 0)
+    if(!hdc || !text || !*text || !opt.font || shadow.color.alpha == 0)
     {
         return;
     }
     std::lock_guard<std::recursive_mutex> lock(text_mutex());
-    auto* fnt = reinterpret_cast<cairo_font*>(hFont);
+    auto* fnt = reinterpret_cast<cairo_font*>(opt.font);
     auto* cr  = reinterpret_cast<cairo_t*>(hdc);
 
     PangoLayout* layout = pango_cairo_create_layout(cr);
     pango_layout_set_font_description(layout, fnt->font);
     pango_layout_set_text(layout, text, -1);
+    if(opt.direction)
+    {
+        apply_text_direction(layout, *opt.direction);
+    }
 
     auto* font_options = get_font_options();
     if(font_options)
@@ -520,15 +524,15 @@ void container_cairo_pango::draw_text_shadow(litehtml::uint_ptr hdc, const char*
     PangoRectangle ink_rect, logical_rect;
     pango_layout_get_pixel_extents(layout, &ink_rect, &logical_rect);
 
-    const double base_x = static_cast<double>(pos.left()) + logical_rect.x + static_cast<double>(shadow.x);
-    const double base_y = static_cast<double>(pos.top()) + static_cast<double>(shadow.y);
+    const double base_x = static_cast<double>(opt.pos.left()) + logical_rect.x + static_cast<double>(shadow.x);
+    const double base_y = static_cast<double>(opt.pos.top()) + static_cast<double>(shadow.y);
     const double blur   = std::clamp(static_cast<double>(shadow.blur), 0.0, 64.0);
     const int    blur_radius = blur > 0.0 ? std::max(1, static_cast<int>(std::lround(blur / 2.0))) : 0;
 
     if(blur_radius == 0)
     {
         cairo_save(cr);
-        apply_clip(cr, clip);
+        apply_clip(cr, opt.clip);
         set_color(cr, shadow.color);
         cairo_move_to(cr, base_x, base_y);
         pango_cairo_update_layout(cr, layout);
@@ -565,7 +569,7 @@ void container_cairo_pango::draw_text_shadow(litehtml::uint_ptr hdc, const char*
     blur_a8_surface(mask, blur_radius);
 
     cairo_save(cr);
-    apply_clip(cr, clip);
+    apply_clip(cr, opt.clip);
     set_color(cr, shadow.color);
     cairo_mask_surface(cr, mask, base_x + ink_rect.x - pad, base_y + ink_rect.y - pad);
     cairo_restore(cr);
@@ -574,24 +578,35 @@ void container_cairo_pango::draw_text_shadow(litehtml::uint_ptr hdc, const char*
     g_object_unref(layout);
 }
 
-void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
-                                      litehtml::web_color color, const litehtml::position& pos,
-                                      const litehtml::clipping* clip)
+void container_cairo_pango::apply_text_direction(PangoLayout* layout, litehtml::css_direction direction)
+{
+    pango_layout_set_auto_dir(layout, FALSE);
+    PangoContext* ctx = pango_layout_get_context(layout);
+    pango_context_set_base_dir(ctx, direction == litehtml::css_direction_rtl ? PANGO_DIRECTION_RTL
+                                                                             : PANGO_DIRECTION_LTR);
+    pango_layout_context_changed(layout);
+}
+
+void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt)
 {
     std::lock_guard<std::recursive_mutex> lock(text_mutex());
-    auto* fnt = reinterpret_cast<cairo_font*>(hFont);
+    auto* fnt = reinterpret_cast<cairo_font*>(opt.font);
     auto* cr  = reinterpret_cast<cairo_t*>(hdc);
     cairo_save(cr);
 
-    apply_clip(cr, clip);
+    apply_clip(cr, opt.clip);
 
-    set_color(cr, color);
+    set_color(cr, opt.color);
 
-    litehtml::web_color decoration_color = color;
+    litehtml::web_color decoration_color = opt.color;
 
     PangoLayout* layout = pango_cairo_create_layout(cr);
     pango_layout_set_font_description(layout, fnt->font);
     pango_layout_set_text(layout, text, -1);
+    if(opt.direction)
+    {
+        apply_text_direction(layout, *opt.direction);
+    }
 
     auto* font_options = get_font_options();
     if(font_options)
@@ -603,10 +618,10 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
     PangoRectangle ink_rect, logical_rect;
     pango_layout_get_pixel_extents(layout, &ink_rect, &logical_rect);
 
-    litehtml::pixel_t text_baseline = pos.height - fnt->descent;
+    litehtml::pixel_t text_baseline = opt.pos.height - fnt->descent;
 
-    litehtml::pixel_t x = pos.left() + logical_rect.x;
-    litehtml::pixel_t y = pos.top();
+    litehtml::pixel_t x = opt.pos.left() + logical_rect.x;
+    litehtml::pixel_t y = opt.pos.top();
 
     cairo_move_to(cr, x, y);
     pango_cairo_update_layout(cr, layout);
@@ -616,7 +631,7 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
 
     if(fnt->underline || fnt->strikeout || fnt->overline)
     {
-        tw = text_width(text, hFont);
+        tw = text_width(text, opt.font);
     }
 
     if(!fnt->decoration_color.is_current_color)
@@ -634,20 +649,20 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
 
     if(fnt->underline)
     {
-        draw_funcs[fnt->decoration_style](cr, x, pos.top() + text_baseline + fnt->underline_position, tw,
+        draw_funcs[fnt->decoration_style](cr, x, opt.pos.top() + text_baseline + fnt->underline_position, tw,
                                           fnt->underline_thickness, draw_type::DRAW_UNDERLINE, decoration_color);
     }
 
     if(fnt->strikeout)
     {
-        draw_funcs[fnt->decoration_style](cr, x, pos.top() + text_baseline - fnt->strikethrough_position, tw,
+        draw_funcs[fnt->decoration_style](cr, x, opt.pos.top() + text_baseline - fnt->strikethrough_position, tw,
                                           fnt->strikethrough_thickness, draw_type::DRAW_STRIKETHROUGH,
                                           decoration_color);
     }
 
     if(fnt->overline)
     {
-        draw_funcs[fnt->decoration_style](cr, x, pos.top() + text_baseline - fnt->overline_position, tw,
+        draw_funcs[fnt->decoration_style](cr, x, opt.pos.top() + text_baseline - fnt->overline_position, tw,
                                           fnt->overline_thickness, draw_type::DRAW_OVERLINE, decoration_color);
     }
 

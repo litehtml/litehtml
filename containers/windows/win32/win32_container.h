@@ -32,8 +32,7 @@ class win32_container : public litehtml::document_container
     const char*       get_default_font_name() const override;
     litehtml::pixel_t get_default_font_size() const override;
     litehtml::pixel_t text_width(const char* text, uint_ptr hFont) override;
-    void              draw_text(uint_ptr hdc, const char* text, uint_ptr hFont, litehtml::web_color color,
-                                const litehtml::position& pos, const litehtml::clipping* clip) override;
+    void              draw_text(uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt) override;
     void              transform_text(std::string& text, litehtml::text_transform tt) override;
 
     litehtml::pixel_t pt_to_px(float pt) const override;

@@ -33,8 +33,7 @@ class windows_container : public container_cairo
                                    litehtml::font_metrics* fm) override;
     void               delete_font(litehtml::uint_ptr hFont) override;
     litehtml::pixel_t  text_width(const char* text, litehtml::uint_ptr hFont) override;
-    void        draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont, litehtml::web_color color,
-                          const litehtml::position& pos, const litehtml::clipping* clip) override;
+    void        draw_text(litehtml::uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt) override;
     std::string resolve_color(const std::string& color) const override;
 
     litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl, bool redraw_on_ready) override;

@@ -410,7 +410,7 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
     }
 
     const auto& text_shadows = el_parent->css().get_text_shadows();
-    auto draw_slice = [&](const char* slice_text, position pos) {
+    auto draw_slice = [&](const char* slice_text, position pos, css_direction text_direction) {
         pos.x += x;
         pos.y += y;
         pos.round();
@@ -448,6 +448,13 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
             doc->container()->draw_solid_fill(hdc, layer, background, clip_chain);
         }
 
+        draw_text_opt opt;
+        opt.font      = font;
+        opt.color     = color;
+        opt.pos       = pos;
+        opt.clip      = clip_chain;
+        opt.direction = text_direction;
+
         if(!text_shadows.empty())
         {
             // CSS Text Decor 3: paint shadows back-to-front (last in list underneath first).
@@ -458,10 +465,10 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
                 sp.y     = it->y.val();
                 sp.blur  = std::max(0_px, pixel_t(it->blur.val()));
                 sp.color = it->color.is_current_color ? color : it->color;
-                doc->container()->draw_text_shadow(hdc, slice_text, font, pos, sp, clip_chain);
+                doc->container()->draw_text_shadow(hdc, slice_text, sp, opt);
             }
         }
-        doc->container()->draw_text(hdc, slice_text, font, color, pos, clip_chain);
+        doc->container()->draw_text(hdc, slice_text, opt);
     };
 
     const std::string& full_text = display_text();
@@ -475,12 +482,12 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
             }
             const size_t      len   = std::min(frag.length, full_text.size() - frag.offset);
             const std::string slice = full_text.substr(frag.offset, len);
-            draw_slice(slice.c_str(), frag.item->pos());
+            draw_slice(slice.c_str(), frag.item->pos(), frag.item->text_direction());
         }
         return;
     }
 
-    draw_slice(full_text.c_str(), ri->pos());
+    draw_slice(full_text.c_str(), ri->pos(), ri->text_direction());
 }
 
 std::string litehtml::el_text::dump_get_name()

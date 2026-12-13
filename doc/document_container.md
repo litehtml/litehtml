@@ -9,8 +9,8 @@ public:
     virtual litehtml::uint_ptr  create_font(const font_description& descr, const document* doc, litehtml::font_metrics* fm) = 0;
     virtual void                delete_font(litehtml::uint_ptr hFont) = 0;
     virtual pixel_t             text_width(const char* text, litehtml::uint_ptr hFont) = 0;
-    virtual void                draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont, litehtml::web_color color, const litehtml::position& pos, const litehtml::clipping* clip) = 0;
-    virtual void                draw_text_shadow(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont, const litehtml::position& pos, const litehtml::text_shadow_paint& shadow, const litehtml::clipping* clip) {}
+    virtual void                draw_text(litehtml::uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt) = 0;
+    virtual void                draw_text_shadow(litehtml::uint_ptr hdc, const char* text, const litehtml::text_shadow_paint& shadow, const litehtml::draw_text_opt& opt) {}
     virtual pixel_t             pt_to_px(float pt) const = 0;
     virtual pixel_t             get_default_font_size() const = 0;
     virtual const char*         get_default_font_name() const = 0;
@@ -243,19 +243,36 @@ Returns the text width.
 
 ### draw_text
 ```cpp
-virtual void draw_text(uint_ptr hdc, const char* text, uint_ptr hFont, litehtml::web_color color, const litehtml::position& pos);
+virtual void draw_text(uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt);
 ```
 
-This function draw the text string.
+Draws one text run. The run is described by `draw_text_opt`:
+
+```cpp
+struct draw_text_opt
+{
+    uint_ptr                     font = 0;       // font handle created by create_font
+    web_color                    color;          // text color
+    position                     pos;            // run box, baseline at the bottom
+    const clipping*              clip = nullptr; // clip chain
+    std::optional<css_direction> direction;      // resolved bidi direction of the run, unset if unknown
+};
+```
+
+`direction` is the resolved bidi direction litehtml computed for the run (`css_direction_ltr` or
+`css_direction_rtl`). A container that shapes text should shape the run in that direction, so embedded RTL
+runs, neutral runs and UAX #9 glyph mirroring (a generated `[` is drawn as `]` in an RTL run) match a
+browser. When `direction` is unset, the container keeps its own direction detection, as for list markers
+and control text.
 
 ### draw_text_shadow
 ```cpp
-virtual void draw_text_shadow(uint_ptr hdc, const char* text, uint_ptr hFont, const litehtml::position& pos, const litehtml::text_shadow_paint& shadow, const litehtml::clipping* clip);
+virtual void draw_text_shadow(uint_ptr hdc, const char* text, const litehtml::text_shadow_paint& shadow, const litehtml::draw_text_opt& opt);
 ```
 
 Draws one `text-shadow` (CSS example: `text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);`). This function has a default empty implementation, so containers without shadow support keep working.
 
-litehtml calls this once per shadow, back to front (the first shadow in the CSS list is painted last, on top), before the matching [draw_text](#draw_text) call. `text`, `hFont` and `pos` are the same as for `draw_text`, and `shadow` holds the shadow in pixels:
+litehtml calls this once per shadow, back to front (the first shadow in the CSS list is painted last, on top), before the matching [draw_text](#draw_text) call. `text` and `opt` are the same as for `draw_text` (`opt.color` is unused, the shadow has its own color), and `shadow` holds the shadow in pixels:
 
 ```cpp
 struct text_shadow_paint
