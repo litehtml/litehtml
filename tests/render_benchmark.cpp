@@ -246,7 +246,7 @@ int main(int argc, char* argv[])
     }
     const std::string base_path = std::filesystem::path(opts.file).parent_path().string();
 
-    benchmark_container container(base_path, opts.width.value(), 720);
+    benchmark_container container(base_path, static_cast<int>(opts.width.value()), 720);
 
     if(opts.phases)
     {

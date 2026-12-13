@@ -470,7 +470,7 @@ namespace
         tag += " fill=\"" + svg_fill_value(fill) + "\"";
         if(remove_opacity)
         {
-            char opacity[8] = {};
+            char opacity[16] = {};
             std::snprintf(opacity, sizeof(opacity), "%.4g", fill.color.alpha / 255.0);
             tag += " fill-opacity=\"";
             tag += opacity;

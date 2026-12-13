@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <iomanip>
+#include <memory>
 #include <sstream>
 
 namespace litehtml
@@ -233,7 +234,7 @@ namespace litehtml
                 {
                     return nullptr;
                 }
-                auto node        = std::make_shared<math>();
+                auto node        = std::make_unique<math>();
                 node->op         = op;
                 node->tree_depth = std::max(left->tree_depth, right->tree_depth) + 1;
                 if(node->tree_depth > 128)

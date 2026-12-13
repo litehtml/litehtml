@@ -67,8 +67,8 @@ namespace litehtml
         bool is_background_layer_property(string_id name)
         {
             return is_one_of(name, _background_image_, _background_image_baseurl_, _background_position_x_,
-                             _background_position_y_, _background_size_, _background_repeat_,
-                             _background_attachment_, _background_origin_, _background_clip_);
+                             _background_position_y_, _background_size_, _background_repeat_, _background_attachment_,
+                             _background_origin_, _background_clip_);
         }
 
         bool is_mask_layer_property(string_id name)
@@ -586,8 +586,9 @@ namespace litehtml
         case _transform_:
             {
                 constexpr double kPi = 3.14159265358979323846;
+
                 auto parse_angle_rad = [&](const css_token& tok, double& rad) -> bool {
-                    if(tok.type == NUMBER && tok.n.number == 0.0f)
+                    if(tok.type == NUMBER && pixel_t(tok.n.number) == 0_px)
                     {
                         rad = 0.0;
                         return true;
@@ -641,8 +642,8 @@ namespace litehtml
                         {
                             return;
                         }
-                        const auto  function_name = lowcase(function.name());
-                        const auto& args          = function.value;
+                        const auto   function_name = lowcase(function.name());
+                        const auto&  args          = function.value;
                         transform_op op;
                         if(function_name == "translate")
                         {
@@ -663,7 +664,8 @@ namespace litehtml
                                 return;
                             }
                             op.type = transform_translate;
-                            if(!(function_name == "translatex" ? op.tx : op.ty).from_token(args[0], f_length_percentage))
+                            if(!(function_name == "translatex" ? op.tx : op.ty)
+                                    .from_token(args[0], f_length_percentage))
                             {
                                 return;
                             }
@@ -672,8 +674,7 @@ namespace litehtml
                             css_length tz(0);
                             if(args.size() != 5 || args[1].type != COMMA || args[3].type != COMMA ||
                                !op.tx.from_token(args[0], f_length_percentage) ||
-                               !op.ty.from_token(args[2], f_length_percentage) ||
-                               !tz.from_token(args[4], f_length))
+                               !op.ty.from_token(args[2], f_length_percentage) || !tz.from_token(args[4], f_length))
                             {
                                 return;
                             }
@@ -2197,16 +2198,40 @@ namespace litehtml
         }
         auto parse_x = [](const css_token& tok, css_length& out) -> bool {
             const auto id = tok.ident();
-            if(id == "left") { out = css_length(0, css_units_percentage); return true; }
-            if(id == "center") { out = css_length(50, css_units_percentage); return true; }
-            if(id == "right") { out = css_length(100, css_units_percentage); return true; }
+            if(id == "left")
+            {
+                out = css_length(0, css_units_percentage);
+                return true;
+            }
+            if(id == "center")
+            {
+                out = css_length(50, css_units_percentage);
+                return true;
+            }
+            if(id == "right")
+            {
+                out = css_length(100, css_units_percentage);
+                return true;
+            }
             return out.from_token(tok, f_length_percentage);
         };
         auto parse_y = [](const css_token& tok, css_length& out) -> bool {
             const auto id = tok.ident();
-            if(id == "top") { out = css_length(0, css_units_percentage); return true; }
-            if(id == "center") { out = css_length(50, css_units_percentage); return true; }
-            if(id == "bottom") { out = css_length(100, css_units_percentage); return true; }
+            if(id == "top")
+            {
+                out = css_length(0, css_units_percentage);
+                return true;
+            }
+            if(id == "center")
+            {
+                out = css_length(50, css_units_percentage);
+                return true;
+            }
+            if(id == "bottom")
+            {
+                out = css_length(100, css_units_percentage);
+                return true;
+            }
             return out.from_token(tok, f_length_percentage);
         };
         css_length ox(50, css_units_percentage);
@@ -2225,8 +2250,8 @@ namespace litehtml
         {
             const auto id0 = tokens[0].ident();
             const auto id1 = tokens[1].ident();
-            if((is_one_of(id0, "top", "bottom") || is_one_of(id1, "left", "right")) &&
-               parse_y(tokens[0], oy) && parse_x(tokens[1], ox))
+            if((is_one_of(id0, "top", "bottom") || is_one_of(id1, "left", "right")) && parse_y(tokens[0], oy) &&
+               parse_x(tokens[1], ox))
             {
                 // Swapped keyword order (e.g. "top left").
             } else if(!parse_x(tokens[0], ox) || !parse_y(tokens[1], oy))
@@ -3578,14 +3603,14 @@ namespace litehtml
 
     void style::add_parsed_property(string_id name, const property_value& propval)
     {
-        property_value value  = propval;
-        value.m_order         = ++m_next_order;
-        m_has_logical_inline  = m_has_logical_inline || is_logical_inline_property(name);
-        m_has_var_properties  = m_has_var_properties || value.m_has_var;
+        property_value value    = propval;
+        value.m_order           = ++m_next_order;
+        m_has_logical_inline    = m_has_logical_inline || is_logical_inline_property(name);
+        m_has_var_properties    = m_has_var_properties || value.m_has_var;
         m_has_background_layers = m_has_background_layers || is_background_layer_property(name);
         m_has_mask_layers       = m_has_mask_layers || is_mask_layer_property(name);
-        value.m_cascade_scope = m_cascade_scope;
-        value.m_cascade_rank  = m_cascade_rank;
+        value.m_cascade_scope   = m_cascade_scope;
+        value.m_cascade_rank    = m_cascade_rank;
 
         auto prop = m_properties.find(name);
         if(prop != m_properties.end())
