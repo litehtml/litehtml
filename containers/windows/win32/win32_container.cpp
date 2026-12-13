@@ -200,18 +200,17 @@ litehtml::pixel_t win32_container::text_width(const char* text, uint_ptr hFont)
     return size.cx;
 }
 
-void win32_container::draw_text(uint_ptr hdc, const char* text, uint_ptr hFont, web_color color, const position& pos,
-                                const litehtml::clipping* clip)
+void win32_container::draw_text(uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt)
 {
-    apply_clip((HDC) hdc, clip);
+    apply_clip((HDC) hdc, opt.clip);
 
-    HFONT oldFont = (HFONT) SelectObject((HDC) hdc, (HFONT) hFont);
+    HFONT oldFont = (HFONT) SelectObject((HDC) hdc, (HFONT) opt.font);
 
     SetBkMode((HDC) hdc, TRANSPARENT);
 
-    SetTextColor((HDC) hdc, RGB(color.red, color.green, color.blue));
+    SetTextColor((HDC) hdc, RGB(opt.color.red, opt.color.green, opt.color.blue));
 
-    RECT rcText = {pos.left(), pos.top(), pos.right(), pos.bottom()};
+    RECT rcText = {opt.pos.left(), opt.pos.top(), opt.pos.right(), opt.pos.bottom()};
     DrawText((HDC) hdc, utf8_to_utf16(text).c_str(), -1, &rcText, DT_SINGLELINE | DT_NOPREFIX | DT_BOTTOM | DT_NOCLIP);
 
     SelectObject((HDC) hdc, oldFont);

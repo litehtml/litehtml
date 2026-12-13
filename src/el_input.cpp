@@ -684,7 +684,12 @@ namespace litehtml
         {
             const auto tw = control_text::measure(*get_document(), font, text, 0, text.size());
             position   text_pos(pos.x - m_text_scroll, text_y, tw, line_h);
-            container->draw_text(hdc, text.c_str(), font, color, text_pos, &text_clipping);
+            draw_text_opt opt;
+            opt.font  = font;
+            opt.color = color;
+            opt.pos   = text_pos;
+            opt.clip  = &text_clipping;
+            container->draw_text(hdc, text.c_str(), opt);
         }
 
         const bool focused = get_document()->get_focused_element().get() == this;
@@ -709,7 +714,12 @@ namespace litehtml
         auto       th        = fm.height > 0_px ? fm.height : pos.height;
         const auto label     = control_text::centred_label(css(), pos.width, tw);
         position   text_pos(pos.x + label.x, pos.y + std::max(0_px, (pos.height - th) / 2_px), tw, th);
-        container->draw_text(hdc, text.c_str(), font, css().get_color(), text_pos, label_clipping);
+        draw_text_opt opt;
+        opt.font  = font;
+        opt.color = css().get_color();
+        opt.pos   = text_pos;
+        opt.clip  = label_clipping;
+        container->draw_text(hdc, text.c_str(), opt);
     }
 
     void el_input::draw_checkbox(uint_ptr hdc, const position& pos, const clipping* clip_chain)

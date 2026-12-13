@@ -126,7 +126,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `margin` (+ `-top/-right/-bottom/-left`) | ✅ | `auto` + length/% | ~250 |
 | `padding` (+ `-top/-right/-bottom/-left`) | ✅ | length/% | ~300 |
 | logical `padding`/`margin`/`inset`/`border`/size properties | ✅ | `-inline`/`-block` mappings (horizontal-tb, LTR/RTL) | logical-properties.htm, direction-logical.htm |
-| `direction` | ⚠️ | inherited `ltr` / `rtl` for tables, flex, grid and logical properties; text layout excluded | direction tests |
+| `direction` | ⚠️ | inherited `ltr` / `rtl` for tables, flex, grid, logical properties, RTL line ordering and run direction passed to the container | rtl-before-after.htm, rtl-inline-boxes.htm |
 | `box-sizing` | ✅ | 2 | 1 |
 | `z-index` | ✅ | `auto` + integer | ~37 |
 | `opacity` | ✅ | number / percentage, computed value clamped to `[0,1]` | opacity tests |
@@ -375,10 +375,18 @@ Tests: [logical-properties.htm](https://github.com/litehtml/litehtml-tests/blob/
 
 #### `direction`
 ⚠️ Partially supported — `ltr` and `rtl` are inherited and control table columns, flex axes, grid
-columns, logical inline properties, list marker placement (inside/outside) and horizontal scrolling
-in overflow elements. Explicit `dir="ltr"` and `dir="rtl"` HTML attributes are supported as
-presentational hints; author CSS overrides them. RTL document viewport scrolling, `dir="auto"`,
-vertical writing modes and bidirectional text layout, shaping and reordering are not supported.
+columns, logical inline properties, list marker placement (inside/outside), line item ordering
+(UAX #9 levels 1/2) and horizontal scrolling in overflow elements. The resolved bidi direction of every
+text run is passed to [draw_text](document_container.md#draw_text), so a shaping container orders
+embedded runs and mirrors characters like a browser (`[`/`]` around RTL text, generated content
+included). Explicit `dir="ltr"` and `dir="rtl"` HTML attributes are supported as presentational hints;
+author CSS overrides them. RTL document viewport scrolling, `dir="auto"`, vertical writing modes and
+full character-level bidirectional layout are not supported.
+
+Tests: [rtl-before-after.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-before-after.htm),
+[rtl-inline-boxes.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-inline-boxes.htm),
+[rtl-list-markers.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-list-markers.htm),
+[rtl-list-markers-inside.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-list-markers-inside.htm).
 
 #### `box-sizing`
 ✅ Supported — `content-box`, `border-box`.

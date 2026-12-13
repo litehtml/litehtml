@@ -20,8 +20,7 @@ class grid_test_container : public litehtml::document_container
     {
         return static_cast<int>(std::strlen(text)) * 8;
     }
-    void draw_text(litehtml::uint_ptr, const char*, litehtml::uint_ptr, litehtml::web_color, const litehtml::position&,
-                   const litehtml::clipping*) override
+    void draw_text(litehtml::uint_ptr, const char*, const litehtml::draw_text_opt&) override
     {
     }
     litehtml::pixel_t pt_to_px(float value) const override

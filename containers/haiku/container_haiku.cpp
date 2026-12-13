@@ -249,8 +249,7 @@ litehtml::pixel_t LiteHtmlView::text_width(const char* text, litehtml::uint_ptr 
     return fnt->StringWidth(text);
 }
 
-void LiteHtmlView::draw_text(litehtml::uint_ptr hdc, const char* text, litehtml::uint_ptr hFont,
-                             litehtml::web_color color, const litehtml::position& pos, const litehtml::clipping* clip)
+void LiteHtmlView::draw_text(litehtml::uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt)
 {
     // std::cout << "draw_text" << std::endl;
     if(!text)
@@ -261,12 +260,13 @@ void LiteHtmlView::draw_text(litehtml::uint_ptr hdc, const char* text, litehtml:
     {
         return;
     }
-    BFont* fnt = (BFont*) hFont;
+    BFont* fnt = (BFont*) opt.font;
 
-    // std::cout << "    left: " << +pos.left() << ", top: " << +pos.top() << std::endl;
-    // std::cout << "    RGBA: " << +color.red << "," << +color.green << "," << +color.blue << "," << +color.alpha <<
-    // std::endl; std::cout << "    Font size: " << +fnt->Size() << std::endl; std::cout << "    Text: " << text <<
-    // std::endl;
+    // std::cout << "    left: " << +opt.pos.left() << ", top: " << +opt.pos.top() << std::endl;
+    // std::cout << "    RGBA: " << +opt.color.red << "," << +opt.color.green << "," << +opt.color.blue << ","
+    //           << +opt.color.alpha << std::endl;
+    // std::cout << "    Font size: " << +fnt->Size() << std::endl;
+    // std::cout << "    Text: " << text << std::endl;
     BRect bounds(Bounds());
 
     // FillRect(bounds,B_SOLID_LOW);
@@ -277,9 +277,9 @@ void LiteHtmlView::draw_text(litehtml::uint_ptr hdc, const char* text, litehtml:
 
     font_height fh;
     fnt->GetHeight(&fh);
-    int baseline = fh.ascent + fh.descent;                  // + 10;
-    int leftbase = 0;                                       // 10;
-    MovePenTo(pos.left() + leftbase, pos.top() + baseline); // leftTop.x,leftTop.y);
+    int baseline = fh.ascent + fh.descent; // + 10;
+    int leftbase = 0;                      // 10;
+    MovePenTo(opt.pos.left() + leftbase, opt.pos.top() + baseline);
     SetFont(fnt);
     // SetFont(be_plain_font);
     rgb_color clr = ui_color(B_DOCUMENT_TEXT_COLOR);
@@ -290,10 +290,10 @@ void LiteHtmlView::draw_text(litehtml::uint_ptr hdc, const char* text, litehtml:
     clr.green = 40;
     */
 
-    clr.red   = color.red;
-    clr.green = color.green;
-    clr.blue  = color.blue;
-    clr.alpha = color.alpha;
+    clr.red   = opt.color.red;
+    clr.green = opt.color.green;
+    clr.blue  = opt.color.blue;
+    clr.alpha = opt.color.alpha;
 
     // std::cout << "    Final RGBA: " << +clr.red << "," << +clr.green << "," << +clr.blue << "," << +clr.alpha <<
     // std::endl;

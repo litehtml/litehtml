@@ -62,10 +62,10 @@ namespace
         return bidi_neutral;
     }
 
-    // Builds left-to-right visual ordering indices for an RTL paragraph line (UAX #9 level 1/2):
-    // base RTL items flow right-to-left, while embedded LTR runs (Latin/numbers, plus neutrals
-    // strictly between two LTR items) stay left-to-right within their RTL slot.
-    std::vector<size_t> compute_rtl_visual_order(const std::vector<litehtml::line_box_item>& items)
+    // Builds the UAX #9 levels of an RTL paragraph line (level 1/2): base RTL items flow right-to-left,
+    // while embedded LTR runs (Latin/numbers, plus neutrals strictly between two LTR items) stay
+    // left-to-right within their RTL slot. Odd levels are RTL, even levels are LTR.
+    std::vector<int> compute_rtl_bidi_levels(const std::vector<litehtml::line_box_item>& items)
     {
         const size_t n = items.size();
         std::vector<int> levels(n, 1);
@@ -109,9 +109,59 @@ namespace
             }
         }
 
-        // UAX #9 L2: reverse maximal contiguous runs at level >= 2 (none here: LTR stays in logical
-        // order relative to level 1), then reverse the whole line for base level 1, then reverse each
-        // level-2 run back to left-to-right visual order!
+        // Inline box boundaries are not text and carry no direction of their own. An inline element's
+        // start/continuation box belongs to its first content item and its end box to the last one, so
+        // they adopt that item's level and reverse together with the content they frame. Without this the
+        // box background/border is stretched over whatever happens to sit between the reordered markers.
+        for(size_t i = 0; i < n; ++i)
+        {
+            if(items[i].get_type() == litehtml::line_box_item::type_text_part)
+            {
+                continue;
+            }
+            if(items[i].get_type() == litehtml::line_box_item::type_inline_end)
+            {
+                size_t prev = i;
+                while(prev > 0 && items[prev - 1].get_type() != litehtml::line_box_item::type_text_part)
+                {
+                    --prev;
+                }
+                if(prev > 0)
+                {
+                    levels[i] = levels[prev - 1];
+                    continue;
+                }
+            }
+            size_t next = i + 1;
+            while(next < n && items[next].get_type() != litehtml::line_box_item::type_text_part)
+            {
+                ++next;
+            }
+            if(next < n)
+            {
+                levels[i] = levels[next];
+            } else
+            {
+                size_t prev = i;
+                while(prev > 0 && items[prev - 1].get_type() != litehtml::line_box_item::type_text_part)
+                {
+                    --prev;
+                }
+                if(prev > 0)
+                {
+                    levels[i] = levels[prev - 1];
+                }
+            }
+        }
+        return levels;
+    }
+
+    // UAX #9 L2: reverse the whole line for base level 1, then reverse each maximal level >= 2 run back
+    // to left-to-right visual order, so embedded LTR runs stay left-to-right in their RTL slot.
+    std::vector<size_t> compute_rtl_visual_order(const std::vector<int>& levels)
+    {
+        const size_t n = levels.size();
+
         std::vector<size_t> order(n);
         for(size_t i = 0; i < n; ++i)
         {
@@ -449,16 +499,37 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
     }
 
     // Reorder items visually when direction: rtl is active (keeping m_items in logical order so
-    // inline start/end box tracking remains balanced).
+    // inline start/end box tracking remains balanced). The resolved levels also tell every text run
+    // which base direction the container has to shape it with.
     std::vector<size_t> visual_order;
     if(m_direction == css_direction_rtl && !m_items.empty())
     {
-        visual_order = compute_rtl_visual_order(m_items);
-        pixel_t cur_x = m_left;
+        const std::vector<int> levels = compute_rtl_bidi_levels(m_items);
+        visual_order                 = compute_rtl_visual_order(levels);
+        pixel_t cur_x                = m_left;
         for(const size_t idx : visual_order)
         {
             m_items[idx].place_to(cur_x, m_top);
             cur_x += m_items[idx].width();
+        }
+        for(size_t i = 0; i < m_items.size(); ++i)
+        {
+            if(m_items[i].get_type() == line_box_item::type_text_part)
+            {
+                m_items[i].get_el()->set_text_direction(levels[i] % 2 != 0 ? css_direction_rtl : css_direction_ltr);
+            }
+        }
+    } else if(!m_items.empty())
+    {
+        // An LTR line keeps the logical item order. Resolving each run's own direction still matters:
+        // the container must shape embedded RTL runs (and mirror their characters) as RTL.
+        for(auto& item : m_items)
+        {
+            if(item.get_type() == line_box_item::type_text_part)
+            {
+                item.get_el()->set_text_direction(classify_item_bidi(item) == bidi_rtl ? css_direction_rtl
+                                                                                       : css_direction_ltr);
+            }
         }
     }
 

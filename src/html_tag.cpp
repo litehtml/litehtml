@@ -1780,8 +1780,12 @@ namespace litehtml
                     }
                     text_pos.width = tw;
                     text_pos.round();
-                    get_document()->container()->draw_text(hdc, marker_text.c_str(), lm.font, lm.color, text_pos,
-                                                           clip_chain);
+                    draw_text_opt opt;
+                    opt.font  = lm.font;
+                    opt.color = lm.color;
+                    opt.pos   = text_pos;
+                    opt.clip  = clip_chain;
+                    get_document()->container()->draw_text(hdc, marker_text.c_str(), opt);
                 }
             }
         } else
