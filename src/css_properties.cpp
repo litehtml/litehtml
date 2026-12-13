@@ -40,7 +40,7 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_overflow_x = compute_overflow(overflow_x, overflow_y);
     m_overflow_y = compute_overflow(overflow_y, overflow_x);
     m_text_align =
-        static_cast<text_align>(el->get_property<int>(_text_align_, true, text_align_left, offset(m_text_align)));
+        static_cast<text_align>(el->get_property<int>(_text_align_, true, text_align_start, offset(m_text_align)));
     m_vertical_align = static_cast<vertical_align>(
         el->get_property<int>(_vertical_align_, false, va_baseline, offset(m_vertical_align)));
     m_text_transform = static_cast<text_transform>(
@@ -762,12 +762,44 @@ void litehtml::css_properties::compute_font(const html_tag* el, const document::
     descr.emphasis_position    = m_text_emphasis_position;
 
     m_font_description = descr;
-    m_font             = doc->get_font(descr, &m_font_metrics);
+    if(el_parent)
+    {
+        const css_properties& parent_css = el_parent->css();
+        if(parent_css.get_font() && parent_css.get_font_description() == descr)
+        {
+            m_font         = parent_css.get_font();
+            m_font_metrics = parent_css.get_font_metrics();
+            return;
+        }
+    }
+    m_font = doc->get_font(descr, &m_font_metrics);
 }
 
 void litehtml::css_properties::compute_background(const html_tag* el, const document::ptr& doc)
 {
     m_bg.m_color = get_color_property(el, _background_color_, false, web_color::transparent, offset(m_bg.m_color));
+
+    if(!el->has_background_layers())
+    {
+        // No background layer declarations. Empty lists are treated as the initial values by
+        // background::get_layer(), so there is nothing else to compute.
+        m_bg.m_image.clear();
+        m_bg.m_baseurl.clear();
+        m_bg.m_position_x.clear();
+        m_bg.m_position_y.clear();
+        m_bg.m_size.clear();
+        m_bg.m_attachment.clear();
+        m_bg.m_repeat.clear();
+        m_bg.m_clip.clear();
+        m_bg.m_origin.clear();
+        return;
+    }
+
+    // The clip also applies to the last (color-only) layer.
+    m_bg.m_clip = el->get_property<int_vector>(_background_clip_, false, {background_box_border}, offset(m_bg.m_clip));
+
+    m_bg.m_image   = el->get_property<std::vector<image>>(_background_image_, false, {image()}, offset(m_bg.m_image));
+    m_bg.m_baseurl = el->get_property<std::string>(_background_image_baseurl_, false, "", offset(m_bg.m_baseurl));
 
     const css_size auto_auto(css_length::predef_value(background_size_auto),
                              css_length::predef_value(background_size_auto));
@@ -795,12 +827,8 @@ void litehtml::css_properties::compute_background(const html_tag* el, const docu
                                                      offset(m_bg.m_attachment));
     m_bg.m_repeat =
         el->get_property<int_vector>(_background_repeat_, false, {background_repeat_repeat}, offset(m_bg.m_repeat));
-    m_bg.m_clip = el->get_property<int_vector>(_background_clip_, false, {background_box_border}, offset(m_bg.m_clip));
     m_bg.m_origin =
         el->get_property<int_vector>(_background_origin_, false, {background_box_padding}, offset(m_bg.m_origin));
-
-    m_bg.m_image   = el->get_property<std::vector<image>>(_background_image_, false, {image()}, offset(m_bg.m_image));
-    m_bg.m_baseurl = el->get_property<std::string>(_background_image_baseurl_, false, "", offset(m_bg.m_baseurl));
 
     for(auto& image : m_bg.m_image)
     {
@@ -831,6 +859,22 @@ void litehtml::css_properties::compute_background(const html_tag* el, const docu
 
 void litehtml::css_properties::compute_mask(const html_tag* el, const document::ptr& doc)
 {
+    if(!el->has_mask_layers())
+    {
+        // No mask declarations. Empty lists are treated as the initial values by mask::get_layer().
+        m_mask.m_image.clear();
+        m_mask.m_baseurl.clear();
+        m_mask.m_position_x.clear();
+        m_mask.m_position_y.clear();
+        m_mask.m_size.clear();
+        m_mask.m_repeat.clear();
+        m_mask.m_origin.clear();
+        m_mask.m_clip.clear();
+        m_mask.m_mode.clear();
+        m_mask.m_composite.clear();
+        return;
+    }
+
     const css_size auto_auto(css_length::predef_value(background_size_auto),
                              css_length::predef_value(background_size_auto));
 

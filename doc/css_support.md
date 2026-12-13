@@ -17,6 +17,7 @@
   - [Table](#table)
   - [Generated content & counters](#generated-content--counters)
   - [UI & misc](#ui--misc)
+  - [Inline SVG](#inline-svg)
 - [Selectors](#selectors)
   - [Type & universal selectors](#type--universal-selectors)
   - [ID & class selectors](#id--class-selectors)
@@ -148,6 +149,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `text-shadow` | ✅ | see below | text-shadow tests |
 | `box-decoration-break` | ⚠️ | `slice`, `clone` (line and column breaks) | inline-background / decoration-break tests |
 | `color` | ✅ | any color | ~950 |
+| `fill` | ✅ | `<color>`, `none`, `url()` (inherited; inline `<svg>`) | svg tests |
 | `font` (+ `font-family/-size/-style/-weight`) | ✅ | see below | ~225 |
 | `font-variant` | ❌ | 2 | — |
 | `line-height` | ✅ | `normal` + number/length/% | ~89 |
@@ -697,11 +699,15 @@ Tests: [css21/text-align-001.htm](https://github.com/litehtml/litehtml-tests/blo
 Tests: [css21/text-indent-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-indent-004.htm).
 
 #### `text-transform`
-✅ Supported — `none`, `capitalize`, `uppercase`, `lowercase`. Case mapping is done by the container
-(`document_container::transform_text`); `capitalize` does not capitalize a word that continues text of a preceding
-inline element. Language-sensitive and one-to-many mappings (e.g. `ß` → `SS`) depend on the container.
+✅ Supported — `none`, `capitalize`, `uppercase`, `lowercase`. The engine decodes UTF-8 and delegates
+case mapping to the container (`document_container::transform_text`), so non-ASCII letters are mapped
+when the container uses a Unicode-aware mapper. `capitalize` treats a word that continues text of a
+preceding inline element as already started and does not capitalize it; an apostrophe inside a word
+does not start a new word. Language-sensitive and one-to-many mappings (e.g. `ß` → `SS`) depend on
+the container.
 
-Tests: [css21/text-transform-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-001.htm),
+Tests: [text-transform-unicode.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-transform-unicode.htm),
+[css21/text-transform-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-001.htm),
 [css21/text-transform-capitalize-003.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-capitalize-003.htm),
 [css21/text-transform-uppercase-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-uppercase-001.htm),
 [css21/text-transform-lowercase-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-transform-lowercase-001.htm),
@@ -1077,6 +1083,47 @@ consumed, so they have no effect on rendering (verified: identical output with/w
 
 ---
 
+### Inline SVG
+
+✅ Supported — inline `<svg>` elements are replaced inline-block boxes. litehtml does not parse the
+SVG tree itself: the element's source markup is handed to the container, whose implementation is
+responsible for parsing and painting it (`document_container::svg_load`, `svg_size`, `svg_draw`).
+Containers that keep the default callbacks leave the element blank.
+
+- The `width`/`height` HTML attributes are presentational hints for the CSS properties. Intrinsic
+  sizing comes from `svg_size`, normally derived from the root `width`/`height` and `viewBox`; CSS
+  `width`/`height`, `min-`/`max-` sizes, `display`, `opacity`, `transform` and clipping then treat
+  the element like any other replaced box.
+- `fill` is inherited and uses SVG paint syntax: a `<color>`, `none`, or `url()`; a URL with a
+  fallback color is not supported. The `fill` attribute is a presentational hint, so author rules
+  override it, and an invalid declaration keeps the attribute value. `currentColor` resolves to
+  the element's computed `color`. Inner shapes that set their own `fill` keep it; the computed
+  root paint only replaces the root fill. A color's alpha is applied through `fill-opacity` by the
+  container.
+- The computed `color` and `fill` are passed to `svg_draw`, so a container can repaint when they
+  change (for example on `:hover`). CSS `stroke` and the other SVG paint properties are not
+  recognized by litehtml; the container reads them from the markup.
+- The reference Cairo container rasterizes at the device scale, so inline SVG stays sharp on
+  fractional HiDPI displays.
+
+Limitations: only inline `<svg>` is supported (not `<img src="*.svg">`); litehtml does not support
+referencing an SVG `<mask>` from CSS `mask`; the feature set inside the markup (paths, shapes,
+gradients, text, filters, animation, scripting, external resources) depends on the container — the
+bundled nanosvg parser, for example, does not implement filters, animation, scripting or external
+references.
+
+Tests: `render/svg/` in the test suite — [svg-basic.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-basic.htm),
+[svg-intrinsic.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-intrinsic.htm),
+[svg-viewbox-meet.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-viewbox-meet.htm),
+[svg-viewbox-slice.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-viewbox-slice.htm),
+[svg-css-size.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-css-size.htm),
+[svg-hidpi.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-hidpi.htm),
+[svg-current-color-hover.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-current-color-hover.htm),
+[svg-fill.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-fill.htm),
+[svg-fill-hover.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-fill-hover.htm).
+
+---
+
 ## Selectors
 
 Supported selector types are listed below. See the next section for pseudo-classes/pseudo-elements.
@@ -1184,6 +1231,10 @@ their own:
 ### Pseudo-elements
 
 - ✅ `::before`, `::after` — generate boxes (single-colon `:before`/`:after` also accepted).
+- Generated `::before`/`::after` boxes are not DOM elements: they do not match selectors that do
+  not contain the matching pseudo-element, and they are excluded from child indexing by
+  `:first-child`, `:last-child`, `:only-child`, `:nth-child()`, `:nth-last-child()` and their
+  `of S` forms. Only rules whose selector includes `::before`/`::after` apply to them.
 - ✅ `::placeholder` — paints the placeholder text of text-like `<input>` controls (except `number`) and
   `<textarea>`. It generates no box; the built-in stylesheet sets `color: darkgray` and author rules
   (including `:focus::placeholder`) can override the colour and font.
@@ -1207,11 +1258,11 @@ their own:
 | `:link` | [css21/c21-pseud-link-000.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/c21-pseud-link-000.htm) |
 | `:active` | [css21/active-selector-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/active-selector-001.htm) |
 | `:hover` | [test6.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/test6.htm), [test27.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/test27.htm) |
-| `:enabled` | [pseudo-enabled.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/pseudo-enabled.htm) |
-| `::before` / `::after` | [text-before-after.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-before-after.htm), [counter.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/counter.htm) |
+| `:enabled`, `:disabled` | [pseudo-enabled.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/pseudo-enabled.htm), [pseudo-enabled-controls.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/pseudo-enabled-controls.htm) |
+| `::before` / `::after` | [text-before-after.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/text-before-after.htm), [counter.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/counter.htm), [structural-children-generated-content.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/structural-children-generated-content.htm) |
 | `::selection` | `tests/selection_test.cpp` (unit) |
 
-No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`, `:disabled`,
+No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`,
 `:where()`, `:nth-last-child()`, `:nth-last-of-type()`, `:only-child`, `:first-of-type`,
 `:last-of-type`, or `:only-of-type`.
 
@@ -1257,7 +1308,19 @@ supplied by the container (width, height, media type, resolution, color depth, �
 | `orientation` | discrete | `portrait` \| `landscape` |
 | `resolution` | range | `dpi` / `dpcm` / `dppx` / `x`, or `infinite` |
 | `color`, `color-index`, `monochrome` | range | `<integer>` |
+| `hover`, `any-hover` | discrete | `hover` \| `none` |
+| `pointer`, `any-pointer` | discrete | `fine` \| `coarse` \| `none` |
 | `device-width`, `device-height`, `device-aspect-ratio` | range | `<length>` / `<ratio>` (deprecated) |
+
+Length values accept the usual CSS length units; absolute and viewport units convert normally. A
+stylesheet is evaluated before the root element has computed styles, so font-relative units use
+initial values: `em` resolves against the container's default font size, and `rem` resolves against
+that same initial font size rather than the root element's `font-size`. `calc()` and the other math
+functions are not evaluated in media-query feature values.
+
+Interaction features are read from `document_container::get_media_features`; their default value
+is `none`, so a container that does not report its input device never matches
+`(hover: hover)`/`(pointer: fine)`.
 
 ### Syntax
 
@@ -1271,9 +1334,8 @@ supplied by the container (width, height, media type, resolution, color depth, �
 ### Not supported
 
 Unknown media features are treated as "general-enclosed" and never match, so modern features such
-as `prefers-*` (`prefers-color-scheme`, `prefers-reduced-motion`, …), `hover`, `pointer`,
-`any-hover`, `any-pointer`, `grid`, `update`, `scripting`, `display-mode`, `scan`, and
-`overflow-block`/`overflow-inline` are **not** supported.
+as `prefers-*` (`prefers-color-scheme`, `prefers-reduced-motion`, …), `grid`, `update`,
+`scripting`, `display-mode`, `scan`, and `overflow-block`/`overflow-inline` are **not** supported.
 
 ### Test coverage
 
@@ -1281,3 +1343,5 @@ as `prefers-*` (`prefers-color-scheme`, `prefers-reduced-motion`, …), `hover`,
 |---|---|
 | Media queries | [media.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/media.htm) |
 | Media dependencies | [css21/media-dependency-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/media-dependency-001.htm) … `media-dependency-017.htm` (17 files) |
+| Interaction features | [media-hover.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/media-hover.htm), [media-pointer.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/media-pointer.htm), [media-any-hover.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/media-any-hover.htm) |
+| Font-relative units | [media-rem-unit.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/media-rem-unit.htm) |

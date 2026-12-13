@@ -2,10 +2,12 @@
 #define LITEHTML_STYLESHEET_H
 
 #include <cstdint>
+#include <unordered_map>
 #include <utility>
 
 #include "css_selector.h"
 #include "css_tokenizer.h"
+#include "types.h"
 
 namespace litehtml
 {
@@ -80,6 +82,61 @@ namespace litehtml
         std::uint32_t order = 0;
     };
 
+    // string_id is an enum, so the hash of its underlying type is used for the selector lookup buckets.
+    struct string_id_hash
+    {
+        std::size_t operator()(string_id id) const noexcept
+        {
+            return std::hash<int>()(static_cast<int>(id));
+        }
+    };
+
+    // Indexes the selectors of one stylesheet by the constraint their right-most compound selector puts on the
+    // element itself. The style application then visits only the selectors that can match an element instead of
+    // the whole selector list, which is what makes the style computation of large style sheets expensive.
+    class selector_lookup
+    {
+      public:
+        using index_vector = std::vector<std::uint32_t>;
+        using bucket_map   = std::unordered_map<string_id, index_vector, string_id_hash>;
+
+        // Builds the index in the current selector order. That order is the cascade order in which the matched
+        // selectors have to be applied, so the selectors must not be reordered afterwards.
+        void build(const css_selector::vector& selectors);
+
+        void invalidate()
+        {
+            m_built = false;
+        }
+
+        bool built() const
+        {
+            return m_built;
+        }
+
+        // Fills out with the selectors that can match an element with the given tag, id, classes and attributes,
+        // in ascending (cascade) order. Every selector is reported at most once.
+        void candidates(string_id tag, string_id id, const std::vector<string_id>& classes,
+                        const string_map& attributes, index_vector& out) const;
+
+        // Selectors whose right-most compound selector holds a scope-limited ::selection pseudo-element.
+        const index_vector& selection_selectors() const
+        {
+            return m_selection_selectors;
+        }
+
+      private:
+        static const index_vector& find_bucket(const bucket_map& buckets, string_id key);
+
+        bucket_map   m_by_id;
+        bucket_map   m_by_class;
+        bucket_map   m_by_tag;
+        bucket_map   m_by_attr;
+        index_vector m_universal;
+        index_vector m_selection_selectors;
+        bool         m_built = false;
+    };
+
     class css
     {
         css_selector::vector m_selectors;
@@ -87,11 +144,19 @@ namespace litehtml
         css_layer m_outer_layer;
         // Origin scope of the declarations parsed by this stylesheet, see cascade_scope.
         std::uint32_t m_cascade_scope = cascade_scope_author;
+        // Selector index used by the style application. It is built by sort_selectors() because it depends on
+        // the selector order.
+        selector_lookup m_lookup;
 
       public:
         const css_selector::vector& selectors() const
         {
             return m_selectors;
+        }
+
+        const selector_lookup& lookup() const
+        {
+            return m_lookup;
         }
 
         void set_cascade_scope(std::uint32_t scope)
@@ -131,6 +196,7 @@ namespace litehtml
     {
         selector->m_order = static_cast<int>(m_selectors.size());
         m_selectors.push_back(selector);
+        m_lookup.invalidate();
     }
 
 } // namespace litehtml

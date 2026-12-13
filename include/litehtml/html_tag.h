@@ -127,6 +127,14 @@ namespace litehtml
         void         get_content_size(size& sz, pixel_t max_width) override;
         void         add_style(const style& style) override;
         const style* get_selection_style() const override;
+        bool         has_background_layers() const
+        {
+            return m_style.has_background_layers();
+        }
+        bool has_mask_layers() const
+        {
+            return m_style.has_mask_layers();
+        }
 
         bool              is_nth_child(const element::ptr& el, int num, int off, bool of_type,
                                        const css_selector::vector& selector_list) const override;

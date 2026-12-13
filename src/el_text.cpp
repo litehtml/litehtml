@@ -226,7 +226,8 @@ void litehtml::el_text::compute_styles(bool /*recursive*/)
         font = el_parent->css().get_font();
         fm   = el_parent->css().get_font_metrics();
     }
-    if(is_break() || !font)
+    const bool hidden = el_parent && el_parent->is_in_display_none_subtree();
+    if(is_break() || !font || hidden)
     {
         m_size.height = 0;
         m_size.width  = 0;

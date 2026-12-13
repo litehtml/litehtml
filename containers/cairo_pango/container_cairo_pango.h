@@ -45,6 +45,9 @@ class container_cairo_pango : public container_cairo
 {
     cairo_surface_t*      m_temp_surface;
     cairo_t*              m_temp_cr;
+    // One layout reused by text_width(). Creating a PangoLayout per measurement is a significant
+    // part of the style computation cost on text-heavy documents.
+    PangoLayout*          m_text_layout = nullptr;
     std::set<std::string> m_all_fonts;
     cairo_font_options_t* m_font_options = nullptr;
     // text_width measurements are expensive (Pango layout + itemization), and the same
