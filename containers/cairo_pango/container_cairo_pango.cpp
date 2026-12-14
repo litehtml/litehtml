@@ -506,7 +506,10 @@ void container_cairo_pango::draw_text_shadow(litehtml::uint_ptr hdc, const char*
     auto* fnt = reinterpret_cast<cairo_font*>(opt.font);
     auto* cr  = reinterpret_cast<cairo_t*>(hdc);
 
-    PangoLayout* layout = pango_cairo_create_layout(cr);
+    // Create the layout on the unscaled temporary context so Pango advances match text_width(),
+    // which measures in CSS pixels at the same context scale. The target context scales the
+    // painted glyphs to device resolution without changing their measured advance widths.
+    PangoLayout* layout = pango_cairo_create_layout(m_temp_cr);
     pango_layout_set_font_description(layout, fnt->font);
     pango_layout_set_text(layout, text, -1);
     if(opt.direction)
@@ -535,7 +538,6 @@ void container_cairo_pango::draw_text_shadow(litehtml::uint_ptr hdc, const char*
         apply_clip(cr, opt.clip);
         set_color(cr, shadow.color);
         cairo_move_to(cr, base_x, base_y);
-        pango_cairo_update_layout(cr, layout);
         pango_cairo_show_layout(cr, layout);
         cairo_restore(cr);
         g_object_unref(layout);
@@ -600,7 +602,10 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
 
     litehtml::web_color decoration_color = opt.color;
 
-    PangoLayout* layout = pango_cairo_create_layout(cr);
+    // Create the layout on the unscaled temporary context so Pango advances match text_width(),
+    // which measures in CSS pixels at the same context scale. The target context scales the
+    // painted glyphs to device resolution without changing their measured advance widths.
+    PangoLayout* layout = pango_cairo_create_layout(m_temp_cr);
     pango_layout_set_font_description(layout, fnt->font);
     pango_layout_set_text(layout, text, -1);
     if(opt.direction)
@@ -624,7 +629,6 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
     litehtml::pixel_t y = opt.pos.top();
 
     cairo_move_to(cr, x, y);
-    pango_cairo_update_layout(cr, layout);
     pango_cairo_show_layout(cr, layout);
 
     litehtml::pixel_t tw = 0;

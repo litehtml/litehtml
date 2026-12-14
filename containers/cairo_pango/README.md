@@ -105,7 +105,10 @@ void configure_text(container_cairo_pango& container)
 Choose options appropriate for the host environment. By default,
 `get_font_options()` returns `nullptr`; it can also be overridden to supply
 host-managed Cairo font options. These options are applied when drawing text,
-not by the separate font measurement callbacks.
+not by the separate font measurement callbacks. Drawing layouts are shaped at
+CSS-pixel scale and then painted through the target Cairo context, so a scaled
+context changes glyph resolution without changing advance widths: measured
+widths and drawn text stay aligned at every device scale factor.
 
 On construction, the container attempts to create a FreeType-backed
 PangoCairo font map and sets it as the default PangoCairo font map if available.
