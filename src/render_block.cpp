@@ -215,6 +215,23 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
 {
     containing_block_context self_size = calculate_containing_block_context(containing_block_size);
 
+    // A definite height clamped by min/max-height is the percentage base for the box's children.
+    if(is_one_of(self_size.height.type, containing_block_context::cbc_value_type_absolute,
+                 containing_block_context::cbc_value_type_percentage))
+    {
+        const pixel_t box_sizing = box_sizing_height();
+        pixel_t       height     = self_size.height.value - box_sizing;
+        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+        {
+            height = std::max(height, self_size.min_height.value);
+        }
+        if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
+        {
+            height = std::min(height, self_size.max_height.value);
+        }
+        self_size.height.value = height + box_sizing;
+    }
+
     // A width clamped by min/max-width still reports the width its content takes without the clamp
     const bool clamped = self_size.width.type != containing_block_context::cbc_value_type_absolute && !second_pass &&
                          !is_root() && self_size.unclamped_render_width != self_size.render_width.value;
