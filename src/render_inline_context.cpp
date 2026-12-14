@@ -787,6 +787,11 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                 if(el->css().get_box_decoration_break() == box_decoration_break_clone)
                 {
                     cloned_width += el->get_intrinsic_min_size().width;
+                } else
+                {
+                    // The inline box's left edge stays on the line with the content that follows it,
+                    // so it belongs to the current unbreakable run.
+                    min_run_width += el->content_offset_left();
                 }
                 line_max_width += el->get_intrinsic_max_size().width;
                 line_height     = std::max(line_height, el->get_intrinsic_min_size().height);
@@ -799,6 +804,11 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                 if(el->css().get_box_decoration_break() == box_decoration_break_clone)
                 {
                     cloned_width -= el->get_intrinsic_min_size().width;
+                } else
+                {
+                    min_run_width += el->content_offset_right();
+                    m_intrinsic_min_size.width =
+                        std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
                 }
                 break;
             }
