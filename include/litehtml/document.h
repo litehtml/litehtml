@@ -97,6 +97,10 @@ namespace litehtml
         bool m_has_fixed_boxes = false;
         // Non-zero translations are part of m_pos after a render with transforms.
         bool m_translations_applied = false;
+        // Number of container paint transforms currently active while drawing. It is updated by
+        // render_item::draw_element_layer around push_transform()/pop_transform() and is copied
+        // into clipping regions so a container can clip in the establishing element's coordinate space.
+        int m_paint_transform_depth = 0;
         // Bumped by every change that can affect the layout, the bounds or the drawing order.
         uint64_t m_state_generation = 0;
         // Inputs and result of the last successful render, used by render_if_needed().
@@ -164,6 +168,19 @@ namespace litehtml
         // image used by the layout finished loading.
         void      invalidate_layout_cache();
         void      draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip);
+        // Number of container paint transforms active for the subtree being drawn.
+        int paint_transform_depth() const noexcept
+        {
+            return m_paint_transform_depth;
+        }
+        void enter_paint_transform() noexcept
+        {
+            ++m_paint_transform_depth;
+        }
+        void exit_paint_transform() noexcept
+        {
+            --m_paint_transform_depth;
+        }
         web_color get_def_color() const
         {
             return m_def_color;

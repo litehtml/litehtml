@@ -469,7 +469,8 @@ namespace litehtml
         const auto& selection_fg = focused ? web_color::white : text;
         const auto  bold_font    = select_bold_font(*this);
 
-        clipping listbox_clipping(pos, border_radiuses{}, clip_chain);
+        clipping listbox_clipping(pos, border_radiuses{}, clip_chain, true, true,
+                                  get_document()->paint_transform_depth());
 
         pixel_t y = pos.y - m_scroll_pos;
         for(const auto& row : rows)
@@ -673,7 +674,8 @@ namespace litehtml
         position   text_pos(pos.x, pos.y + std::max(0_px, (pos.height - line_h) / 2_px),
                             std::max(0_px, pos.width - arrow_w - 2_px), line_h);
 
-        clipping select_clipping(pos, border_radiuses{}, clip_chain);
+        clipping select_clipping(pos, border_radiuses{}, clip_chain, true, true,
+                                 get_document()->paint_transform_depth());
         if(!text.empty())
         {
             draw_text_opt opt;

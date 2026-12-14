@@ -152,6 +152,16 @@ Limitations: only inline `<svg>` is supported (not `<img src="image.svg">`); ext
 resources referenced by the SVG, filters, animation and scripting are not implemented by
 nanosvg. Parsed images live for the lifetime of the container.
 
+## CSS transforms and clipping
+
+The container implements `push_transform`/`pop_transform` by composing the matrix into the Cairo
+CTM and by remembering the CTM that was active before every push. `apply_clip` builds each
+clipping region under the CTM that region's `transform_depth()` refers to, so a transformed
+descendant is clipped by an ancestor's `overflow:hidden` box instead of by a transformed copy of
+that box, while the `overflow:hidden` clip of a transformed element follows that element. Pure
+`translate*` transforms are applied by litehtml to the element position after layout and do not
+use these hooks.
+
 ## Opacity
 
 The container implements `push_opacity`/`pop_opacity` with

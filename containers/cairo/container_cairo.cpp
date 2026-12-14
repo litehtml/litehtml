@@ -940,24 +940,31 @@ void container_cairo::pop_opacity(litehtml::uint_ptr hdc)
 void container_cairo::push_transform(litehtml::uint_ptr hdc, const litehtml::transform_matrix& matrix)
 {
     auto* cr = reinterpret_cast<cairo_t*>(hdc);
-    if(!cr)
+    if(cr)
     {
-        return;
+        // The CTM before composing the matrix is the coordinate space of transform depth
+        // m_ctm_stack.size(); clipping regions established at that depth are applied in it.
+        cairo_matrix_t ctmm;
+        cairo_get_matrix(cr, &ctmm);
+        m_ctm_stack.push_back(ctmm);
+        cairo_save(cr);
+        cairo_matrix_t cm;
+        cairo_matrix_init(&cm, matrix.xx, matrix.yx, matrix.xy, matrix.yy, matrix.x0, matrix.y0);
+        cairo_transform(cr, &cm);
     }
-    cairo_save(cr);
-    cairo_matrix_t cm;
-    cairo_matrix_init(&cm, matrix.xx, matrix.yx, matrix.xy, matrix.yy, matrix.x0, matrix.y0);
-    cairo_transform(cr, &cm);
 }
 
 void container_cairo::pop_transform(litehtml::uint_ptr hdc)
 {
     auto* cr = reinterpret_cast<cairo_t*>(hdc);
-    if(!cr)
+    if(cr)
     {
-        return;
+        cairo_restore(cr);
+        if(!m_ctm_stack.empty())
+        {
+            m_ctm_stack.pop_back();
+        }
     }
-    cairo_restore(cr);
 }
 
 static double srgb_to_linear(double channel)
@@ -1287,8 +1294,24 @@ void container_cairo::transform_text(std::string& text, litehtml::text_transform
 
 void container_cairo::apply_clip(cairo_t* cr, const litehtml::clipping* clip)
 {
+    if(!cr || !clip)
+    {
+        return;
+    }
+
     litehtml::clipping::apply(clip, [cr, this](const litehtml::clipping& region) {
         const auto& pos = region.pos();
+
+        // A region established before transforms were pushed must be applied in the coordinate
+        // space it was created in, not in the current (transformed) one.
+        cairo_matrix_t saved_matrix{};
+        const bool     use_snapshot = region.transform_depth() < m_ctm_stack.size();
+        if(use_snapshot)
+        {
+            cairo_get_matrix(cr, &saved_matrix);
+            cairo_set_matrix(cr, &m_ctm_stack[region.transform_depth()]);
+        }
+
         if(region.clips_x() && region.clips_y())
         {
             rounded_rectangle(cr, pos, region.radius());
@@ -1302,6 +1325,11 @@ void container_cairo::apply_clip(cairo_t* cr, const litehtml::clipping* clip)
                             region.clips_y() ? pos.height.value() : bottom - top);
         }
         cairo_clip(cr);
+
+        if(use_snapshot)
+        {
+            cairo_set_matrix(cr, &saved_matrix);
+        }
     });
 }
 

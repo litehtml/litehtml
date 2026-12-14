@@ -25,11 +25,14 @@ namespace
         std::string                                  clicked;
         std::vector<litehtml::web_color>             fills;
         std::vector<std::vector<litehtml::position>> fill_clips;
+        std::vector<std::vector<int>>                fill_clip_depths;
         std::vector<int>                             fill_depths;
         std::vector<float>                           opacity_pushes;
         int                                          opacity_depth = 0;
         std::vector<litehtml::mix_blend_mode>        blend_pushes;
         int                                          blend_depth = 0;
+        std::vector<litehtml::transform_matrix>      transform_pushes;
+        int                                          transform_depth = 0;
         // Layer and fill calls in order: "blend", "/blend", "opacity", "/opacity", "fill"
         std::vector<std::string> layer_events;
 
@@ -44,9 +47,20 @@ namespace
             fill_depths.push_back(opacity_depth);
             layer_events.emplace_back("fill");
             fill_clips.emplace_back();
+            fill_clip_depths.emplace_back();
             litehtml::clipping::apply(clip, [this](const litehtml::clipping& region) {
                 fill_clips.back().push_back(region.pos());
+                fill_clip_depths.back().push_back(region.transform_depth());
             });
+        }
+        void push_transform(litehtml::uint_ptr, const litehtml::transform_matrix& matrix) override
+        {
+            transform_pushes.push_back(matrix);
+            ++transform_depth;
+        }
+        void pop_transform(litehtml::uint_ptr) override
+        {
+            --transform_depth;
         }
         void push_opacity(litehtml::uint_ptr, float opacity) override
         {
@@ -1122,6 +1136,71 @@ int main()
                         wheel.front().scroll_box.y == 213_px && wheel.front().scroll_box.width == 132_px &&
                         wheel.front().scroll_box.height == 108_px,
                     "fixed scroll damage reports the padding box in document coordinates");
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}#clip{overflow:hidden;width:100px;height:60px;border-radius:10px}"
+            "#kid{width:80px;height:40px;transform:scale(2);background:#ff0000}</style>"
+            "<div id=clip><div id=kid></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.transform_pushes.size() == 1 && container.transform_depth == 0,
+                    "a scaled element is drawn through one balanced push_transform/pop_transform pair");
+        ok &= check(container.fill_clip_depths.size() == 1 && container.fill_clip_depths.front().size() == 1 &&
+                        container.fill_clip_depths.front().front() == 0 &&
+                        container.fill_clips.front().front() == position(0, 0, 100, 60),
+                    "an ancestor overflow clip keeps depth 0 and document coordinates inside the transform");
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}#outer{width:100px;height:60px;transform:rotate(10deg);overflow:hidden}"
+            "#kid{width:200px;height:40px;background:#ff0000}</style>"
+            "<div id=outer><div id=kid></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.transform_pushes.size() == 1,
+                    "a rotated overflow container draws through one transform pair");
+        ok &= check(container.fill_clip_depths.size() == 1 && container.fill_clip_depths.front().size() == 1 &&
+                        container.fill_clip_depths.front().front() == 1,
+                    "the overflow clip of a transformed element is established inside its transform");
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}#clip{overflow:hidden;width:120px;height:80px}"
+            "#a{width:100px;height:60px;transform:rotate(5deg);overflow:hidden}"
+            "#b{width:80px;height:40px;transform:scale(1.5);background:#ff0000}</style>"
+            "<div id=clip><div id=a><div id=b></div></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.transform_pushes.size() == 2 && container.transform_depth == 0,
+                    "nested transforms push and pop in balance");
+        ok &= check(container.fill_clip_depths.size() == 1 &&
+                        container.fill_clip_depths.front() == std::vector<int>{1, 0},
+                    "nested clipping chains carry depths 1 and 0, innermost region first");
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}#clip{overflow:hidden;width:100px;height:60px}"
+            "#kid{width:80px;height:40px;background:#ff0000}</style>"
+            "<div id=clip><div id=kid></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.transform_pushes.empty() && container.fill_clip_depths.size() == 1 &&
+                        container.fill_clip_depths.front().size() == 1 &&
+                        container.fill_clip_depths.front().front() == 0,
+                    "without transforms every clip region keeps depth 0");
     }
 
     return ok ? 0 : 1;

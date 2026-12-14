@@ -268,7 +268,8 @@ namespace litehtml
             m_first_line = lines.empty() ? 0 : lines.size() - 1;
         }
 
-        clipping text_clipping(pos, border_radiuses{}, clip_chain);
+        clipping text_clipping(pos, border_radiuses{}, clip_chain, true, true,
+                               get_document()->paint_transform_depth());
 
         if(show_placeholder)
         {

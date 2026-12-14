@@ -250,6 +250,11 @@ element. A list containing any other function is instead painted through the con
 using the untransformed box, and redraw culling is disabled for that element's subtree. The point a
 non-translation transform maps around is selected with [`transform-origin`](#transform-origin).
 
+Overflow clipping is applied in the coordinate space of the box that establishes it: a transformed
+descendant is cropped by an ancestor's `overflow:hidden` box without its rotate/scale distorting the
+clip, and an `overflow:hidden` element that is itself transformed has its clip follow its transform.
+Nested transformed clipping ancestors compose without including descendant transforms.
+
 Non-replaced inline boxes are not transformable. Internal table boxes and captions are not supported
 by this implementation's atomic painting path; transform a wrapping block instead. A declaration
 containing an unsupported or invalid function is ignored as a whole; supported functions in that

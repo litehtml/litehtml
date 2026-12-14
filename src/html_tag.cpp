@@ -1302,7 +1302,7 @@ namespace litehtml
             slice_window += margins{reach, reach, first ? reach : 0_px, last ? reach : 0_px};
         }
         slice_window.round();
-        clipping slice_clip(slice_window, {}, clip_chain);
+        clipping slice_clip(slice_window, {}, clip_chain, true, true, get_document()->paint_transform_depth());
         if(sliced_box)
         {
             clip_chain = &slice_clip;

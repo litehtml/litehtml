@@ -118,6 +118,9 @@ class container_cairo : public litehtml::document_container
     std::vector<float> m_opacity_stack;
     // Blend mode of the currently open blend groups, innermost last.
     std::vector<litehtml::mix_blend_mode> m_blend_stack;
+    // Cairo CTM captured before each pushed transform; m_ctm_stack[depth] is the coordinate space
+    // in which clipping regions of that transform depth were established.
+    std::vector<cairo_matrix_t> m_ctm_stack;
 
     struct mask_group_state
     {

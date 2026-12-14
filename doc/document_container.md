@@ -662,8 +662,13 @@ It maps `(x, y)` to `(xx * x + xy * y + x0, yx * x + yy * y + y0)`. The matrix a
 component.
 
 The default implementation does nothing, so a container that cannot transform draws such elements
-untransformed. Clip rectangles passed to draw callbacks remain in document coordinates; while a
-transform is active, apply them in device space or convert them to the transformed coordinate system.
+untransformed. Clip regions passed to draw callbacks remain in document coordinates and carry
+`clipping::transform_depth()`, the number of transforms that were active when the region was
+established. A container that implements `push_transform` must apply every clip region in the
+coordinate space of that depth: the coordinates of `clipping::pos()` are not affected by a
+descendant's paint transform. Remember the CTM that is active before every push (a simple stack
+makes `stack[depth]` the space of each region) and build each clip path under the remembered CTM
+of the region's depth, then restore the current CTM (see the [clipping](#clipping) example).
 
 ### pop_transform
 ```cpp
@@ -671,9 +676,10 @@ virtual void pop_transform(uint_ptr hdc);
 ```
 
 Ends the transformation started by the matching [push_transform](#push_transform) call and restores
-the drawing state saved by it. With Cairo, `push_transform` maps to `cairo_save()` followed by
-`cairo_matrix_init()` and `cairo_transform()` with `(xx, yx, xy, yy, x0, y0)`, and `pop_transform` to
-`cairo_restore()`; see `containers/cairo/container_cairo.cpp`.
+the drawing state saved by it. With Cairo, `push_transform` maps to `cairo_get_matrix()` (remembering
+the CTM for clipping), `cairo_save()`, `cairo_matrix_init()` and `cairo_transform()` with
+`(xx, yx, xy, yy, x0, y0)`, and `pop_transform` to `cairo_restore()` and dropping the remembered CTM;
+see `containers/cairo/container_cairo.cpp`.
 
 A painted transform affects painting only: layout and hit testing keep using the untransformed box,
 and redraw culling is disabled for the transformed element's subtree. Only the pure `translate*` path
@@ -779,10 +785,11 @@ public:
 
     clipping() = default;
     explicit clipping(const position& pos, const border_radiuses& bdr_radius, const clipping* parent = nullptr,
-                      bool clip_x = true, bool clip_y = true) noexcept;
+                      bool clip_x = true, bool clip_y = true, int transform_depth = 0) noexcept;
 
     const position&        pos() const noexcept;
     const border_radiuses& radius() const noexcept;
+    int                    transform_depth() const noexcept;
     const clipping*        parent() const noexcept;
     bool                   clips_x() const noexcept;
     bool                   clips_y() const noexcept;
@@ -794,12 +801,25 @@ public:
 ```
 
 The pointer is ```nullptr``` when nothing has to be clipped. The chain is only valid for the duration
-of the draw call. A typical implementation clips the Cairo context with every node of the chain:
+of the draw call. `pos()` and `radius()` are in document coordinates. `transform_depth()` is the
+number of transforms that were active (through `push_transform()`) when the region was established:
+a transformed child must not distort an ancestor's clip box, while the clip box of a transformed
+element must move with that element. A typical implementation clips the Cairo context with every
+node of the chain in the coordinate space the container had at that depth:
 
 ```cpp
 void container::apply_clip(cairo_t* cr, const litehtml::clipping* clip)
 {
     litehtml::clipping::apply(clip, [cr, this](const litehtml::clipping& region) {
+        // m_ctm_stack is filled in push_transform(): m_ctm_stack[depth] is the CTM that was
+        // active when regions of that transform depth were established.
+        cairo_matrix_t saved;
+        const bool use_snapshot = region.transform_depth() < m_ctm_stack.size();
+        if (use_snapshot) {
+            cairo_get_matrix(cr, &saved);
+            cairo_set_matrix(cr, &m_ctm_stack[region.transform_depth()]);
+        }
+
         const auto& pos = region.pos();
         if (region.clips_x() && region.clips_y()) {
             rounded_rectangle(cr, pos, region.radius());
@@ -812,9 +832,18 @@ void container::apply_clip(cairo_t* cr, const litehtml::clipping* clip)
                             region.clips_y() ? pos.height.value() : bottom - top);
         }
         cairo_clip(cr);
+
+        if (use_snapshot) {
+            cairo_set_matrix(cr, &saved);
+        }
     });
 }
 ```
+
+Do not use `cairo_save()`/`cairo_restore()` around the temporary matrix change: restoring the Cairo
+state also restores the clip. `cairo_set_matrix()` restores the CTM without removing the clip, which
+Cairo stores in device space. A container that does not implement `push_transform()` never fills
+the stack, so every region is applied in the current CTM as before.
 
 Note that litehtml already accounts for CSS overflow and containing block rules: an element with
 ```position:absolute``` is not clipped by the overflow of ancestors between it and its containing

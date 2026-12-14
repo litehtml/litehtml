@@ -650,7 +650,8 @@ namespace litehtml
         }
         m_text_scroll = std::max(0_px, m_text_scroll);
 
-        clipping      text_clipping(pos, border_radiuses{}, clip_chain);
+        clipping text_clipping(pos, border_radiuses{}, clip_chain, true, true,
+                               get_document()->paint_transform_depth());
         const pixel_t text_y = pos.y + std::max(0_px, (pos.height - line_h) / 2_px);
 
         size_t selection_start = std::min(data.selection_start, data.selection_end);
@@ -729,7 +730,8 @@ namespace litehtml
             return;
         }
         auto*    container = get_document()->container();
-        clipping checkbox_clipping(pos, border_radiuses{}, clip_chain);
+        clipping checkbox_clipping(pos, border_radiuses{}, clip_chain, true, true,
+                                   get_document()->paint_transform_depth());
         container->draw_checkbox_marker(hdc, pos, web_color(255, 255, 255), &checkbox_clipping);
     }
 
@@ -814,7 +816,8 @@ namespace litehtml
                     clip_box.width  += ri->padding_left() + ri->padding_right();
                     clip_box.height += ri->padding_top() + ri->padding_bottom();
                 }
-                clipping label_clipping(clip_box, border_radiuses{}, clip_chain);
+                clipping label_clipping(clip_box, border_radiuses{}, clip_chain, true, true,
+                                        get_document()->paint_transform_depth());
                 draw_button_label(hdc, pos, &label_clipping);
             }
             break;
