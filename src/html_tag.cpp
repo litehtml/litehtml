@@ -1781,10 +1781,13 @@ namespace litehtml
                     text_pos.width = tw;
                     text_pos.round();
                     draw_text_opt opt;
-                    opt.font  = lm.font;
-                    opt.color = lm.color;
-                    opt.pos   = text_pos;
-                    opt.clip  = clip_chain;
+                    opt.font      = lm.font;
+                    opt.color     = lm.color;
+                    opt.pos       = text_pos;
+                    opt.clip      = clip_chain;
+                    // The trailing dot is a neutral character, so the marker text must be shaped with
+                    // the item's direction: RTL renders "1." as ".1".
+                    opt.direction = m_css->get_direction();
                     get_document()->container()->draw_text(hdc, marker_text.c_str(), opt);
                 }
             }

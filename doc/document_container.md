@@ -262,8 +262,9 @@ struct draw_text_opt
 `direction` is the resolved bidi direction litehtml computed for the run (`css_direction_ltr` or
 `css_direction_rtl`). A container that shapes text should shape the run in that direction, so embedded RTL
 runs, neutral runs and UAX #9 glyph mirroring (a generated `[` is drawn as `]` in an RTL run) match a
-browser. When `direction` is unset, the container keeps its own direction detection, as for list markers
-and control text.
+browser. List markers are drawn as runs in the list item's direction, which reorders the neutral `"."`
+suffix of ordered list counters in RTL (`.1` instead of `1.`). When `direction` is unset, the container
+keeps its own direction detection, as for form control text.
 
 ### draw_text_shadow
 ```cpp

@@ -379,14 +379,17 @@ columns, logical inline properties, list marker placement (inside/outside), line
 (UAX #9 levels 1/2) and horizontal scrolling in overflow elements. The resolved bidi direction of every
 text run is passed to [draw_text](document_container.md#draw_text), so a shaping container orders
 embedded runs and mirrors characters like a browser (`[`/`]` around RTL text, generated content
-included). Explicit `dir="ltr"` and `dir="rtl"` HTML attributes are supported as presentational hints;
-author CSS overrides them. RTL document viewport scrolling, `dir="auto"`, vertical writing modes and
-full character-level bidirectional layout are not supported.
+included). List marker text is shaped with the list item's direction as well, which reorders the
+neutral counter suffix of ordered lists (`.1` instead of `1.` in RTL). Explicit `dir="ltr"` and
+`dir="rtl"` HTML attributes are supported as presentational hints; author CSS overrides them. RTL
+document viewport scrolling, `dir="auto"`, vertical writing modes and full character-level
+bidirectional layout are not supported.
 
 Tests: [rtl-before-after.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-before-after.htm),
 [rtl-inline-boxes.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-inline-boxes.htm),
 [rtl-list-markers.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-list-markers.htm),
-[rtl-list-markers-inside.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-list-markers-inside.htm).
+[rtl-list-markers-inside.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-list-markers-inside.htm),
+[rtl-list-markers-text.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/rtl-list-markers-text.htm).
 
 #### `box-sizing`
 ✅ Supported — `content-box`, `border-box`.
