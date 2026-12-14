@@ -137,6 +137,8 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `visibility` | ⚠️ | 3 | ~16 |
 | `vertical-align` | ✅ | 8 | ~52 |
 | `background` (+ longhands) | ⚠️ | see below | ~500 |
+| `object-fit` | ✅ | 5 replacing-content values | object-fit tests |
+| `object-position` | ⚠️ | 1–2-value `<position>` keywords/lengths/percentages | object-fit tests |
 | `mask` (+ longhands) | ⚠️ | see below | 11 |
 | `border` (+ longhands) | ✅ | see below | ~1200 |
 | `border-radius` | ✅ | length/% (1–4 / 1–4) | 0 |
@@ -177,8 +179,8 @@ tables. The separate rendering suite remains the golden-image regression check.
 Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`,
 `unicode-bidi`,
 `transition`, `animation`, `filter`, `clip-path`,
-`perspective`, `transform-style`, `transform-box`, `backface-visibility`,
-`object-fit` … (everything else not listed above).
+`perspective`, `transform-style`, `transform-box`, `backface-visibility` …
+(everything else not listed above).
 
 ---
 
@@ -1117,6 +1119,26 @@ Tests: [css21/cursor-002.htm](https://github.com/litehtml/litehtml-tests/blob/ma
 `slider-horizontal`, `square-button`, `textarea`, `menulist-button`) are parsed but never
 consumed, so they have no effect on rendering (verified: identical output with/without
 `appearance`).
+
+#### `object-fit`
+
+✅ Supported — applies to replaced images (`<img>` and `<input type="image">`). Values:
+`fill` (initial), `contain`, `cover`, `none`, and `scale-down`. The concrete object is fitted
+inside the content box (honouring padding, border and `box-sizing`); every value except `fill`
+preserves the intrinsic aspect ratio. `cover` and `none` overflow is clipped to the content box,
+and border radii clip the image as well. `object-fit` is paint-only: the element's layout box and
+intrinsic sizing rules are unchanged. Inline `<svg>` uses the container `svg_draw` path and is
+not affected.
+
+#### `object-position`
+
+⚠️ Partial — initial `50% 50%`; supports 1–2-value `<position>` syntax with keywords, lengths and
+percentages (the same grammar as `background-position`). Percentages resolve against the
+remaining space (`content box - concrete object size`); lengths are measured from the content
+box's top-left edge. 3-/4-value edge-offset syntax (such as `right 10px bottom 20px`) is not
+supported.
+
+Tests: `render/object-fit/` in the test suite.
 
 ---
 

@@ -85,6 +85,9 @@ namespace litehtml
         std::optional<uint_ptr> m_list_style_image_id;
         background              m_bg;
         mask                    m_mask;
+        object_fit              m_object_fit = object_fit_fill;
+        // Empty means the initial 50% 50%, avoiding an allocation for the common case.
+        length_vector           m_object_position;
         box_decoration_break    m_box_decoration_break = box_decoration_break_slice;
         box_shadow_vector       m_box_shadows;
         size_vector             m_box_shadow_offsets;
@@ -314,6 +317,9 @@ namespace litehtml
 
         const mask& get_mask() const;
         void        set_mask(const mask& mMask);
+
+        object_fit           get_object_fit() const;
+        const length_vector& get_object_position() const;
 
         pixel_t get_font_size() const;
         void    set_font_size(pixel_t mFontSize);
@@ -828,6 +834,16 @@ namespace litehtml
     inline void css_properties::set_mask(const mask& mMask)
     {
         m_mask = mMask;
+    }
+
+    inline object_fit css_properties::get_object_fit() const
+    {
+        return m_object_fit;
+    }
+
+    inline const length_vector& css_properties::get_object_position() const
+    {
+        return m_object_position;
     }
 
     inline pixel_t css_properties::get_font_size() const

@@ -4,6 +4,7 @@
 #include "document_container.h"
 #include "html.h"
 #include "html_microsyntaxes.h"
+#include "image_fit.h"
 #include "render_control.h"
 #include <algorithm>
 
@@ -763,10 +764,17 @@ namespace litehtml
         {
             return;
         }
+        const auto fit = css().get_object_fit();
         background_layer layer;
-        layer.clip_box    = pos;
-        layer.origin_box  = pos;
-        layer.border_box  = pos;
+        layer.clip_box   = pos;
+        layer.origin_box = pos;
+        if(fit != object_fit_fill)
+        {
+            size intrinsic_size;
+            get_document()->container()->get_image_size(*m_image_id, intrinsic_size);
+            layer.origin_box = calc_object_fit_box(pos, intrinsic_size, fit, css().get_object_position());
+        }
+        layer.border_box = pos;
         layer.border_box += ri->get_paddings();
         layer.border_box += ri->get_borders();
         layer.repeat      = background_repeat_no_repeat;

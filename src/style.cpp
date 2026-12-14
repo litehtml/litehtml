@@ -263,6 +263,7 @@ namespace litehtml
 
         {_caption_side_,           caption_side_strings                },
         {_mix_blend_mode_,         mix_blend_mode_strings              },
+        {_object_fit_,             object_fit_strings                  },
         {_container_type_,         container_type_strings              },
 
         {_box_decoration_break_,   box_decoration_break_strings        },
@@ -830,6 +831,7 @@ namespace litehtml
         case _caption_side_:
         case _container_type_:
         case _mix_blend_mode_:
+        case _object_fit_:
 
             if(auto index = m_valid_values.at(name).value_index(ident); index.has_value())
             {
@@ -1075,6 +1077,18 @@ namespace litehtml
 
         case _background_position_:
             parse_background_position(value, important);
+            break;
+
+        // object-position = <position>  https://drafts.csswg.org/css-images-3/#the-object-position
+        case _object_position_:
+            {
+                css_length x, y;
+                int        index = 0;
+                if(parse_bg_position(value, index, x, y, true) && index == static_cast<int>(value.size()))
+                {
+                    add_parsed_property(name, property_value(length_vector{x, y}, important));
+                }
+            }
             break;
 
         case _background_size_:

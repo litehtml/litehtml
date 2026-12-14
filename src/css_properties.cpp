@@ -453,6 +453,17 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
 
     m_box_decoration_break = static_cast<box_decoration_break>(el->get_property<int>(
         _box_decoration_break_, false, box_decoration_break_slice, offset(m_box_decoration_break)));
+
+    m_object_fit = static_cast<object_fit>(
+        el->get_property<int>(_object_fit_, false, object_fit_fill, offset(m_object_fit)));
+    const length_vector empty_object_position;
+    m_object_position = el->get_property<length_vector>(_object_position_, false, empty_object_position,
+                                                        offset(m_object_position));
+    for(auto& pos : m_object_position)
+    {
+        doc->cvt_units(pos, m_font_metrics, 0_px);
+    }
+
     compute_background(el, doc);
     compute_mask(el, doc);
     compute_box_shadow(el, doc);
