@@ -192,6 +192,7 @@ table {
 	border-bottom-color:black;
 	border-right-color:black;
 	box-sizing: border-box;
+	text-align: initial;
 }
 
 tbody {
@@ -266,6 +267,40 @@ table[align=right] {
 table[align=center] {
    margin-left: auto;
    margin-right: auto;
+}
+
+/* HTML alignment containers (WHATWG HTML 15.3.9): center/right/left align direct
+   block children when author styles do not override horizontal margins. */
+center > table:not([align]),
+td[align=center] > table:not([align]),
+th[align=center] > table:not([align]),
+div[align=center] > table:not([align]),
+center > div,
+td[align=center] > div,
+th[align=center] > div,
+div[align=center] > div {
+	margin-left: auto;
+	margin-right: auto;
+}
+
+td[align=right] > table:not([align]),
+th[align=right] > table:not([align]),
+div[align=right] > table:not([align]),
+td[align=right] > div,
+th[align=right] > div,
+div[align=right] > div {
+	margin-left: auto;
+	margin-right: 0;
+}
+
+td[align=left] > table:not([align]),
+th[align=left] > table:not([align]),
+div[align=left] > table:not([align]),
+td[align=left] > div,
+th[align=left] > div,
+div[align=left] > div {
+	margin-left: 0;
+	margin-right: auto;
 }
 
 /* The legacy `rules` attribute (HTML 4.01 11.2.6) draws the inner borders of a table through the
