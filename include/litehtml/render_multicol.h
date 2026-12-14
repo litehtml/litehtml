@@ -45,6 +45,12 @@ namespace litehtml
 
         void calc_used_columns(const containing_block_context& self_size);
 
+        // The x offset of a column in the content box coordinate space. Columns are ordered from the
+        // inline-start edge, so the first column is the rightmost one in RTL.
+        pixel_t column_left(int column) const;
+        // The column the shift `dx` moves an atom into.
+        int column_of_shift(pixel_t dx) const;
+
       public:
         explicit render_item_multicol(std::shared_ptr<element> src_el) :
             render_item_block_context(std::move(src_el))

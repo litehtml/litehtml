@@ -88,16 +88,24 @@ namespace
     }
 
     constexpr int max_used_column_count = 1000;
-
-    int column_of(pixel_t dx, pixel_t step)
-    {
-        if(step <= 0_px)
-        {
-            return 0;
-        }
-        return static_cast<int>(std::lround(static_cast<double>(dx.value() / step.value())));
-    }
 } // namespace
+
+litehtml::pixel_t litehtml::render_item_multicol::column_left(int column) const
+{
+    const int slot = css().get_direction() == css_direction_rtl ? m_column_count - 1 - column : column;
+    return slot * (m_column_width + m_column_gap);
+}
+
+int litehtml::render_item_multicol::column_of_shift(pixel_t dx) const
+{
+    const pixel_t step = m_column_width + m_column_gap;
+    if(step <= 0_px)
+    {
+        return 0;
+    }
+    const int slot = static_cast<int>(std::lround(static_cast<double>(dx.value() / step.value())));
+    return css().get_direction() == css_direction_rtl ? m_column_count - 1 - slot : slot;
+}
 
 void litehtml::render_item_multicol::calc_used_columns(const containing_block_context& self_size)
 {
@@ -174,8 +182,6 @@ litehtml::pixel_t litehtml::render_item_multicol::calc_column_height(const std::
 int litehtml::render_item_multicol::distribute_atoms(const std::vector<fragment_atom>& atoms, pixel_t column_height,
                                                      pixel_t top, fragment_shifts& shifts) const
 {
-    const pixel_t step = m_column_width + m_column_gap;
-
     column_filler filler(this);
     for(const auto& atom : atoms)
     {
@@ -185,7 +191,7 @@ int litehtml::render_item_multicol::distribute_atoms(const std::vector<fragment_
         {
             list.resize(atom.index + 1);
         }
-        list[atom.index].dx = (filler.columns() - 1) * step;
+        list[atom.index].dx = column_left(filler.columns() - 1);
         list[atom.index].dy = top + new_top - atom.top;
     }
     return filler.columns();
@@ -205,9 +211,8 @@ void litehtml::render_item_multicol::build_fragment_boxes(render_item& item, con
     }
     item.last_fragment_shift(shifts, last);
 
-    const pixel_t step      = m_column_width + m_column_gap;
-    const int     first_col = column_of(first.dx, step);
-    const int     last_col  = column_of(last.dx, step);
+    const int     first_col = column_of_shift(first.dx);
+    const int     last_col  = column_of_shift(last.dx);
 
     const pixel_t border_left   = item.border_left() + item.padding_left();
     const pixel_t border_top    = item.border_top() + item.padding_top();
@@ -250,7 +255,7 @@ void litehtml::render_item_multicol::build_fragment_boxes(render_item& item, con
                     if(found != shifts.end() && atom.index < found->second.size())
                     {
                         const auto& shift = found->second[atom.index];
-                        if(column_of(shift.dx, step) == col)
+                        if(column_of_shift(shift.dx) == col)
                         {
                             box_bottom = std::max(box_bottom, atom.bottom + shift.dy + cloned_edge(atom, &item, false) +
                                                                   border_bottom);
@@ -258,7 +263,7 @@ void litehtml::render_item_multicol::build_fragment_boxes(render_item& item, con
                     }
                 }
             }
-            position box(col * step + x - border_left - new_x, box_top - new_y,
+            position box(column_left(col) + x - border_left - new_x, box_top - new_y,
                          item.pos().width + border_left + border_right, box_bottom - box_top);
             box.round();
             boxes.push_back(box);
@@ -366,7 +371,6 @@ litehtml::pixel_t litehtml::render_item_multicol::layout_columns(bool           
     {
         const css_border& rule    = css().get_column_rule();
         const pixel_t     rule_w  = std::max(0_px, pixel_t(rule.width.val()));
-        const pixel_t     step    = m_column_width + m_column_gap;
         const bool        visible = rule_w > 0_px && rule.style > border_style_hidden && rule.color.alpha != 0;
         const pixel_t     rule_height =
             definite_height > 0_px ? std::max(column_height, definite_height - top) : column_height;
@@ -374,7 +378,8 @@ litehtml::pixel_t litehtml::render_item_multicol::layout_columns(bool           
         {
             for(int col = 1; col < columns; ++col)
             {
-                const pixel_t center = col * step - m_column_gap / 2;
+                const pixel_t center =
+                    std::min(column_left(col - 1), column_left(col)) + m_column_width + m_column_gap / 2;
                 m_rule_boxes.emplace_back(center - rule_w / 2, top, rule_w, rule_height);
             }
         }

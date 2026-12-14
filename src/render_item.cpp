@@ -3167,7 +3167,7 @@ void litehtml::render_item::clip_to_first_column(const fragment_shifts& shifts, 
 {
     fragment_shift first;
     fragment_shift last;
-    if(!first_fragment_shift(shifts, first) || !last_fragment_shift(shifts, last) || last.dx <= first.dx)
+    if(!first_fragment_shift(shifts, first) || !last_fragment_shift(shifts, last) || first.dx == last.dx)
     {
         return; // no content of its own, or the whole content is in one column
     }
