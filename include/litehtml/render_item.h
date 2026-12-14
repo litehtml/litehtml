@@ -159,6 +159,7 @@ namespace litehtml
                                      pixel_t* min_x, const finalize_options* options);
         void apply_translation();
         containing_block_context calculate_containing_block_context(const containing_block_context& cb_context) const;
+        containing_block_context content_box_for_children(const containing_block_context& containing_block_size) const;
         void                     calc_cb_length(const css_length& len, pixel_t percent_base,
                                                 containing_block_context::typed_pixel& out_value) const;
         void                     calc_cb_width(const css_length& len, pixel_t percent_base,

@@ -70,16 +70,7 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
                                                               const containing_block_context& containing_block_size,
                                                               formatting_context*             fmt_ctx)
 {
-    containing_block_context self_size = containing_block_size;
-    if(self_size.height.type != containing_block_context::cbc_value_type_auto)
-    {
-        // Flex items resolve percentages against the container's content box.
-        self_size.height.value = std::max(0_px, self_size.height.value - box_sizing_height());
-        if(src_el()->get_document()->mode() == quirks_mode)
-        {
-            self_size.quirks_height = self_size.height;
-        }
-    }
+    containing_block_context self_size = content_box_for_children(containing_block_size);
 
     bool    is_row_direction    = true;
     bool    reverse             = false;

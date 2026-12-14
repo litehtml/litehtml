@@ -21,6 +21,8 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
 {
     std::shared_ptr<render_item> last_margin_el;
 
+    const auto child_size = content_box_for_children(self_size);
+
     pixel_t ret_width   = 0_px;
     pixel_t child_top   = 0_px;
     pixel_t last_margin = 0_px;
@@ -39,19 +41,19 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
 
         if(el->src_el()->css().get_float() != float_none)
         {
-            auto rw   = place_float(el, child_top, self_size, fmt_ctx);
+            auto rw   = place_float(el, child_top, child_size, fmt_ctx);
             ret_width = std::max(ret_width, rw);
         } else if(el->src_el()->css().get_display() != display_none)
         {
             if(el->src_el()->css().get_position() == element_position_absolute ||
                el->src_el()->css().get_position() == element_position_fixed)
             {
-                el->render(0_px, child_top, self_size, fmt_ctx);
+                el->render(0_px, child_top, child_size, fmt_ctx);
             } else
             {
                 child_top           = fmt_ctx->get_cleared_top(el, child_top);
                 pixel_t child_left  = 0_px;
-                pixel_t child_width = self_size.render_width;
+                pixel_t child_width = child_size.render_width;
                 pixel_t top_margin  = m_margins.top;
 
                 el->calc_outlines(self_size.width);
@@ -91,7 +93,7 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                     if(!el->css().get_width().is_predefined())
                     {
                         el_width =
-                            el->css().get_width().calc_percent(self_size.render_width) + el->render_offset_width();
+                            el->css().get_width().calc_percent(child_size.render_width) + el->render_offset_width();
                     }
 
                     formatting_context::el_position el_pos;
@@ -99,7 +101,7 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                     el_pos.el_pos.y        = child_top;
                     el_pos.el_pos.width    = el_width;
                     el_pos.el_pos.height   = el->get_intrinsic_min_size().height;
-                    el_pos.container_width = self_size.render_width;
+                    el_pos.container_width = child_size.render_width;
                     el_pos.el_margins      = el->get_margins();
                     auto new_pos           = fmt_ctx->place_to_left(el_pos);
                     if(new_pos.found)
@@ -113,11 +115,11 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                             top_margin = m_margins.top;
                         }
                     }
-                    rw  = el->render(new_pos.left, new_pos.top, self_size.new_width(new_pos.width), fmt_ctx);
-                    rw += self_size.render_width.value - new_pos.width;
+                    rw  = el->render(new_pos.left, new_pos.top, child_size.new_width(new_pos.width), fmt_ctx);
+                    rw += child_size.render_width.value - new_pos.width;
                 } else
                 {
-                    rw = el->render(child_left, child_top, self_size.new_width(child_width), fmt_ctx);
+                    rw = el->render(child_left, child_top, child_size.new_width(child_width), fmt_ctx);
                 }
 
                 pixel_t auto_margin = el->calc_auto_margins(child_width);
@@ -134,7 +136,7 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
 
                 if(el->src_el()->css().get_position() == element_position_relative)
                 {
-                    el->apply_relative_shift(self_size);
+                    el->apply_relative_shift(child_size);
                 }
             }
         }

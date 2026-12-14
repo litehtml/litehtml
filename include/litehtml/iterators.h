@@ -21,7 +21,8 @@ namespace litehtml
     {
         iterator_item_type_child,
         iterator_item_type_start_parent,
-        iterator_item_type_end_parent
+        iterator_item_type_end_parent,
+        iterator_item_type_out_of_flow
     };
 
     class elements_iterator

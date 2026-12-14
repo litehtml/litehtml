@@ -117,7 +117,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | Property | Status | Values (supported count) | Tests |
 |---|---|---|---|
 | `display` | ⚠️ | includes `contents`, `grid` and `inline-grid` | ~45 |
-| `position` | ✅ | 4 | ~290 |
+| `position` | ⚠️ | 4 + `sticky` (layout only) | ~290 |
 | `float` | ✅ | 3 | ~170 |
 | `clear` | ✅ | 4 | ~35 |
 | `width` / `height` | ✅ | `auto` + length/% + intrinsic sizes | ~1100 |
@@ -203,11 +203,21 @@ Tests: [flex/display-flex-001.htm](https://github.com/litehtml/litehtml-tests/bl
 [flex/flexbox_stf-inline-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_stf-inline-block.htm).
 
 #### `position`
-✅ Supported — `static`, `relative`, `absolute`, `fixed`. (`sticky` is not recognized.)
+✅ Supported — `static`, `relative`, `absolute`, `fixed`.
+
+⚠️ Partial support — `sticky` is recognized as an in-flow positioned box: it establishes a
+containing block for absolutely positioned descendants and creates a stacking context. Scroll-time
+sticky offsets and clamping are not implemented.
+
+Absolutely and fixed positioned children are out of flow: they do not make a block container with
+inline content establish a block formatting context or wrap its inline siblings in anonymous blocks.
 
 Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-descendant-pr485.htm),
 [fixed-scroll-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-scroll-pr485.htm),
-[flex/abspos-autopos-htb-ltr.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/abspos-autopos-htb-ltr.htm).
+[flex/abspos-autopos-htb-ltr.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/abspos-autopos-htb-ltr.htm),
+[sticky-containing-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/sticky-containing-block.htm),
+[sticky-stacking-context.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/sticky-stacking-context.htm),
+[inline-out-of-flow-percentage-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/inline-out-of-flow-percentage-height.htm).
 
 #### `transform`
 
@@ -303,7 +313,9 @@ these properties, even though litehtml does.
 
 Percentage heights of in-flow boxes use automatic sizing when their containing block's height is
 indefinite. In quirks mode, eligible auto-height blocks can be skipped, but flex containers remain
-boundaries. Definite percentage heights, including zero, are applied.
+boundaries. Definite percentage heights, including zero, are applied. In block and inline formatting
+contexts, descendant percentage heights resolve against the containing block's content box, so a
+`border-box` parent's padding and border are excluded.
 
 On a table cell, `height` is a minimum row height: the row grows to the declared height but never
 shrinks below the cell's content. This also applies to empty cells (their backgrounds and borders
@@ -314,7 +326,8 @@ Tests: [table-1-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/
 [css21/width-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/width-001.htm),
 [flex/percentage-heights-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/percentage-heights-004.htm),
 [intrinsic-sizing-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/intrinsic-sizing-width.htm),
-[intrinsic-sizing-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/intrinsic-sizing-height.htm).
+[intrinsic-sizing-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/intrinsic-sizing-height.htm),
+[box-sizing-content-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/box-sizing-content-height.htm).
 
 #### `min-width`, `min-height`
 ✅ Supported — `auto` | `<length-percentage>` | `min-content` | `max-content` |
@@ -394,7 +407,13 @@ Tests: [rtl-before-after.htm](https://github.com/litehtml/litehtml-tests/blob/ma
 #### `box-sizing`
 ✅ Supported — `content-box`, `border-box`.
 
-Tests: [flex-box-sizing.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex-box-sizing.htm).
+A definite `border-box` height includes padding and borders; descendant percentage heights still
+resolve against the box's content area. For example, a 100%-height child of a 32px `border-box`
+button with 4px padding is 24px tall.
+
+Tests: [flex-box-sizing.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex-box-sizing.htm),
+[box-sizing-content-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/box-sizing-content-height.htm),
+[segmented-control-vertical-centering.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/segmented-control-vertical-centering.htm).
 
 #### `z-index`
 ✅ Supported — `auto` | `<integer>`.

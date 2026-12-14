@@ -1696,7 +1696,7 @@ bool litehtml::render_item::creates_stacking_context() const
     }
 
     const auto& css = src_el()->css();
-    if(css.get_position() == element_position_fixed)
+    if(is_one_of(css.get_position(), element_position_fixed, element_position_sticky))
     {
         return true;
     }
@@ -2868,6 +2868,23 @@ void litehtml::render_item::calc_cb_width(const css_length& len, pixel_t percent
     {
         calc_cb_length(len, percent_base, out_value);
     }
+}
+
+litehtml::containing_block_context litehtml::render_item::content_box_for_children(
+    const containing_block_context& containing_block_size) const
+{
+    containing_block_context ret = containing_block_size;
+    if(ret.height.type != containing_block_context::cbc_value_type_auto)
+    {
+        // A border-box used height includes this box's padding and border; descendants resolve
+        // percentages against its content box.
+        ret.height.value = std::max(0_px, ret.height.value - box_sizing_height());
+        if(src_el()->get_document()->mode() == quirks_mode)
+        {
+            ret.quirks_height = ret.height;
+        }
+    }
+    return ret;
 }
 
 litehtml::containing_block_context litehtml::render_item::calculate_containing_block_context(

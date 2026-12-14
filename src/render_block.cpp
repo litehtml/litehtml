@@ -96,10 +96,20 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
         ++iter;
     }
 
+    const auto is_out_of_flow = [](const std::shared_ptr<render_item>& el) {
+        return is_one_of(el->src_el()->css().get_position(), element_position_absolute, element_position_fixed);
+    };
+
     bool has_block_level = false;
     bool has_inlines     = false;
+    bool has_out_of_flow = false;
     for(const auto& el : m_children)
     {
+        if(is_out_of_flow(el))
+        {
+            has_out_of_flow = true;
+            continue;
+        }
         if(!el->src_el()->is_float())
         {
             if(el->src_el()->is_block_box())
@@ -114,6 +124,12 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
         {
             break;
         }
+    }
+    // A container with no in-flow inline content keeps the block path used for positioned-only
+    // boxes; its out-of-flow children still get their own layout pass before positioned layout.
+    if(!has_inlines && has_out_of_flow)
+    {
+        has_block_level = true;
     }
     // A multi-column container always flows its content as block level boxes, so inline runs are
     // wrapped into anonymous blocks the same way a block formatting context does.

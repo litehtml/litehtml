@@ -16,7 +16,12 @@ namespace
         {
             const auto& style   = el->src_el()->css();
             const auto  display = style.get_display();
-            if(display == litehtml::display_inline && style.get_float() == litehtml::float_none)
+            if(litehtml::is_one_of(style.get_position(), litehtml::element_position_absolute,
+                                   litehtml::element_position_fixed) &&
+               display != litehtml::display_none)
+            {
+                func(el, litehtml::iterator_item_type_out_of_flow);
+            } else if(display == litehtml::display_inline && style.get_float() == litehtml::float_none)
             {
                 func(el, litehtml::iterator_item_type_start_parent);
                 walk_inlines(el, func);
@@ -114,6 +119,10 @@ void litehtml::render_item_inline_context::for_each_inline_impl(Callback&& callb
                 callback(el, item_type);
             }
             break;
+
+        case iterator_item_type_out_of_flow:
+            callback(el, item_type);
+            break;
         }
     };
     walk_inlines(std::const_pointer_cast<render_item>(shared_from_this()), process);
@@ -123,8 +132,7 @@ void litehtml::render_item_inline_context::for_each_inline_impl(Callback&& callb
     }
 }
 
-litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t /*x*/, pixel_t /*y*/,
-                                                                        bool /*second_pass*/,
+litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t /*x*/, pixel_t /*y*/, bool second_pass,
                                                                         const containing_block_context& self_size,
                                                                         formatting_context*             fmt_ctx)
 {
@@ -136,6 +144,8 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
     m_line_boxes.clear();
     m_max_line_width = 0;
 
+    const auto child_size = content_box_for_children(self_size);
+
     for_each_inline_impl(
         [&](const std::shared_ptr<render_item>& el, iterator_item_type item_type) {
             switch(item_type)
@@ -143,27 +153,37 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
             case iterator_item_type_child:
                 {
                     // place element into rendering flow
-                    place_inline(line_box_item(el), self_size, fmt_ctx);
+                    place_inline(line_box_item(el), child_size, fmt_ctx);
                 }
                 break;
 
             case iterator_item_type_start_parent:
                 {
                     el->clear_inline_boxes();
-                    place_inline(lbi_start(el), self_size, fmt_ctx);
+                    place_inline(lbi_start(el), child_size, fmt_ctx);
                 }
                 break;
 
             case iterator_item_type_end_parent:
                 {
-                    place_inline(lbi_end(el), self_size, fmt_ctx);
+                    place_inline(lbi_end(el), child_size, fmt_ctx);
+                }
+                break;
+
+            case iterator_item_type_out_of_flow:
+                if(!second_pass)
+                {
+                    // Out-of-flow children do not enter line boxes, but need an initial layout to establish
+                    // their content size and static position before the positioned pass.
+                    const pixel_t flow_y = m_line_boxes.empty() ? 0_px : m_line_boxes.back().bottom();
+                    el->render(0_px, flow_y, child_size, fmt_ctx);
                 }
                 break;
             }
         },
         /*const_process=*/false);
 
-    finish_last_box(true, self_size);
+    finish_last_box(true, child_size);
 
     m_pos.width = self_size.render_width;
     if(!m_line_boxes.empty())
@@ -810,6 +830,8 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                     m_intrinsic_min_size.width =
                         std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
                 }
+                break;
+            case iterator_item_type_out_of_flow:
                 break;
             }
         },
