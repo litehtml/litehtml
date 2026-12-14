@@ -985,6 +985,45 @@ int main()
                                   "a wide column span must not be added again after a narrower span inside it");
     }
 
+    // HTML align containers center/right-align direct child tables (case-insensitively), and
+    // tables reset inherited text-align to initial so inner cells are not centered unless styled.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}table{border-spacing:0}td{padding:0}</style>"
+            "<table width='100%'><tr><td align='CENTER'>"
+            "<table id=card width='300'><tr><td id=cell>hello</td></tr></table>"
+            "<table id=styled width='200' style='text-align:right'><tr><td id=rcell>hi</td></tr></table>"
+            "</td></tr></table>"
+            "<table width='100%'><tr><td align='right'>"
+            "<table id=right_tbl width='100'><tr><td>r</td></tr></table>"
+            "<table id=explicit_center align='center' width='100'><tr><td>c</td></tr></table>"
+            "</td></tr></table>"
+            "<center><table id=center_tbl width='200'><tr><td id=center_cell>c</td></tr></table></center>",
+            &container);
+        doc->render(600);
+        const auto card            = doc->root()->select_one("#card");
+        const auto cell            = doc->root()->select_one("#cell");
+        const auto rcell           = doc->root()->select_one("#rcell");
+        const auto right_tbl       = doc->root()->select_one("#right_tbl");
+        const auto explicit_center = doc->root()->select_one("#explicit_center");
+        const auto center_tbl      = doc->root()->select_one("#center_tbl");
+        const auto center_cell     = doc->root()->select_one("#center_cell");
+        ok &= check(card && card->get_placement().x == 150_px && card->get_placement().width == 300_px,
+                    "td[align=CENTER] must center a direct child table");
+        ok &= check(cell && cell->css().get_text_align() == text_align_start,
+                    "table must reset inherited text-align to initial for inner cells");
+        ok &= check(rcell && rcell->css().get_text_align() == text_align_right,
+                    "author text-align on a table must override the UA reset");
+        ok &= check(right_tbl && right_tbl->get_placement().x == 500_px && right_tbl->get_placement().width == 100_px,
+                    "td[align=right] must right-align a direct child table");
+        ok &= check(explicit_center && explicit_center->get_placement().x == 250_px,
+                    "table[align=center] must take precedence over an enclosing td[align=right]");
+        ok &= check(center_tbl && center_tbl->get_placement().x == 200_px && center_cell &&
+                        center_cell->css().get_text_align() == text_align_start,
+                    "<center> must center a child table while resetting its inner text-align");
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";
