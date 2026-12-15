@@ -133,6 +133,7 @@ device scale factor.
 | `wheelaty` | `0` | Vertical viewport coordinate used to find the element to scroll. |
 | `mousex` | not simulated | Horizontal viewport coordinate of the mouse pointer. Requires `mousey`. |
 | `mousey` | not simulated | Vertical viewport coordinate of the mouse pointer. Requires `mousex`. |
+| `ensurevisible` | not simulated | CSS selector of the first element to reveal with `element::ensure_visible()` before drawing. |
 | `redrawx` | not simulated | Left edge of a damaged rectangle repainted after the full draw. Requires `redrawy`. |
 | `redrawy` | not simulated | Top edge of the damaged rectangle repainted after the full draw. Requires `redrawx`. |
 | `redraww` | output width minus `redrawx` | Width of the damaged rectangle repainted after the full draw. |
@@ -165,6 +166,11 @@ drawing. It selects a scrollable element for each nonzero axis at
 coordinates are `(wheelatx - drawx, wheelaty - drawy)`. The actual movement is
 limited by the element's scrollable area; if no suitable element is at that
 point, nothing scrolls.
+
+When `ensurevisible` is nonempty, the converter selects the first element
+matching the CSS selector and calls `element::ensure_visible()` after layout
+and the optional wheel, hover and focus operations, before drawing. This
+applies the same nested scroll-container reveal used for fragment navigation.
 
 When `redrawx` or `redrawy` is present, the converter repaints the rectangle
 over the finished image after the full draw, the way a browser window repaints

@@ -208,6 +208,14 @@ Note, the ```x``` and ```y``` parameters are screen relative. The ```clip``` par
 `document::on_scroll` scrolls a block in each axis whose computed overflow is `auto` or `scroll`.
 The existing `element::h_scroll` and `element::v_scroll` functions also allow programmatic scrolling
 on a `hidden` axis. Neither path scrolls a `visible` or `clip` axis.
+
+`element::ensure_visible()` scrolls the applicable scrollable overflow ancestors of an element so the
+element becomes visible. It scrolls nested containers from the innermost to the outermost, aligns the
+element's top with each scroll container's top, and only scrolls horizontally when the element is
+outside the scroll container. It does nothing when no scrollable ancestor applies. The returned
+rectangle list contains the padding boxes of the scroll containers whose offsets changed, in document
+coordinates, so the host can invalidate them for repainting. This is useful before scrolling the
+document viewport to a fragment target.
 ```cpp
 std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
 ```
@@ -479,12 +487,13 @@ if(anchor_name.empty())
     }
     if (el)
     {
+        el->ensure_visible();
         litehtml::position pos = el->get_placement();
         m_html_host->scroll_to(0, pos.top());
     }
 }
 ```
-The function ```element::select_one``` returns the first element for the CSS selector. So ```select_one("#name")``` returns the element with attribute ```id="name"```. ```el->get_placement()``` returns the absolute position of the element (document relative coordinates).
+The function ```element::select_one``` returns the first element for the CSS selector. So ```select_one("#name")``` returns the element with attribute ```id="name"```. ```el->ensure_visible()``` scrolls any applicable nested overflow containers first, so the anchor becomes visible inside them. Then ```el->get_placement()``` returns the absolute position of the element (document relative coordinates).
 
 So, you have the position of the named anchor and now you can scroll your document into this position.
 

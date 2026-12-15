@@ -80,6 +80,12 @@ namespace litehtml
         bool     is_flex_item() const;
         bool     is_grid_item() const;
 
+        // Scrolls the nearest applicable scrollable overflow ancestors so this element is visible.
+        // Vertical scrolling aligns the element's border box with the scrollport top; horizontal
+        // scrolling moves only when the element is outside the scrollport. Returns the padding boxes
+        // of the scroll containers whose offsets changed, in document coordinates, for repainting.
+        position::vector ensure_visible();
+
         pixel_t v_scroll(pixel_t dy) const;
         pixel_t h_scroll(pixel_t dx) const;
         // Replaced controls that keep their own scroll position (listbox selects) report and apply scrolling

@@ -496,6 +496,11 @@ namespace litehtml
             return m_padding;
         }
 
+        const margins& get_paddings() const
+        {
+            return m_padding;
+        }
+
         void set_paddings(const margins& val)
         {
             m_padding = val;
