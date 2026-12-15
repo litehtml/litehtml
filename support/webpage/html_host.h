@@ -35,6 +35,11 @@ namespace litebrowser
 
         // Navigates to the action of a submitted form. The action is already resolved by web_page.
         virtual void submit_form(const litehtml::form_data& data) = 0;
+
+        // Called when a scrollbar thumb drag starts or ends. While the drag is active the host must
+        // keep delivering the mouse moves to the page (pointer capture), even when the pointer
+        // leaves the widget.
+        virtual void set_thumb_drag_active(bool /*active*/) {}
     };
 
     class browser_notify_interface

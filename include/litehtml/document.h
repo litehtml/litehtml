@@ -75,6 +75,15 @@ namespace litehtml
         std::shared_ptr<element>      m_over_element;
         std::shared_ptr<element>      m_active_element;
         std::weak_ptr<element>        m_focused_element;
+        // Overlay scrollbars: the scroll container under the pointer shows thin bars; the
+        // container whose scrollbar strip contains the pointer (or whose thumb is being dragged)
+        // shows the default bars with a track.
+        std::weak_ptr<element> m_scroll_over_el;
+        bool                   m_scrollbar_default = false;
+        bool                   m_thumb_dragging    = false;
+        bool                   m_drag_vertical     = false;
+        std::weak_ptr<element> m_drag_scroll_el;
+        pixel_t                m_drag_grab_offset = 0_px;
         media_query_list_list::vector m_media_lists;
         media_features                m_media;
         std::string                   m_lang;
@@ -319,6 +328,25 @@ namespace litehtml
 
         // Text selection helpers.
         static bool is_selectable_word(const std::shared_ptr<element>& el);
+
+        // Overlay scrollbar helpers.
+        struct scrollbar_hit
+        {
+            std::shared_ptr<element> el;                // scroll container under the pointer (thin bars)
+            bool                     on_strip = false;  // the pointer is inside a scrollbar strip (default bars)
+            bool                     vertical = false;  // orientation of the strip under the pointer
+        };
+        scrollbar_hit scrollbar_hit_test(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
+        bool          update_scrollbar_state(const scrollbar_hit&                        hit,
+                                             const std::function<void(const position&)>& redraw_box);
+        bool          start_scrollbar_drag(const scrollbar_hit& hit, pixel_t x, pixel_t y,
+                                           const std::function<void(const position&)>& redraw_box);
+        bool          update_scrollbar_drag(pixel_t x, pixel_t y,
+                                            const std::function<void(const position&)>& redraw_box);
+        void          stop_scrollbar_drag();
+        void          scroll_container_redraw_box(const std::shared_ptr<element>&             el,
+                                                  const std::function<void(const position&)>& redraw_box) const;
+        void          draw_scrollbars(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip);
 
         void collect_text_elements(const std::shared_ptr<element>&        root,
                                    std::vector<std::shared_ptr<element>>& texts) const;

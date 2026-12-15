@@ -185,6 +185,8 @@ namespace litebrowser
         litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl,
                                       bool redraw_on_ready) override;
         void               on_mouse_event(const litehtml::element::ptr& el, litehtml::mouse_event event) override;
+        void               start_thumb_drag() override;
+        void               stop_thumb_drag() override;
         void   on_focus_change(const litehtml::element::ptr& el, const char* element_id, litehtml::control_type type,
                                const litehtml::control_data& data) override;
         void   get_text_data(const litehtml::element::ptr& el, litehtml::text_control_data& data) override;

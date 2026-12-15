@@ -7,6 +7,9 @@ namespace litehtml
 
 html {
 	display: block;
+	scrollbar-color: #7f7f7f #c0c0c0;
+	-litehtml-thin-width: 4px;
+	-litehtml-default-width: 12px;
 }
 
 head {

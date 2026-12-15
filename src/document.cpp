@@ -881,6 +881,7 @@ namespace litehtml
         }
         m_root->draw(hdc, x, y, clip, nullptr, m_root_render);
         m_root_render->draw_stacking_context(hdc, x, y, clip, true, nullptr, nullptr);
+        draw_scrollbars(hdc, x, y, clip);
         if(masked)
         {
             m_container->pop_mask(hdc);
@@ -1490,9 +1491,21 @@ namespace litehtml
             return false;
         }
 
+        // A thumb drag captures the pointer: the hover state and the text selection stay frozen
+        // while the drag scrolls the container.
+        if(m_thumb_dragging)
+        {
+            const bool scrolled = update_scrollbar_drag(x, y, redraw_box);
+            m_container->set_cursor("default");
+            return scrolled;
+        }
+
         element::ptr over_el = m_root_render->get_element_by_point(x, y, client_x, client_y, x, y, nullptr);
 
         bool state_was_changed = false;
+
+        const scrollbar_hit scrollbar          = scrollbar_hit_test(x, y, client_x, client_y);
+        bool                scrollbars_changed = update_scrollbar_state(scrollbar, redraw_box);
 
         if(over_el != m_over_element)
         {
@@ -1535,14 +1548,287 @@ namespace litehtml
             }
         }
 
+        if(scrollbar.on_strip)
+        {
+            // The scrollbar never shows the text or link cursor.
+            cursor = "default";
+        }
+
         m_container->set_cursor(cursor.c_str());
 
-        if(state_was_changed)
+        if(state_was_changed || scrollbars_changed)
         {
-            m_container->on_mouse_event(m_over_element, mouse_event_enter);
-            return update_styles(redraw_box) || selection_changed;
+            if(state_was_changed)
+            {
+                m_container->on_mouse_event(m_over_element, mouse_event_enter);
+            }
+            return update_styles(redraw_box) || selection_changed || scrollbars_changed;
         }
         return selection_changed;
+    }
+
+    namespace
+    {
+        // Converts a rectangle of the render item's parent coordinate space into document
+        // coordinates, applying the containing ancestors' scroll offsets like draw_children().
+        litehtml::position to_document_position(litehtml::render_item& ri, const litehtml::position& box)
+        {
+            const litehtml::position placement = ri.get_placement();
+            litehtml::position       ret       = box;
+            ret.x += placement.x - ri.pos().x;
+            ret.y += placement.y - ri.pos().y;
+            return ret;
+        }
+    } // namespace
+
+    document::scrollbar_hit document::scrollbar_hit_test(pixel_t x, pixel_t y, pixel_t client_x,
+                                                         pixel_t client_y) const
+    {
+        scrollbar_hit hit;
+        if(!m_root_render)
+        {
+            return hit;
+        }
+        // The innermost scroll container under the pointer shows the thin bars.
+        hit.el = m_root_render->get_element_by_point(
+            x, y, client_x, client_y, x, y, [](const std::shared_ptr<render_item>& el) {
+                return el->can_scroll_vertically() || el->can_scroll_horizontally();
+            });
+        if(!hit.el)
+        {
+            return hit;
+        }
+        // The bars of an outer scroll container overlay the content of the inner ones, so walk
+        // from the element under the pointer outwards and pick the first strip that contains it.
+        for(auto el = hit.el; el; el = el->parent())
+        {
+            auto ri = el->get_render_item();
+            if(!ri)
+            {
+                continue;
+            }
+            for(const bool vertical : {true, false})
+            {
+                if(vertical ? !ri->can_scroll_vertically() : !ri->can_scroll_horizontally())
+                {
+                    continue;
+                }
+                position       strip, thumb;
+                const pixel_t  width = el->css().get_scrollbar_default_width();
+                if(ri->get_scrollbar_rect(vertical, width, strip, thumb) &&
+                   to_document_position(*ri, strip).is_point_inside(x, y))
+                {
+                    hit.el       = el;
+                    hit.on_strip = true;
+                    hit.vertical = vertical;
+                    return hit;
+                }
+            }
+        }
+        return hit;
+    }
+
+    bool document::update_scrollbar_state(const scrollbar_hit&                        hit,
+                                          const std::function<void(const position&)>& redraw_box)
+    {
+        if(hit.el == m_scroll_over_el.lock() && hit.on_strip == m_scrollbar_default)
+        {
+            return false;
+        }
+        if(auto old = m_scroll_over_el.lock())
+        {
+            scroll_container_redraw_box(old, redraw_box);
+        }
+        m_scroll_over_el    = hit.el;
+        m_scrollbar_default = hit.on_strip;
+        if(hit.el)
+        {
+            scroll_container_redraw_box(hit.el, redraw_box);
+        }
+        return true;
+    }
+
+    bool document::start_scrollbar_drag(const scrollbar_hit& hit, pixel_t x, pixel_t y,
+                                        const std::function<void(const position&)>& redraw_box)
+    {
+        auto el = hit.el;
+        auto ri = el ? el->get_render_item() : nullptr;
+        if(!ri)
+        {
+            return false;
+        }
+        position      strip, thumb;
+        const pixel_t width = el->css().get_scrollbar_default_width();
+        if(!ri->get_scrollbar_rect(hit.vertical, width, strip, thumb))
+        {
+            return false;
+        }
+        const position doc_strip = to_document_position(*ri, strip);
+        const position doc_thumb = to_document_position(*ri, thumb);
+
+        const pixel_t pos         = hit.vertical ? y : x;
+        const pixel_t thumb_start = hit.vertical ? doc_thumb.top() : doc_thumb.left();
+        const pixel_t thumb_len   = hit.vertical ? doc_thumb.height : doc_thumb.width;
+
+        if(pos >= thumb_start && pos < thumb_start + thumb_len)
+        {
+            m_drag_grab_offset = pos - thumb_start;
+        } else
+        {
+            // A press on the track centers the thumb under the pointer before the drag starts.
+            const pixel_t track_start = hit.vertical ? doc_strip.top() : doc_strip.left();
+            const pixel_t track_len   = hit.vertical ? doc_strip.height : doc_strip.width;
+            const pixel_t travel      = std::max(0_px, track_len - thumb_len);
+            const pixel_t target      = std::clamp(pos - track_start - thumb_len / 2, 0_px, travel);
+            const pixel_t max_scroll  = hit.vertical ? ri->get_max_v_scroll()
+                                                     : ri->get_max_h_scroll() - ri->get_min_h_scroll();
+            const pixel_t new_offset  = travel > 0_px ? target / travel * max_scroll : 0_px;
+            const pixel_t cur_offset  = hit.vertical ? ri->get_scroll_top()
+                                                     : ri->get_scroll_left() - ri->get_min_h_scroll();
+            const pixel_t delta       = new_offset - cur_offset;
+            if(delta != 0_px)
+            {
+                if(hit.vertical)
+                {
+                    ri->v_scroll(delta);
+                } else
+                {
+                    ri->h_scroll(delta);
+                }
+                scroll_container_redraw_box(el, redraw_box);
+            }
+            m_drag_grab_offset = thumb_len / 2;
+        }
+        m_drag_scroll_el    = el;
+        m_drag_vertical     = hit.vertical;
+        m_thumb_dragging    = true;
+        m_scroll_over_el    = el;
+        m_scrollbar_default = true;
+        if(m_container)
+        {
+            m_container->start_thumb_drag();
+        }
+        return true;
+    }
+
+    bool document::update_scrollbar_drag(pixel_t x, pixel_t y,
+                                         const std::function<void(const position&)>& redraw_box)
+    {
+        auto el = m_drag_scroll_el.lock();
+        auto ri = el ? el->get_render_item() : nullptr;
+        position strip, thumb;
+        if(!ri || !ri->get_scrollbar_rect(m_drag_vertical, el->css().get_scrollbar_default_width(), strip, thumb))
+        {
+            stop_scrollbar_drag();
+            return false;
+        }
+        const position doc_strip = to_document_position(*ri, strip);
+        const position doc_thumb = to_document_position(*ri, thumb);
+
+        const pixel_t pos         = m_drag_vertical ? y : x;
+        const pixel_t track_start = m_drag_vertical ? doc_strip.top() : doc_strip.left();
+        const pixel_t track_len   = m_drag_vertical ? doc_strip.height : doc_strip.width;
+        const pixel_t thumb_len   = m_drag_vertical ? doc_thumb.height : doc_thumb.width;
+        const pixel_t travel      = std::max(0_px, track_len - thumb_len);
+        const pixel_t target      = std::clamp(pos - track_start - m_drag_grab_offset, 0_px, travel);
+        const pixel_t max_scroll  = m_drag_vertical ? ri->get_max_v_scroll()
+                                                    : ri->get_max_h_scroll() - ri->get_min_h_scroll();
+        const pixel_t new_offset  = travel > 0_px ? target / travel * max_scroll : 0_px;
+        const pixel_t cur_offset  = m_drag_vertical ? ri->get_scroll_top()
+                                                    : ri->get_scroll_left() - ri->get_min_h_scroll();
+        const pixel_t delta       = new_offset - cur_offset;
+        if(delta == 0_px)
+        {
+            return false;
+        }
+        if(m_drag_vertical)
+        {
+            ri->v_scroll(delta);
+        } else
+        {
+            ri->h_scroll(delta);
+        }
+        scroll_container_redraw_box(el, redraw_box);
+        return true;
+    }
+
+    void document::stop_scrollbar_drag()
+    {
+        if(!m_thumb_dragging)
+        {
+            return;
+        }
+        m_thumb_dragging = false;
+        m_drag_scroll_el.reset();
+        if(m_container)
+        {
+            m_container->stop_thumb_drag();
+        }
+    }
+
+    void document::scroll_container_redraw_box(const std::shared_ptr<element>&             el,
+                                               const std::function<void(const position&)>& redraw_box) const
+    {
+        if(!redraw_box || !el)
+        {
+            return;
+        }
+        if(auto ri = el->get_render_item())
+        {
+            auto box = el->get_placement();
+            box += ri->get_paddings();
+            redraw_box(box);
+        }
+    }
+
+    void document::draw_scrollbars(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip)
+    {
+        const element::ptr el = m_thumb_dragging ? m_drag_scroll_el.lock() : m_scroll_over_el.lock();
+        if(!el || !m_container)
+        {
+            return;
+        }
+        auto ri = el->get_render_item();
+        if(!ri)
+        {
+            return;
+        }
+        const bool       default_bars = m_thumb_dragging || m_scrollbar_default;
+        const pixel_t    width        = default_bars ? el->css().get_scrollbar_default_width()
+                                                     : el->css().get_scrollbar_thin_width();
+        const web_color& track_color  = el->css().get_scrollbar_track_color();
+        const web_color& thumb_color  = el->css().get_scrollbar_thumb_color();
+
+        // The document clip is in the coordinate space of hdc; wrap it into the clipping chain the
+        // container expects.
+        clipping        doc_clipping;
+        const clipping* drawing_clip = nullptr;
+        if(clip)
+        {
+            doc_clipping = clipping(*clip, border_radiuses{}, nullptr, true, true, 0);
+            drawing_clip = &doc_clipping;
+        }
+
+        const auto draw_one = [&](bool vertical) {
+            position strip, thumb;
+            if(!ri->get_scrollbar_rect(vertical, width, strip, thumb))
+            {
+                return;
+            }
+            const position placement = ri->get_placement();
+            const pixel_t  dx        = placement.x - ri->pos().x + x;
+            const pixel_t  dy        = placement.y - ri->pos().y + y;
+            strip.x += dx;
+            strip.y += dy;
+            thumb.x += dx;
+            thumb.y += dy;
+            const scrollbar_type type = vertical
+                                            ? (default_bars ? scrollbar_vertical : scrollbar_vertical_thin)
+                                            : (default_bars ? scrollbar_horizontal : scrollbar_horizontal_thin);
+            m_container->draw_scrollbar(hdc, type, strip, thumb, track_color, thumb_color, drawing_clip);
+        };
+        draw_one(true);
+        draw_one(false);
     }
 
     std::vector<scroll_values> document::on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,
@@ -1618,6 +1904,19 @@ namespace litehtml
         {
             return false;
         }
+        if(m_thumb_dragging)
+        {
+            // The container keeps delivering mouse moves while it has the pointer captured.
+            return false;
+        }
+        bool changed = false;
+        if(auto scroll_el = m_scroll_over_el.lock())
+        {
+            scroll_container_redraw_box(scroll_el, redraw_box);
+            m_scroll_over_el.reset();
+            m_scrollbar_default = false;
+            changed             = true;
+        }
         if(m_over_element)
         {
             auto el        = m_over_element;
@@ -1625,10 +1924,10 @@ namespace litehtml
             if(el->on_mouse_leave())
             {
                 m_container->on_mouse_event(el, mouse_event_leave);
-                return update_styles(redraw_box);
+                return update_styles(redraw_box) || changed;
             }
         }
-        return false;
+        return changed;
     }
 
     bool document::on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y, mouse_modifiers modifiers,
@@ -1639,8 +1938,21 @@ namespace litehtml
             return false;
         }
 
+        if(m_thumb_dragging)
+        {
+            // A second press while dragging a thumb is ignored; the drag continues.
+            return false;
+        }
+
         element::ptr over_el = m_root_render->get_element_by_point(x, y, client_x, client_y, x, y, nullptr);
-        m_active_element     = over_el;
+
+        const scrollbar_hit scrollbar  = scrollbar_hit_test(x, y, client_x, client_y);
+        const bool          bar_press  = scrollbar.on_strip;
+        bool                scrollbars_changed = update_scrollbar_state(scrollbar, redraw_box);
+
+        // A press on a scrollbar never starts :active, never moves the focus and never starts a
+        // text selection.
+        m_active_element = bar_press ? nullptr : over_el;
 
         bool state_was_changed = false;
 
@@ -1668,7 +1980,7 @@ namespace litehtml
 
         if(m_over_element)
         {
-            if(m_over_element->on_lbutton_down_at(x, y))
+            if(!bar_press && m_over_element->on_lbutton_down_at(x, y))
             {
                 state_was_changed = true;
             }
@@ -1676,22 +1988,29 @@ namespace litehtml
         }
 
         element::ptr focus_el;
-        for(auto el = over_el; el; el = el->parent())
+        if(!bar_press)
         {
-            if(is_focusable(el))
+            for(auto el = over_el; el; el = el->parent())
             {
-                focus_el = el;
-                break;
+                if(is_focusable(el))
+                {
+                    focus_el = el;
+                    break;
+                }
             }
-        }
-        if(change_focus(focus_el, false))
-        {
-            state_was_changed = true;
+            if(change_focus(focus_el, false))
+            {
+                state_was_changed = true;
+            }
         }
 
         bool selection_changed = false;
 
-        if(m_allow_selection)
+        if(bar_press)
+        {
+            scrollbars_changed = start_scrollbar_drag(scrollbar, x, y, redraw_box) || scrollbars_changed;
+            cursor             = "default";
+        } else if(m_allow_selection)
         {
             if((cursor.empty() || cursor == "auto") && text_part_at(m_over_element, x, y))
             {
@@ -1728,16 +2047,19 @@ namespace litehtml
 
         m_container->set_cursor(cursor.c_str());
 
-        if(state_was_changed)
+        if(state_was_changed || scrollbars_changed)
         {
-            m_container->on_mouse_event(m_over_element, mouse_event_enter);
-            return update_styles(redraw_box) || selection_changed;
+            if(state_was_changed)
+            {
+                m_container->on_mouse_event(m_over_element, mouse_event_enter);
+            }
+            return update_styles(redraw_box) || selection_changed || scrollbars_changed;
         }
 
         return selection_changed;
     }
 
-    bool document::on_lbutton_up(pixel_t /*x*/, pixel_t /*y*/, pixel_t /*client_x*/, pixel_t /*client_y*/,
+    bool document::on_lbutton_up(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
                                  mouse_modifiers /*modifiers*/, const std::function<void(const position&)>& redraw_box)
     {
         if(!m_root || !m_root_render)
@@ -1745,9 +2067,15 @@ namespace litehtml
             return false;
         }
         bool changed = false;
+        if(m_thumb_dragging)
+        {
+            // The release ends the thumb drag; the bars stay visible until the pointer leaves.
+            stop_scrollbar_drag();
+            changed = update_scrollbar_state(scrollbar_hit_test(x, y, client_x, client_y), redraw_box);
+        }
         if(m_over_element)
         {
-            changed = m_over_element->on_lbutton_up(m_active_element == m_over_element);
+            changed = m_over_element->on_lbutton_up(m_active_element == m_over_element) || changed;
         }
         if(m_sel_gesture)
         {
@@ -1771,6 +2099,12 @@ namespace litehtml
     {
         if(!m_root || !m_root_render || !m_allow_selection)
         {
+            return false;
+        }
+
+        if(scrollbar_hit_test(x, y, client_x, client_y).on_strip)
+        {
+            // A double click on a scrollbar never selects text.
             return false;
         }
 
@@ -1810,6 +2144,8 @@ namespace litehtml
     bool document::on_button_cancel(const std::function<void(const position&)>& redraw_box)
     {
         m_active_element = nullptr;
+        // A cancelled button press also cancels a thumb drag, so the following leave clears the bars.
+        stop_scrollbar_drag();
         if(m_sel_gesture)
         {
             m_sel_gesture = false;

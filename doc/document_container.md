@@ -95,6 +95,9 @@ Below is the list of member functions you have to implement:
   - [draw_conic_gradient](#draw_conic_gradient)
   - [draw_borders](#draw_borders)
   - [draw_box_shadow](#draw_box_shadow)
+  - [draw_scrollbar](#draw_scrollbar)
+  - [start_thumb_drag](#start_thumb_drag)
+  - [stop_thumb_drag](#stop_thumb_drag)
   - [push_opacity](#push_opacity)
   - [pop_opacity](#pop_opacity)
   - [push_mask](#push_mask)
@@ -552,6 +555,48 @@ struct shadow_paint
 ```
 
 An outset shadow is painted outside `box` only: it must be clipped out of the rounded `box` (the area behind the element stays unpainted), while still honouring `clip`. An inset shadow is painted inside `box` and must be clipped to the rounded `box`.
+
+### draw_scrollbar
+```cpp
+virtual void draw_scrollbar(uint_ptr hdc, litehtml::scrollbar_type type, const litehtml::position& pos,
+                            const litehtml::position& thumb_pos, const litehtml::web_color& color_track,
+                            const litehtml::web_color& color_thumb, const litehtml::clipping* clip);
+```
+
+Draws one overlay scrollbar of an element with `overflow: auto`/`overflow: scroll`. litehtml computes the geometry and the colors (from the `scrollbar-color`, `-litehtml-thin-width` and `-litehtml-default-width` properties) and calls this after the whole document is painted, so the bar overlays the content. This function has a default empty implementation, so containers that do not draw scrollbars keep working.
+
+* `type` - the orientation and style of the bar:
+
+```cpp
+enum scrollbar_type
+{
+    scrollbar_vertical,          // vertical bar with a track
+    scrollbar_horizontal,        // horizontal bar with a track
+    scrollbar_vertical_thin,     // vertical bar drawn as the thumb only
+    scrollbar_horizontal_thin    // horizontal bar drawn as the thumb only
+};
+```
+
+* `pos` - the track strip rectangle along the edge of the scrollport (the right edge for vertical bars, the left edge of RTL boxes; the bottom edge for horizontal bars).
+* `thumb_pos` - the thumb rectangle inside `pos`.
+* `color_track`, `color_thumb` - the `scrollbar-color` colors of the element.
+* `clip` - the clipping chain to honour, may be `nullptr`.
+
+The thin types must draw only `thumb_pos`; the other types draw the `pos` track with `color_track` and then `thumb_pos` with `color_thumb` on top of it.
+
+### start_thumb_drag
+```cpp
+virtual void start_thumb_drag();
+```
+
+Called when the user starts dragging a scrollbar thumb. The container must capture the mouse and keep passing every mouse move to [document::on_mouse_over](https://github.com/litehtml/litehtml/blob/master/include/litehtml/document.h) (and the button release to `document::on_lbutton_up`) until [stop_thumb_drag](#stop_thumb_drag) is called, even when the pointer leaves the widget. The default implementation does nothing.
+
+### stop_thumb_drag
+```cpp
+virtual void stop_thumb_drag();
+```
+
+Called when the scrollbar thumb drag ends. The container can release the mouse capture here. The default implementation does nothing.
 
 ### push_opacity
 ```cpp

@@ -114,6 +114,12 @@ wheelatx: 100
 wheelaty: 100
 mousex: 120
 mousey: 80
+mousedownx: 120
+mousedowny: 80
+mousedragx: 140
+mousedragy: 120
+mouseupx: 140
+mouseupy: 120
 ```
 
 Coordinates and dimensions are integers in CSS pixels; `scale` is a floating-point
@@ -133,6 +139,12 @@ device scale factor.
 | `wheelaty` | `0` | Vertical viewport coordinate used to find the element to scroll. |
 | `mousex` | not simulated | Horizontal viewport coordinate of the mouse pointer. Requires `mousey`. |
 | `mousey` | not simulated | Vertical viewport coordinate of the mouse pointer. Requires `mousex`. |
+| `mousedownx` | not simulated | Horizontal viewport coordinate of a left-button press delivered with `document::on_lbutton_down`. Requires `mousedowny`. |
+| `mousedowny` | not simulated | Vertical viewport coordinate of the left-button press. Requires `mousedownx`. |
+| `mousedragx` | not simulated | Horizontal viewport coordinate of the pointer after the press, delivered with `document::on_mouse_over` (dragging with the button held). Requires `mousedragy`. |
+| `mousedragy` | not simulated | Vertical viewport coordinate of the drag move. Requires `mousedragx`. |
+| `mouseupx` | not simulated | Horizontal viewport coordinate of the left-button release delivered with `document::on_lbutton_up`. Requires `mouseupy`. |
+| `mouseupy` | not simulated | Vertical viewport coordinate of the left-button release. Requires `mouseupx`. |
 | `ensurevisible` | not simulated | CSS selector of the first element to reveal with `element::ensure_visible()` before drawing. |
 | `redrawx` | not simulated | Left edge of a damaged rectangle repainted after the full draw. Requires `redrawy`. |
 | `redrawy` | not simulated | Top edge of the damaged rectangle repainted after the full draw. Requires `redrawx`. |
@@ -159,6 +171,14 @@ This applies `:hover` styles, including layout changes. The viewport
 coordinates are converted to document coordinates with the `drawx`/`drawy`
 offsets, the same way `wheelatx`/`wheelaty` are. The hover happens after the
 optional scroll and before the document is drawn.
+
+When `mousedownx` and `mousedowny` are present, the converter presses the
+left button at that position with `document::on_lbutton_down` after the
+optional hover. If `mousedragx`/`mousedragy` are also present, it then moves
+the pointer there with `document::on_mouse_over`, simulating a drag with the
+button held. If `mouseupx`/`mouseupy` are present as well, it releases the
+button at that position with `document::on_lbutton_up`. This drives scrollbar
+thumb drags and other press-drag-release interactions.
 
 When `wheelx` or `wheely` is nonzero, the converter requests a scroll before
 drawing. It selects a scrollable element for each nonzero axis at

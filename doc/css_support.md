@@ -133,7 +133,10 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `transform` | ⚠️ | 2D translate/rotate/scale/skew/matrix functions; see below | transform tests |
 | `transform-origin` | ⚠️ | 1–2 keywords / length-percentage; see below | transform-origin tests |
 | `top` / `right` / `bottom` / `left` | ✅ | `auto` + length/% | — |
-| `overflow`, `overflow-x`, `overflow-y` | ⚠️ | 5 keywords + `overlay` alias | ~30 |
+| `overflow`, `overflow-x`, `overflow-y` | ⚠️ | 5 keywords + `overlay` alias; overlay scrollbars | ~30 |
+| `scrollbar-color` | ✅ | `auto` + `<color>{2}` (thumb, track) | scrollbar tests |
+| `-litehtml-thin-width` | ✅ | `<length>` in `px` (thin overlay bar width) | scrollbar tests |
+| `-litehtml-default-width` | ✅ | `<length>` in `px` (overlay bar width with a track) | scrollbar tests |
 | `visibility` | ⚠️ | 3 | ~16 |
 | `vertical-align` | ✅ | 8 | ~52 |
 | `background` (+ longhands) | ⚠️ | see below | ~500 |
@@ -443,7 +446,9 @@ Tests: [css21/z-index-001.htm](https://github.com/litehtml/litehtml-tests/blob/m
   clips only one axis, without rounding the clip. When applied to a table, overflow clips cells,
   rows, and part backgrounds, but not captions.
 - `scroll` and `auto` allow wheel scrolling; `hidden` allows programmatic scrolling only.
-  Litehtml does not paint element scrollbars, and the root is not an element scrollport.
+  Element scrollports of `scroll`/`auto` elements paint overlay scrollbars: a thin thumb-only bar
+  while the pointer is over the element, and a bar with a track while the pointer is over the
+  scrollbar itself (see [scrollbar-color](#scrollbar-color)). The root is not an element scrollport.
   Root/body propagation to the viewport,
   `overflow-clip-margin`, and logical overflow longhands are not implemented.
 
@@ -451,6 +456,23 @@ Tests: `overflow-axes.htm`, `overflow-axes-wheel.htm`,
 [css21/overflow-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/overflow-001.htm),
 [css21/table-layout-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/table-layout-002.htm),
 [flex/flexbox-overflow-horiz-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-overflow-horiz-001.htm).
+
+#### `scrollbar-color`, `-litehtml-thin-width`, `-litehtml-default-width`
+✅ Supported for the element overlay scrollbars, and all three are inherited.
+
+- `scrollbar-color` accepts `auto` and the CSS Scrollbars Level 1 `<color>{2}` form, where the
+  first color is the thumb color and the second is the track color. `auto` uses the container
+  default colors (`#7f7f7f` thumb, `#c0c0c0` track; the same values are the defaults of the master
+  stylesheet). `dark`/`light` are not supported.
+- `-litehtml-thin-width` sets the width of the thin bar shown while the pointer is over the
+  scrollable element. It accepts `<length>` in `px` only (a unitless zero is also accepted);
+  other units and invalid values are ignored. The default is `4px`.
+- `-litehtml-default-width` sets the width of the bar with a track shown while the pointer is over
+  the scrollbar itself. Same syntax and the same fallback as `-litehtml-thin-width`; the default
+  is `12px`.
+
+Tests: `scrollbar/` in the test suite (`idle`, `thin`, `default`, `drag`, `color`, `thin-width`,
+`default-width`, `axes`, `rtl`, `wheel`).
 
 #### `visibility`
 ⚠️ Partial — `visible`, `hidden`, `collapse`.

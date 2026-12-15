@@ -60,6 +60,9 @@ class container_cairo : public litehtml::document_container
                                            const litehtml::clipping*                         clip) override;
     void draw_borders(litehtml::uint_ptr hdc, const litehtml::borders& borders, const litehtml::position& draw_pos,
                       bool root, const litehtml::clipping* clip) override;
+    void draw_scrollbar(litehtml::uint_ptr hdc, litehtml::scrollbar_type type, const litehtml::position& pos,
+                        const litehtml::position& thumb_pos, const litehtml::web_color& color_track,
+                        const litehtml::web_color& color_thumb, const litehtml::clipping* clip) override;
     void draw_box_shadow(litehtml::uint_ptr hdc, const litehtml::position& box, const litehtml::border_radiuses& radius,
                          const litehtml::shadow_paint& shadow, const litehtml::clipping* clip) override;
     void push_opacity(litehtml::uint_ptr hdc, float opacity) override;

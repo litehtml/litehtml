@@ -1054,6 +1054,36 @@ namespace litehtml
             }
             break;
 
+        // scrollbar-color = auto | <color>{2}  https://drafts.csswg.org/css-scrollbars-1/#scrollbar-color
+        // The first color is the thumb color, the second is the track color.
+        case _scrollbar_color_:
+            {
+                scrollbar_colors colors;
+                if(ident == "auto")
+                {
+                    add_parsed_property(name, property_value(colors, important));
+                } else if(value.size() == 2 && parse_color(value[0], colors.thumb, container) &&
+                          parse_color(value[1], colors.track, container))
+                {
+                    colors.auto_colors = false;
+                    add_parsed_property(name, property_value(colors, important));
+                }
+            }
+            break;
+
+        // -litehtml-thin-width / -litehtml-default-width: <length> in px only (unitless zero is accepted)
+        case __litehtml_thin_width_:
+        case __litehtml_default_width_:
+            {
+                css_length len;
+                if(len.from_token(val, f_length | f_positive) && !len.is_expression() &&
+                   is_one_of(len.units(), css_units_none, css_units_px))
+                {
+                    add_parsed_property(name, property_value(len, important));
+                }
+            }
+            break;
+
         // fill = <paint> = <color> | <url> [none | <color>]? | none
         // https://www.w3.org/TR/SVG2/painting.html#SpecifyingPaint
         // Only the url without a fallback color is supported.
