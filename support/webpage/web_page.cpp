@@ -530,7 +530,8 @@ void litebrowser::web_page::show_fragment(const std::string& fragment)
         litehtml::element::ptr el           = m_html->root()->select_one(selector);
         if(el)
         {
-            const litehtml::position::vector damaged_boxes = el->ensure_visible();
+            const litehtml::position::vector damaged_boxes =
+                el->ensure_visible(litehtml::scroll_alignment::top);
             litehtml::position               pos           = el->get_placement();
             m_html_host->scroll_to(0, pos.top());
             if(!damaged_boxes.empty())

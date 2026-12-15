@@ -2388,7 +2388,7 @@ namespace litehtml
         }
         if(el && focus_visible)
         {
-            const position::vector damaged_boxes = el->ensure_visible();
+            const position::vector damaged_boxes = el->ensure_visible(scroll_alignment::nearest);
             if(redraw_box)
             {
                 for(const auto& box : damaged_boxes)

@@ -334,6 +334,17 @@ namespace litehtml
         end
     };
 
+    // Vertical alignment applied by element::ensure_visible() when it scrolls a scroll container.
+    enum class scroll_alignment
+    {
+        // Align the element's top edge with the scrollport top edge (URL fragment navigation).
+        top,
+        // Scroll the minimum needed to reveal the element: nothing when it is fully visible,
+        // the bottom edge when it is below the scrollport, the top edge when it is above
+        // (keyboard focus).
+        nearest
+    };
+
     struct font_metrics
     {
         // Font size in pixels. The same as size argument of the create_font function

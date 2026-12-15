@@ -680,7 +680,7 @@ namespace litehtml
         return pos;
     }
 
-    position::vector element::ensure_visible()
+    position::vector element::ensure_visible(scroll_alignment alignment)
     {
         position::vector damaged_boxes;
         auto             doc = get_document();
@@ -692,6 +692,37 @@ namespace litehtml
 
         auto target = get_render_item();
         if(!target)
+        {
+            return damaged_boxes;
+        }
+
+        // Inline elements have no placement box of their own, so the target box is the union of the
+        // element's rendering boxes (the border box of a block, the inline boxes of an inline element),
+        // in document coordinates with the current scroll offsets applied.
+        position   target_box;
+        bool       target_box_valid = false;
+        const auto add_box          = [&target_box, &target_box_valid](const position& box) {
+            if(!target_box_valid)
+            {
+                target_box       = box;
+                target_box_valid = true;
+                return;
+            }
+            const pixel_t right  = std::max(target_box.right(), box.right());
+            const pixel_t bottom = std::max(target_box.bottom(), box.bottom());
+            target_box.x         = std::min(target_box.x, box.x);
+            target_box.y         = std::min(target_box.y, box.y);
+            target_box.width     = right - target_box.x;
+            target_box.height    = bottom - target_box.y;
+        };
+        for(const auto& weak_ri : m_renders)
+        {
+            if(const auto ri = weak_ri.lock())
+            {
+                ri->get_rendering_boxes(add_box, false);
+            }
+        }
+        if(!target_box_valid)
         {
             return damaged_boxes;
         }
@@ -710,15 +741,21 @@ namespace litehtml
             }
             if(apply && cur->uses_overflow_scroll_view())
             {
-                position target_box  = target->get_placement();
-                target_box          += target->get_paddings();
-                target_box          += target->get_borders();
-
                 position scrollport  = cur->get_placement();
                 scrollport          += cur->get_paddings();
 
-                const pixel_t delta_y = target_box.top() - scrollport.top();
-                pixel_t       delta_x = 0_px;
+                pixel_t delta_y = 0_px;
+                if(alignment == scroll_alignment::top)
+                {
+                    delta_y = target_box.top() - scrollport.top();
+                } else if(target_box.top() < scrollport.top())
+                {
+                    delta_y = target_box.top() - scrollport.top();
+                } else if(target_box.bottom() > scrollport.bottom())
+                {
+                    delta_y = target_box.bottom() - scrollport.bottom();
+                }
+                pixel_t delta_x = 0_px;
                 if(target_box.left() < scrollport.left())
                 {
                     delta_x = target_box.left() - scrollport.left();
@@ -732,6 +769,9 @@ namespace litehtml
                 if(moved_x != 0_px || moved_y != 0_px)
                 {
                     scrolled.push_back(cur);
+                    // Keep the target box in document coordinates for the outer containers.
+                    target_box.x -= moved_x;
+                    target_box.y -= moved_y;
                 }
             }
             if(cur->is_viewport_fixed())

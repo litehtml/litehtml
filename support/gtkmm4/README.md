@@ -111,7 +111,10 @@ its [window integration](https://github.com/litehtml/litebrowser-linux/blob/mast
   the widget, the popup is clamped to the widget height and the options scroll. Long labels are
   ellipsized to the control width.
 - Text controls receive keyboard input while focused. Tab/Shift+Tab move the
-  focus and scroll overflow containers to reveal the focused element; Tab
+  focus and scroll overflow containers minimally to reveal the focused
+  element: a container does not scroll when the element is already fully
+  visible, scrolls to align the element's bottom when it is below the
+  scrollport, and to align its top when it is above; Tab
   enters a tracked scrollable overflow container at its first focusable
   element, walks the elements inside it and leaves it at the last one; Enter
   activates a focused link or button and submits a form from a text input;

@@ -244,15 +244,17 @@ namespace litehtml
         // When a scrollable overflow container is tracked for keyboard scrolling, Tab from outside it focuses
         // its first focusable element, Tab/Shift+Tab walk the elements inside it, and tabbing past the last
         // (first) one leaves the container through the document-wide order. Applicable scrollable overflow
-        // ancestors are scrolled to reveal the focused element. The returned position is the document relative
-        // position of the focused element after that scrolling, so the caller can scroll it into the viewport.
-        // The optional is empty when the document has no focusable elements.
+        // ancestors are scrolled minimally to reveal the focused element (nothing when it is fully visible,
+        // aligning the bottom edge when it is below and the top edge when it is above). The returned position
+        // is the document relative position of the focused element after that scrolling, so the caller can
+        // scroll it into the viewport. The optional is empty when the document has no focusable elements.
         std::optional<position> focus_next(const std::function<void(const position&)>& redraw_box);
         std::optional<position> focus_prev(const std::function<void(const position&)>& redraw_box);
         // Focus el (nullptr removes the focus). focus_visible controls the :focus-visible pseudo class and
         // should be true when the focus was moved by the keyboard; keyboard-origin focus also scrolls
-        // applicable scrollable overflow ancestors to reveal the element. Returns true when the focus state
-        // changed; redraw_box is called for the areas that need to be repainted, including scrolled containers.
+        // applicable scrollable overflow ancestors minimally to reveal the element. Returns true when the
+        // focus state changed; redraw_box is called for the areas that need to be repainted, including
+        // scrolled containers.
         bool set_focus(const std::shared_ptr<element>& el, bool focus_visible,
                        const std::function<void(const position&)>& redraw_box);
         // Applies a control state change to the focused element and repaints its box. Returns true

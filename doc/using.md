@@ -210,12 +210,15 @@ The existing `element::h_scroll` and `element::v_scroll` functions also allow pr
 on a `hidden` axis. Neither path scrolls a `visible` or `clip` axis.
 
 `element::ensure_visible()` scrolls the applicable scrollable overflow ancestors of an element so the
-element becomes visible. It scrolls nested containers from the innermost to the outermost, aligns the
-element's top with each scroll container's top, and only scrolls horizontally when the element is
-outside the scroll container. It does nothing when no scrollable ancestor applies. The returned
-rectangle list contains the padding boxes of the scroll containers whose offsets changed, in document
-coordinates, so the host can invalidate them for repainting. This is useful before scrolling the
-document viewport to a fragment target.
+element becomes visible. It scrolls nested containers from the innermost to the outermost and only
+scrolls horizontally when the element is outside the scroll container. Vertical scrolling depends on
+the `scroll_alignment` argument: the default `top` aligns the element's top with each scroll
+container's top (used for URL fragment navigation), while `nearest` scrolls the minimum needed to
+reveal the element — nothing when it is fully visible, aligning the bottom edge when it is below the
+scroll container and the top edge when it is above (used for keyboard focus). It does nothing when no
+scrollable ancestor applies. The returned rectangle list contains the padding boxes of the scroll
+containers whose offsets changed, in document coordinates, so the host can invalidate them for
+repainting.
 ```cpp
 std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
 ```
@@ -389,11 +392,14 @@ std::optional<litehtml::position> litehtml::document::focus_prev(
 ```
 
 Both functions focus the next/previous focusable element and return its document relative position. The applicable
-scrollable overflow ancestors are scrolled with ```element::ensure_visible()``` to reveal the focused element before the
-position is returned, so the position can be used to scroll the document viewport to it. The value is empty when the
-document has no focusable elements. Like the mouse functions, they accept the ```redraw_box``` callback, which is called
-for the areas that need to be repainted when the focus state changes the element styles and for the scroll containers
-whose offsets changed.
+scrollable overflow ancestors are scrolled with ```element::ensure_visible(scroll_alignment::nearest)``` to reveal the
+focused element before the position is returned, so the position can be used to scroll the document viewport to it. The
+scroll containers move only as much as needed: a container does not scroll when the focused element is already fully
+visible, scrolls to align the element's bottom with the container bottom when the element is below the scrollport, and
+scrolls to align the element's top with the container top when it is above. The value is empty when the document has no
+focusable elements. Like the mouse functions, they accept the ```redraw_box``` callback, which is called for the areas
+that need to be repainted when the focus state changes the element styles and for the scroll containers whose offsets
+changed.
 
 The sequential focus navigation order is:
 

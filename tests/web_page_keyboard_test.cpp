@@ -1024,13 +1024,19 @@ int main()
 
     const auto scroll_link  = focus("#scroll_link");
     ok                     &= check(scroll_link != nullptr, "the scrollable link should exist");
-    ok                     &= check(scroll_top() == 80_px, "focusing the scroll link should reveal it in the scroller");
-    ok                     &= check(press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 120_px,
-                                    "Down should be consumed by the focused element's scroller");
-    ok                     &= check(press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 160_px,
-                                    "Down should keep scrolling the focused element's scroller");
-    ok                     &= check(!press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 160_px,
-                                    "Down at the end of the scroll range should leave the key for document scrolling");
+    // Focus reveals the inline link with minimal scrolling: its bottom aligns with the scrollport
+    // bottom instead of the old top alignment that moved the link row to the scrollport top (80px).
+    const litehtml::pixel_t link_focus_top = scroll_top();
+    ok &= check(link_focus_top > 0_px && link_focus_top < 80_px,
+                "focusing the scroll link should scroll the minimum needed to reveal it");
+    ok &= check(press(page, litebrowser::key_event::kind::down).handled && scroll_top() == link_focus_top + 40_px,
+                "Down should be consumed by the focused element's scroller");
+    ok &= check(press(page, litebrowser::key_event::kind::down).handled && scroll_top() == link_focus_top + 80_px,
+                "Down should keep scrolling the focused element's scroller");
+    ok &= check(press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 160_px,
+                "Down should clamp at the end of the scroll range");
+    ok &= check(!press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 160_px,
+                "Down at the end of the scroll range should leave the key for document scrolling");
     ok &= check(press(page, litebrowser::key_event::kind::page_up).handled && scroll_top() == 120_px,
                 "PageUp should scroll the focused element's scroller by a page");
 

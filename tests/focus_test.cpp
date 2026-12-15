@@ -399,6 +399,63 @@ int main()
         }
     }
 
+    // Keyboard focus scrolls a scrollable overflow container minimally: visible elements do not
+    // scroll it, elements below align their bottom with the scrollport bottom, and top alignment
+    // remains for fragment navigation.
+    {
+        focus_container container;
+        const auto      doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroller{width:120px;height:60px;overflow:hidden}"
+            ".row{height:30px}</style>"
+            "<div id=scroller>"
+            "<div class=row><a id=row1 href='#'>one</a></div>"
+            "<div class=row><a id=row2 href='#'>two</a></div>"
+            "<div class=row><a id=row3 href='#'>three</a></div>"
+            "<div class=row><a id=row4 href='#'>four</a></div>"
+            "</div>",
+            &container);
+        doc->render(800);
+
+        const auto scroller = doc->root()->select_one("#scroller");
+        const auto row1     = doc->root()->select_one("#row1");
+        const auto row2     = doc->root()->select_one("#row2");
+        const auto row3     = doc->root()->select_one("#row3");
+        ok &= check(scroller && row1 && row2 && row3 && scroller->get_render_item(),
+                    "the minimal scroll test elements should exist");
+        if(scroller && row1 && row2 && row3 && scroller->get_render_item())
+        {
+            const auto     scroll_top = [&]() { return scroller->get_render_item()->get_scroll_top(); };
+            const position scrollport = padding_box(scroller);
+
+            const auto row1_pos = doc->focus_next(container.redraw);
+            ok &= check(row1_pos && focused(doc, row1) && scroll_top() == 0_px,
+                        "focusing a fully visible element should not scroll the container");
+
+            const auto row2_pos = doc->focus_next(container.redraw);
+            ok &= check(row2_pos && focused(doc, row2) && scroll_top() == 0_px,
+                        "focusing another fully visible element should not scroll the container");
+
+            const auto row3_pos = doc->focus_next(container.redraw);
+            ok &= check(row3_pos && focused(doc, row3), "focus_next should focus the element below the scrollport");
+            ok &= check(scroll_top() > 0_px && row3_pos && inside(*row3_pos, scrollport),
+                        "focusing an element below should scroll it fully into the scrollport");
+            ok &= check(row3_pos && row3_pos->bottom() == scrollport.bottom(),
+                        "focusing an element below should align its bottom with the scrollport bottom");
+
+            const auto row2_prev = doc->focus_prev(container.redraw);
+            ok &= check(row2_prev && focused(doc, row2) && scroll_top() > 0_px && row2_prev &&
+                            inside(*row2_prev, scrollport),
+                        "focus_prev on an element above should reveal it with minimal scrolling");
+
+            const pixel_t  scroll_before = scroll_top();
+            const position row2_box      = *row2_prev;
+            row2->ensure_visible(scroll_alignment::top);
+            ok &= check(scroll_top() - scroll_before == row2_box.top() - scrollport.top(),
+                        "top alignment should align the element top with the scrollport top");
+        }
+    }
+
     // Mouse-origin focus does not scroll; keyboard-origin focus still reveals an already focused input.
     {
         focus_container container;

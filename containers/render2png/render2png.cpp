@@ -439,7 +439,8 @@ namespace html2png
             {
                 if(auto ensure_el = doc->root()->select_one(ensure_selector))
                 {
-                    ensure_el->ensure_visible();
+                    // The key simulates URL fragment navigation, which aligns the target to the scrollport top.
+                    ensure_el->ensure_visible(litehtml::scroll_alignment::top);
                 }
             }
             // Simulate a navigation key press: scrolls the current scrollable element (the one

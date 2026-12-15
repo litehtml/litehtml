@@ -81,10 +81,12 @@ namespace litehtml
         bool     is_grid_item() const;
 
         // Scrolls the nearest applicable scrollable overflow ancestors so this element is visible.
-        // Vertical scrolling aligns the element's border box with the scrollport top; horizontal
-        // scrolling moves only when the element is outside the scrollport. Returns the padding boxes
-        // of the scroll containers whose offsets changed, in document coordinates, for repainting.
-        position::vector ensure_visible();
+        // Horizontal scrolling moves only when the element is outside the scrollport. Vertical
+        // scrolling depends on the alignment: top aligns the element's border box with the
+        // scrollport top (URL fragment navigation); nearest scrolls the minimum needed to reveal
+        // the element (keyboard focus). Returns the padding boxes of the scroll containers whose
+        // offsets changed, in document coordinates, for repainting.
+        position::vector ensure_visible(scroll_alignment alignment = scroll_alignment::top);
 
         pixel_t v_scroll(pixel_t dy) const;
         pixel_t h_scroll(pixel_t dx) const;

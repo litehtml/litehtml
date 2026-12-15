@@ -193,13 +193,17 @@ point, nothing scrolls.
 When `focus` is nonempty, the converter selects the first element matching
 the CSS selector and focuses it before drawing. With `focusvisible` true (the
 default), the focus is treated as keyboard-origin focus and reveals the
-element in applicable scrollable overflow containers. With `focusvisible`
-false, it simulates mouse-origin focus and does not scroll.
+element in applicable scrollable overflow containers with minimal scrolling:
+a container does not scroll when the element is fully visible, aligns the
+element's bottom when it is below the scrollport, and its top when it is
+above. With `focusvisible` false, it simulates mouse-origin focus and does
+not scroll.
 
 When `ensurevisible` is nonempty, the converter selects the first element
-matching the CSS selector and calls `element::ensure_visible()` after layout
-and the optional wheel, hover and focus operations, before drawing. This
-applies the same nested scroll-container reveal used for fragment navigation.
+matching the CSS selector and calls `element::ensure_visible(scroll_alignment::top)`
+after layout and the optional wheel, hover and focus operations, before
+drawing. This applies the same top-aligned nested scroll-container reveal used
+for fragment navigation.
 
 When `keyscroll` is nonempty, the converter simulates one keyboard navigation
 key by passing the named command to `document::scroll()` after the optional
