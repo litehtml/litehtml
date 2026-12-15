@@ -145,6 +145,8 @@ device scale factor.
 | `mousedragy` | not simulated | Vertical viewport coordinate of the drag move. Requires `mousedragx`. |
 | `mouseupx` | not simulated | Horizontal viewport coordinate of the left-button release delivered with `document::on_lbutton_up`. Requires `mouseupy`. |
 | `mouseupy` | not simulated | Vertical viewport coordinate of the left-button release. Requires `mouseupx`. |
+| `focus` | not simulated | CSS selector of the first element to focus with `document::set_focus()` before drawing. |
+| `focusvisible` | `true` | Passed as the `focus_visible` argument of `document::set_focus()`. Set to `false` to simulate mouse-origin focus. |
 | `ensurevisible` | not simulated | CSS selector of the first element to reveal with `element::ensure_visible()` before drawing. |
 | `redrawx` | not simulated | Left edge of a damaged rectangle repainted after the full draw. Requires `redrawy`. |
 | `redrawy` | not simulated | Top edge of the damaged rectangle repainted after the full draw. Requires `redrawx`. |
@@ -186,6 +188,12 @@ drawing. It selects a scrollable element for each nonzero axis at
 coordinates are `(wheelatx - drawx, wheelaty - drawy)`. The actual movement is
 limited by the element's scrollable area; if no suitable element is at that
 point, nothing scrolls.
+
+When `focus` is nonempty, the converter selects the first element matching
+the CSS selector and focuses it before drawing. With `focusvisible` true (the
+default), the focus is treated as keyboard-origin focus and reveals the
+element in applicable scrollable overflow containers. With `focusvisible`
+false, it simulates mouse-origin focus and does not scroll.
 
 When `ensurevisible` is nonempty, the converter selects the first element
 matching the CSS selector and calls `element::ensure_visible()` after layout

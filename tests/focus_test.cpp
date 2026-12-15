@@ -1,4 +1,5 @@
 #include "litehtml/document.h"
+#include "litehtml/render_item.h"
 #include "grid_test_container.h"
 #include <iostream>
 #include <string>
@@ -44,6 +45,34 @@ namespace
     bool matches(const litehtml::element::ptr& el, const char* selector)
     {
         return el->select(selector) != litehtml::select_no_match;
+    }
+
+    litehtml::position padding_box(const litehtml::element::ptr& el)
+    {
+        litehtml::position box = el->get_placement();
+        if(const auto ri = el->get_render_item())
+        {
+            box += ri->get_paddings();
+        }
+        return box;
+    }
+
+    bool inside(const litehtml::position& box, const litehtml::position& clip)
+    {
+        return box.left() >= clip.left() && box.right() <= clip.right() && box.top() >= clip.top() &&
+               box.bottom() <= clip.bottom();
+    }
+
+    bool has_box(const litehtml::position::vector& boxes, const litehtml::position& box)
+    {
+        for(const auto& item : boxes)
+        {
+            if(item == box)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     void click_at(const litehtml::document::ptr& doc, focus_container& container, int x, int y)
@@ -255,6 +284,161 @@ int main()
                     "set_focus should ignore elements that cannot be focused");
         ok &= check(doc->set_focus(nullptr, false, container.redraw) && !doc->get_focused_element(),
                     "set_focus(nullptr) should clear the focus");
+    }
+
+    // Keyboard focus reveals links and inputs inside scrollable overflow containers.
+    {
+        focus_container container;
+        const auto      doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroller{width:120px;height:40px;overflow:hidden}"
+            ".row{height:24px}.spacer{height:64px}"
+            "#input{display:block;width:80px;height:20px;margin:0;padding:0;border:0}</style>"
+            "<div id=scroller>"
+            "<div class=row><a id=first href='#'>first</a></div>"
+            "<div class=spacer></div>"
+            "<div class=row><a id=link href='#'>link</a></div>"
+            "<div class=row><input id=input type=text></div>"
+            "</div>",
+            &container);
+        doc->render(800);
+
+        const auto scroller = doc->root()->select_one("#scroller");
+        const auto first    = doc->root()->select_one("#first");
+        const auto link     = doc->root()->select_one("#link");
+        const auto input    = doc->root()->select_one("#input");
+        ok &= check(scroller && first && link && input && scroller->get_render_item(),
+                    "the overflow focus test elements should exist");
+        if(scroller && first && link && input && scroller->get_render_item())
+        {
+            const position scrollport    = padding_box(scroller);
+            const position link_initial  = link->get_placement();
+            const position input_initial = input->get_placement();
+            ok &= check(link_initial.top() >= scrollport.bottom() && input_initial.top() >= scrollport.bottom(),
+                        "the link and input should start outside the overflow container");
+
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, first),
+                        "focus_next should focus the visible first link");
+            container.clear_redraws();
+
+            const auto link_pos = doc->focus_next(container.redraw);
+            ok &= check(link_pos && focused(doc, link), "focus_next should focus the offscreen link");
+            ok &= check(scroller->get_render_item()->get_scroll_top() > 0_px,
+                        "focusing the offscreen link should scroll the overflow container");
+            ok &= check(link->get_placement().top() < link_initial.top(),
+                        "the focused link should move up with the scrolled container");
+            ok &= check(link_pos && inside(*link_pos, scrollport),
+                        "the returned link position should be inside the scrollport");
+            ok &= check(has_box(container.redraws, scrollport),
+                        "the scrolled container should be reported for redraw");
+
+            const pixel_t scroll_after_link = scroller->get_render_item()->get_scroll_top();
+            container.clear_redraws();
+
+            const auto input_pos = doc->focus_next(container.redraw);
+            ok &= check(input_pos && focused(doc, input), "focus_next should focus the offscreen input");
+            ok &= check(scroller->get_render_item()->get_scroll_top() > scroll_after_link,
+                        "focusing the offscreen input should scroll further");
+            ok &= check(input_pos && inside(*input_pos, scrollport),
+                        "the returned input position should be inside the scrollport");
+            ok &= check(has_box(container.redraws, scrollport),
+                        "the container should be reported for redraw when focusing the input");
+
+            const pixel_t scroll_after_input = scroller->get_render_item()->get_scroll_top();
+            container.clear_redraws();
+
+            const auto prev_pos = doc->focus_prev(container.redraw);
+            ok &= check(prev_pos && focused(doc, link), "focus_prev should move back to the link");
+            ok &= check(scroller->get_render_item()->get_scroll_top() < scroll_after_input,
+                        "focus_prev should scroll the container back up");
+            ok &= check(prev_pos && inside(*prev_pos, scrollport),
+                        "the focus_prev position should be inside the scrollport");
+            ok &= check(has_box(container.redraws, scrollport),
+                        "the container should be reported for redraw when focus_prev scrolls");
+        }
+    }
+
+    // Keyboard focus reveals an element through nested scrollable overflow containers.
+    {
+        focus_container container;
+        const auto      doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "#outer{width:140px;height:60px;overflow:hidden;padding:5px}"
+            "#inner{width:110px;height:30px;overflow:hidden;padding:3px}"
+            ".spacer{height:64px}</style>"
+            "<div id=outer><div class=spacer></div><div id=inner>"
+            "<div class=spacer></div><a id=nested href='#'>nested</a>"
+            "</div></div>",
+            &container);
+        doc->render(800);
+
+        const auto outer  = doc->root()->select_one("#outer");
+        const auto inner  = doc->root()->select_one("#inner");
+        const auto nested = doc->root()->select_one("#nested");
+        ok &= check(outer && inner && nested && outer->get_render_item() && inner->get_render_item(),
+                    "the nested overflow focus test elements should exist");
+        if(outer && inner && nested && outer->get_render_item() && inner->get_render_item())
+        {
+            const position outer_port        = padding_box(outer);
+            const position inner_port_before = padding_box(inner);
+            container.clear_redraws();
+
+            const auto pos = doc->focus_next(container.redraw);
+            ok &= check(pos && focused(doc, nested), "focus_next should focus the nested offscreen link");
+            ok &= check(inner->get_render_item()->get_scroll_top() > 0_px,
+                        "the inner overflow container should scroll");
+            ok &= check(outer->get_render_item()->get_scroll_top() > 0_px,
+                        "the outer overflow container should scroll");
+            const position inner_port = padding_box(inner);
+            ok &= check(inner_port.top() != inner_port_before.top(),
+                        "the outer scroll should move the inner scrollport");
+            ok &= check(pos && inside(*pos, inner_port) && inside(*pos, outer_port),
+                        "the returned nested link position should be inside both scrollports");
+            ok &= check(has_box(container.redraws, outer_port) && has_box(container.redraws, inner_port),
+                        "both scrolled overflow containers should be reported for redraw");
+        }
+    }
+
+    // Mouse-origin focus does not scroll; keyboard-origin focus still reveals an already focused input.
+    {
+        focus_container container;
+        const auto      doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroller{width:120px;height:40px;overflow:hidden}"
+            "#spacer{height:80px}"
+            "#input{display:block;width:80px;height:20px;margin:0;padding:0;border:0}</style>"
+            "<div id=scroller><div id=spacer></div><input id=input type=text></div>",
+            &container);
+        doc->render(800);
+
+        const auto scroller = doc->root()->select_one("#scroller");
+        const auto input    = doc->root()->select_one("#input");
+        ok &= check(scroller && input && scroller->get_render_item(), "the mouse focus test elements should exist");
+        if(scroller && input && scroller->get_render_item())
+        {
+            const position scrollport  = padding_box(scroller);
+            const position input_before = input->get_placement();
+            ok &= check(input_before.top() >= scrollport.bottom(),
+                        "the input should start outside the overflow container");
+
+            container.clear_redraws();
+            ok &= check(doc->set_focus(input, false, container.redraw) && focused(doc, input),
+                        "mouse-origin focus should focus the text input");
+            ok &= check(matches(input, ":focus-visible"),
+                        "a mouse-focused text input should still match :focus-visible");
+            ok &= check(scroller->get_render_item()->get_scroll_top() == 0_px &&
+                            input->get_placement().top() == input_before.top(),
+                        "mouse-origin focus should not scroll the overflow container");
+
+            container.clear_redraws();
+            doc->set_focus(input, true, container.redraw);
+            ok &= check(scroller->get_render_item()->get_scroll_top() > 0_px,
+                        "keyboard-origin focus should reveal an input already focused by the mouse");
+            ok &= check(inside(input->get_placement(), scrollport),
+                        "the keyboard-focused input should be inside the scrollport");
+            ok &= check(has_box(container.redraws, scrollport),
+                        "the scrolled container should be reported when keyboard focus reveals the input");
+        }
     }
 
     // inert and click suppression.

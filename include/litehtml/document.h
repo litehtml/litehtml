@@ -231,13 +231,16 @@ namespace litehtml
         bool on_button_cancel(const std::function<void(const position&)>& redraw_box);
         bool on_mouse_leave(const std::function<void(const position&)>& redraw_box);
         // Move the focus to the next/previous focusable element in the sequential focus navigation order.
-        // The returned position is the document relative position of the focused element, so the caller can
-        // scroll it into view. The optional is empty when the document has no focusable elements.
+        // Applicable scrollable overflow ancestors are scrolled to reveal the focused element. The returned
+        // position is the document relative position of the focused element after that scrolling, so the
+        // caller can scroll it into the viewport. The optional is empty when the document has no focusable
+        // elements.
         std::optional<position> focus_next(const std::function<void(const position&)>& redraw_box);
         std::optional<position> focus_prev(const std::function<void(const position&)>& redraw_box);
         // Focus el (nullptr removes the focus). focus_visible controls the :focus-visible pseudo class and
-        // should be true when the focus was moved by the keyboard. Returns true when the focus state changed;
-        // redraw_box is called for the areas that need to be repainted.
+        // should be true when the focus was moved by the keyboard; keyboard-origin focus also scrolls
+        // applicable scrollable overflow ancestors to reveal the element. Returns true when the focus state
+        // changed; redraw_box is called for the areas that need to be repainted, including scrolled containers.
         bool set_focus(const std::shared_ptr<element>& el, bool focus_visible,
                        const std::function<void(const position&)>& redraw_box);
         // Applies a control state change to the focused element and repaints its box. Returns true

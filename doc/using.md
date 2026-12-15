@@ -354,10 +354,12 @@ std::optional<litehtml::position> litehtml::document::focus_prev(
     const std::function<void(const litehtml::position&)>& redraw_box);
 ```
 
-Both functions focus the next/previous focusable element and return its document relative position. The position can be
-used to scroll the focused element into view. The value is empty when the document has no focusable elements. Like the
-mouse functions, they accept the ```redraw_box``` callback, which is called for the areas that need to be repainted when
-the focus state changes the element styles.
+Both functions focus the next/previous focusable element and return its document relative position. The applicable
+scrollable overflow ancestors are scrolled with ```element::ensure_visible()``` to reveal the focused element before the
+position is returned, so the position can be used to scroll the document viewport to it. The value is empty when the
+document has no focusable elements. Like the mouse functions, they accept the ```redraw_box``` callback, which is called
+for the areas that need to be repainted when the focus state changes the element styles and for the scroll containers
+whose offsets changed.
 
 The sequential focus navigation order is:
 
@@ -382,7 +384,11 @@ std::shared_ptr<litehtml::element> litehtml::document::get_focused_element() con
 ```
 **set_focus** focuses the element (```nullptr``` removes the focus) and returns whether the focus changed. The
 ```redraw_box``` callback is called for the areas that need to be repainted. **focus_visible** controls the
-```:focus-visible``` pseudo class and should be ```true``` when the focus was moved with the keyboard.
+```:focus-visible``` pseudo class and should be ```true``` when the focus was moved with the keyboard. When
+```focus_visible``` is ```true```, applicable scrollable overflow ancestors are also scrolled with
+```element::ensure_visible()``` to reveal the focused element, and the scroll containers are reported to
+```redraw_box```. Mouse-origin focus passes ```focus_visible = false``` and does not scroll, even for text controls
+that match ```:focus-visible``` automatically.
 
 The document maintains the focus pseudo classes:
 

@@ -2282,15 +2282,23 @@ namespace litehtml
         {
             return false;
         }
-        if(!change_focus(el, focus_visible))
-        {
-            return false;
-        }
-        if(redraw_box)
+        const bool changed = change_focus(el, focus_visible);
+        if(changed && redraw_box)
         {
             update_styles(redraw_box);
         }
-        return true;
+        if(el && focus_visible)
+        {
+            const position::vector damaged_boxes = el->ensure_visible();
+            if(redraw_box)
+            {
+                for(const auto& box : damaged_boxes)
+                {
+                    redraw_box(box);
+                }
+            }
+        }
+        return changed;
     }
 
     bool document::is_focusable(const element::ptr& el) const
