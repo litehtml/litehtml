@@ -2,6 +2,7 @@
 #include "web_page.h"
 
 #include "litehtml/el_select.h"
+#include "litehtml/render_item.h"
 
 #include <curl/curl.h>
 #include <arpa/inet.h>
@@ -823,7 +824,14 @@ int main()
                 "<select id=g multiple size=3><option>top</option><optgroup label=\"Group A\">"
                 "<option>a1</option><option>a2</option></optgroup><optgroup label=\"Group B\">"
                 "<option>b1</option></optgroup></select>"
-                "<select id=d><option>alpha</option><option>beta</option></select>";
+                "<select id=d><option>alpha</option><option>beta</option></select>"
+                "<div id=scroller style='width:120px;height:40px;overflow:auto'>"
+                "<div style='height:40px'></div><div style='height:40px'></div>"
+                "<div style='height:40px'><a id=scroll_link href='#target'>scroll link</a></div>"
+                "<div style='height:40px'>"
+                "<input id=scroll_input type=text style='display:block;width:80px;height:20px;margin:0;"
+                "padding:0;border:0'></div>"
+                "<div style='height:40px'></div></div>";
     }
 
     auto host     = std::make_shared<test_host>();
@@ -998,6 +1006,46 @@ int main()
     ok &= check(!press(page, litebrowser::key_event::kind::page_down).handled,
                 "PageDown should not be consumed by a dropdown");
     ok &= check(host->popup_count == 2, "PageDown should not open a dropdown popup");
+
+    // Keyboard navigation keys scroll the focused scrollable overflow container before the document.
+    const auto scroll_top = [&]() {
+        litehtml::pixel_t top = -1_px;
+        page->run_with_document([&](const std::shared_ptr<litehtml::document>& doc) {
+            if(const auto scroller = doc->root()->select_one("#scroller"))
+            {
+                if(const auto ri = scroller->get_render_item())
+                {
+                    top = ri->get_scroll_top();
+                }
+            }
+        });
+        return top;
+    };
+
+    const auto scroll_link  = focus("#scroll_link");
+    ok                     &= check(scroll_link != nullptr, "the scrollable link should exist");
+    ok                     &= check(scroll_top() == 80_px, "focusing the scroll link should reveal it in the scroller");
+    ok                     &= check(press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 120_px,
+                                    "Down should be consumed by the focused element's scroller");
+    ok                     &= check(press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 160_px,
+                                    "Down should keep scrolling the focused element's scroller");
+    ok                     &= check(!press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 160_px,
+                                    "Down at the end of the scroll range should leave the key for document scrolling");
+    ok &= check(press(page, litebrowser::key_event::kind::page_up).handled && scroll_top() == 120_px,
+                "PageUp should scroll the focused element's scroller by a page");
+
+    focus("#link_fragment");
+    ok &= check(!press(page, litebrowser::key_event::kind::down).handled,
+                "focusing an element outside the scroller should clear the keyboard scroll target");
+
+    focus("#scroll_input");
+    ok &= check(scroll_top() == 120_px, "focusing the text input should reveal it in the scroller");
+    ok &= check(press(page, litebrowser::key_event::kind::down).handled && scroll_top() == 120_px,
+                "Down in a focused text input should stay consumed by the caret");
+    ok &= check(press(page, litebrowser::key_event::kind::page_down).handled && scroll_top() == 160_px,
+                "PageDown in a focused text input should scroll its scroller");
+    ok &= check(!press(page, litebrowser::key_event::kind::page_down).handled && scroll_top() == 160_px,
+                "PageDown at the end of the scroll range should leave the key for document scrolling");
 
     page->stop_loading();
     page.reset();

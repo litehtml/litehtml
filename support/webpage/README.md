@@ -195,6 +195,11 @@ navigation and form submission; `set_caret_visible()` toggles the caret for
 blink handling. Listbox selects
 (`multiple` or `size > 1`) handle Up/Down/Home/End/Page Up/Page Down, Shift
 range selection, Ctrl active-option movement, Space toggling and type-ahead.
+When the focused control does not consume a navigation key (Up/Down/Left/Right,
+Home/End, Page Up/Page Down), `on_key_event()` scrolls the clicked or focused
+scrollable overflow container with `document::scroll()`, reports its repaint
+area to `redraw_boxes` and marks the event handled; when the container cannot
+scroll further the event stays unhandled so the host scrolls the whole document.
 The host forwards key events to these functions and calls `redraw_boxes` for
 the returned invalidated areas.
 

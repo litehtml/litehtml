@@ -79,6 +79,10 @@ namespace litehtml
         // container whose scrollbar strip contains the pointer (or whose thumb is being dragged)
         // shows the default bars with a track.
         std::weak_ptr<element> m_scroll_over_el;
+        // Scrollable overflow container that keyboard scrolling targets. Set by clicks inside a
+        // scrollable element and by focus moving into one; cleared when a click or focus lands
+        // outside every scrollable container.
+        std::weak_ptr<element>        m_current_scroll_el;
         bool                   m_scrollbar_default = false;
         bool                   m_thumb_dragging    = false;
         bool                   m_drag_vertical     = false;
@@ -211,6 +215,12 @@ namespace litehtml
         }
         std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,
                                              pixel_t client_y) const;
+        // Scrolls the current scrollable element (the innermost scrollable overflow container clicked
+        // inside or containing the focused element). Arrow keys scroll by 40px, Page Up/Down by the
+        // scrollport height, Home/End move vertically to the top/bottom. Returns true when the element
+        // scrolled; returns false when nothing is tracked or the element is at the end of its range, so
+        // the host can scroll the whole document instead. redraw_box is called for the repaint area.
+        bool scroll(scroll_type type, const std::function<void(const position&)>& redraw_box);
         bool on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y, mouse_modifiers modifiers,
                              const std::function<void(const position&)>& redraw_box);
         bool on_lbutton_down(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
@@ -231,10 +241,12 @@ namespace litehtml
         bool on_button_cancel(const std::function<void(const position&)>& redraw_box);
         bool on_mouse_leave(const std::function<void(const position&)>& redraw_box);
         // Move the focus to the next/previous focusable element in the sequential focus navigation order.
-        // Applicable scrollable overflow ancestors are scrolled to reveal the focused element. The returned
-        // position is the document relative position of the focused element after that scrolling, so the
-        // caller can scroll it into the viewport. The optional is empty when the document has no focusable
-        // elements.
+        // When a scrollable overflow container is tracked for keyboard scrolling, Tab from outside it focuses
+        // its first focusable element, Tab/Shift+Tab walk the elements inside it, and tabbing past the last
+        // (first) one leaves the container through the document-wide order. Applicable scrollable overflow
+        // ancestors are scrolled to reveal the focused element. The returned position is the document relative
+        // position of the focused element after that scrolling, so the caller can scroll it into the viewport.
+        // The optional is empty when the document has no focusable elements.
         std::optional<position> focus_next(const std::function<void(const position&)>& redraw_box);
         std::optional<position> focus_prev(const std::function<void(const position&)>& redraw_box);
         // Focus el (nullptr removes the focus). focus_visible controls the :focus-visible pseudo class and
@@ -323,6 +335,9 @@ namespace litehtml
         bool         update_styles(const std::function<void(const position&)>& redraw_box);
         bool         change_focus(const std::shared_ptr<element>& el, bool focus_visible);
         bool         is_focusable(const std::shared_ptr<element>& el) const;
+        // Sets the keyboard scroll target to el's innermost scrollable overflow ancestor (or el
+        // itself), or clears it when el has none.
+        void                                  update_current_scroll_element(const std::shared_ptr<element>& el);
         void         collect_tabbable(const std::shared_ptr<element>& el, bool inert,
                                       std::vector<std::shared_ptr<element>>& result) const;
         std::vector<std::shared_ptr<element>> tabbable_elements() const;

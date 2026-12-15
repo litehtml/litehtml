@@ -517,6 +517,277 @@ int main()
         }
     }
 
+    // Keyboard scrolling targets the clicked scrollable overflow container.
+    {
+        focus_container container;
+        const auto      doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroller{width:120px;height:40px;overflow:auto}"
+            "#filler{height:40px}.row{height:40px}</style>"
+            "<div id=scroller><div class=row></div><div class=row></div><div class=row></div>"
+            "<div class=row></div><div class=row></div></div>"
+            "<div id=filler></div>",
+            &container);
+        doc->render(800);
+
+        const auto scroller = doc->root()->select_one("#scroller");
+        const auto filler   = doc->root()->select_one("#filler");
+        ok &=
+            check(scroller && filler && scroller->get_render_item(), "the keyboard scroll test elements should exist");
+        if(scroller && filler && scroller->get_render_item())
+        {
+            const auto ri  = scroller->get_render_item();
+            ok            &= check(!doc->scroll(scroll_type::down, container.redraw) && ri->get_scroll_top() == 0_px,
+                                   "scroll should return false when no scrollable element is tracked");
+
+            click_at(doc, container, 10, 10);
+            container.clear_redraws();
+            ok &= check(doc->scroll(scroll_type::down, container.redraw) && ri->get_scroll_top() == 40_px,
+                        "clicking inside the scroller should make it the keyboard scroll target");
+            ok &= check(has_box(container.redraws, padding_box(scroller)),
+                        "scrolling the element should report its padding box for redraw");
+            ok &= check(doc->scroll(scroll_type::down, container.redraw) && ri->get_scroll_top() == 80_px,
+                        "scroll down should keep moving the scroller");
+            ok &= check(doc->scroll(scroll_type::end, container.redraw) && ri->get_scroll_top() == 160_px,
+                        "End should scroll the scroller to its bottom");
+            container.clear_redraws();
+            ok &= check(!doc->scroll(scroll_type::down, container.redraw) && ri->get_scroll_top() == 160_px,
+                        "scroll down at the end of the range should return false for document scrolling");
+            ok &= check(container.redraws.empty(), "an unhandled scroll should not report a redraw box");
+            ok &= check(doc->scroll(scroll_type::page_up, container.redraw) && ri->get_scroll_top() == 120_px,
+                        "Page Up should move the scroller by the scrollport height");
+            ok &= check(doc->scroll(scroll_type::page_down, container.redraw) && ri->get_scroll_top() == 160_px,
+                        "Page Down should move the scroller by the scrollport height");
+            ok &= check(doc->scroll(scroll_type::home, container.redraw) && ri->get_scroll_top() == 0_px,
+                        "Home should scroll the scroller to the top");
+            ok &= check(!doc->scroll(scroll_type::up, container.redraw) &&
+                            !doc->scroll(scroll_type::home, container.redraw) && ri->get_scroll_top() == 0_px,
+                        "scroll up and Home at the top should return false");
+            ok &= check(doc->scroll(scroll_type::down, container.redraw) &&
+                            doc->scroll(scroll_type::up, container.redraw) && ri->get_scroll_top() == 0_px,
+                        "scroll up should move the scroller back to the top");
+
+            click_at(doc, container, 10, 60);
+            ok &= check(!doc->scroll(scroll_type::down, container.redraw),
+                        "a click outside the scroller should clear the keyboard scroll target");
+        }
+    }
+
+    // Focus moving into a scrollable container tracks it; focusing outside clears it.
+    {
+        focus_container container;
+        const auto      doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroller{width:120px;height:40px;overflow:auto}.row{height:40px}</style>"
+            "<a id=outside href='#'>outside</a>"
+            "<div id=scroller><div class=row></div><div class=row></div>"
+            "<div class=row><a id=inside href='#'>inside</a></div><div class=row></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto outside   = doc->root()->select_one("#outside");
+        const auto scroller  = doc->root()->select_one("#scroller");
+        const auto inside    = doc->root()->select_one("#inside");
+        ok                  &= check(outside && scroller && inside && scroller->get_render_item(),
+                                     "the focus scroll test elements should exist");
+        if(outside && scroller && inside && scroller->get_render_item())
+        {
+            const auto ri  = scroller->get_render_item();
+            ok            &= check(doc->set_focus(inside, true, container.redraw) && focused(doc, inside),
+                                   "focusing the inside link should succeed");
+            ok            &= check(ri->get_scroll_top() > 0_px, "keyboard focus should reveal the inside link");
+            const pixel_t focused_top = ri->get_scroll_top();
+            ok &= check(doc->scroll(scroll_type::up, container.redraw) && ri->get_scroll_top() == focused_top - 40_px,
+                        "scroll up should move the focused element's scroller");
+
+            ok &= check(doc->set_focus(outside, true, container.redraw) && focused(doc, outside),
+                        "focusing the outside link should succeed");
+            ok &= check(!doc->scroll(scroll_type::down, container.redraw),
+                        "focusing an element outside every scroller should clear the scroll target");
+        }
+    }
+
+    // Nested scroll containers: the innermost one under the click or containing the focus is tracked.
+    {
+        focus_container container;
+        const auto      doc =
+            document::createFromString("<style>body{margin:0;font-size:16px;line-height:20px}"
+                                       "#outer{width:140px;height:100px;overflow:auto}"
+                                       "#inner{width:100px;height:40px;overflow:auto}"
+                                       ".row{height:40px}</style>"
+                                       "<div id=outer>"
+                                       "<div class=row></div><div class=row></div>"
+                                       "<div id=inner><div class=row><a id=nested href='#'>nested</a></div>"
+                                       "<div class=row></div><div class=row></div></div>"
+                                       "<div class=row></div>"
+                                       "</div>",
+                                       &container);
+        doc->render(800);
+
+        const auto outer   = doc->root()->select_one("#outer");
+        const auto inner   = doc->root()->select_one("#inner");
+        const auto nested  = doc->root()->select_one("#nested");
+        ok                &= check(outer && inner && nested && outer->get_render_item() && inner->get_render_item(),
+                                   "the nested keyboard scroll test elements should exist");
+        if(outer && inner && nested && outer->get_render_item() && inner->get_render_item())
+        {
+            const auto outer_ri = outer->get_render_item();
+            const auto inner_ri = inner->get_render_item();
+
+            click_at(doc, container, 50, 90);
+            ok &= check(doc->scroll(scroll_type::down, container.redraw) && inner_ri->get_scroll_top() == 40_px &&
+                            outer_ri->get_scroll_top() == 0_px,
+                        "a click inside the nested scroller should scroll only the inner one");
+
+            click_at(doc, container, 10, 10);
+            ok &= check(doc->scroll(scroll_type::down, container.redraw) && outer_ri->get_scroll_top() == 40_px &&
+                            inner_ri->get_scroll_top() == 40_px,
+                        "a click in the outer container should scroll only the outer one");
+
+            ok                         &= check(doc->set_focus(nested, true, container.redraw) && focused(doc, nested),
+                                                "focusing the nested link should succeed");
+            const pixel_t outer_before  = outer_ri->get_scroll_top();
+            const pixel_t inner_before  = inner_ri->get_scroll_top();
+            ok &= check(doc->scroll(scroll_type::down, container.redraw) && inner_ri->get_scroll_top() > inner_before &&
+                            outer_ri->get_scroll_top() == outer_before,
+                        "focus inside the nested scroller should target the inner container");
+        }
+    }
+
+    // overflow: hidden containers are not keyboard-scrollable and are never tracked.
+    {
+        focus_container container;
+        const auto      doc =
+            document::createFromString("<style>body{margin:0;font-size:16px;line-height:20px}"
+                                       "#clipped{width:120px;height:40px;overflow:hidden}.row{height:40px}</style>"
+                                       "<div id=clipped><div class=row></div>"
+                                       "<div class=row><a id=link href='#'>link</a></div>"
+                                       "<div class=row></div></div>",
+                                       &container);
+        doc->render(800);
+
+        const auto clipped  = doc->root()->select_one("#clipped");
+        const auto link     = doc->root()->select_one("#link");
+        ok                 &= check(clipped && link, "the hidden overflow test elements should exist");
+        if(clipped && link)
+        {
+            click_at(doc, container, 10, 10);
+            ok &= check(!doc->scroll(scroll_type::down, container.redraw),
+                        "clicking inside an overflow:hidden container should not track it");
+            ok &= check(doc->set_focus(link, true, container.redraw), "focusing the clipped link should succeed");
+            ok &= check(!doc->scroll(scroll_type::down, container.redraw),
+                        "focusing inside an overflow:hidden container should not track it");
+        }
+    }
+
+    // Horizontal scrolling and vertical-only Home/End.
+    {
+        focus_container container;
+        const auto doc = document::createFromString("<style>body{margin:0;font-size:16px;line-height:20px}"
+                                                    "#hscroll{width:100px;height:40px;overflow:auto;white-space:nowrap}"
+                                                    ".wide{display:inline-block;width:200px;height:40px}</style>"
+                                                    "<div id=hscroll><div class=wide></div></div>",
+                                                    &container);
+        doc->render(800);
+
+        const auto hscroll = doc->root()->select_one("#hscroll");
+        ok &= check(hscroll && hscroll->get_render_item(), "the horizontal scroll test elements should exist");
+        if(hscroll && hscroll->get_render_item())
+        {
+            const auto ri = hscroll->get_render_item();
+            click_at(doc, container, 10, 10);
+            ok &= check(!doc->scroll(scroll_type::left, container.redraw) && ri->get_scroll_left() == 0_px,
+                        "scroll left at the start of the horizontal range should return false");
+            ok &= check(doc->scroll(scroll_type::right, container.redraw) && ri->get_scroll_left() == 40_px,
+                        "scroll right should move the horizontal scroller by 40px");
+            ok &= check(!doc->scroll(scroll_type::home, container.redraw) &&
+                            !doc->scroll(scroll_type::end, container.redraw) && ri->get_scroll_left() == 40_px,
+                        "Home and End are vertical only and should not move a horizontal scroller");
+            ok &= check(doc->scroll(scroll_type::left, container.redraw) && ri->get_scroll_left() == 0_px,
+                        "scroll left should move the horizontal scroller back");
+        }
+    }
+
+    // Tab navigation is scoped to the tracked scrollable container: entering focuses the first
+    // element inside, continuing walks the elements inside it, and the last one leaves it.
+    {
+        focus_container container;
+        const auto      doc =
+            document::createFromString("<style>body{margin:0;font-size:16px;line-height:20px}"
+                                       "#scroller{width:120px;height:40px;overflow:auto}.row{height:40px}</style>"
+                                       "<a id=before href='#'>before</a>"
+                                       "<div id=scroller><div class=row></div>"
+                                       "<div class=row><a id=first href='#'>first</a></div>"
+                                       "<div class=row><a id=second href='#'>second</a></div>"
+                                       "<div class=row></div></div>"
+                                       "<a id=after href='#'>after</a>",
+                                       &container);
+        doc->render(800);
+
+        const auto before   = doc->root()->select_one("#before");
+        const auto scroller = doc->root()->select_one("#scroller");
+        const auto first    = doc->root()->select_one("#first");
+        const auto second   = doc->root()->select_one("#second");
+        const auto after    = doc->root()->select_one("#after");
+        ok &= check(before && scroller && first && second && after, "the scoped tab test elements should exist");
+        if(before && scroller && first && second && after)
+        {
+            const position box                  = padding_box(scroller);
+            const auto     click_scroll_content = [&]() {
+                // The right side of the rows is outside the inline links, so the click clears the focus.
+                click_at(doc, container, static_cast<int>(box.left()) + 100, static_cast<int>(box.top()) + 10);
+            };
+
+            click_scroll_content();
+            ok &= check(!doc->get_focused_element(), "clicking non-focusable scroll content clears the focus");
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, first),
+                        "Tab should focus the first element inside the tracked scroller");
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, second),
+                        "Tab should move to the next element inside the scroller");
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, after),
+                        "Tab past the last element inside the scroller should leave it");
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, before),
+                        "Tab after leaving the scroller should continue in document order");
+
+            click_scroll_content();
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, first),
+                        "Tab should re-enter the scroller at its first element");
+            ok &= check(doc->focus_prev(container.redraw) && focused(doc, before),
+                        "Shift+Tab from the first element inside the scroller should leave it");
+        }
+    }
+
+    // Tab from a focused scrollable container focuses the first element inside it.
+    {
+        focus_container container;
+        const auto      doc =
+            document::createFromString("<style>body{margin:0;font-size:16px;line-height:20px}"
+                                       "#scroller{width:120px;height:40px;overflow:auto}.row{height:40px}</style>"
+                                       "<a id=before href='#'>before</a>"
+                                       "<div id=scroller tabindex='0'><div class=row></div>"
+                                       "<div class=row><a id=inside href='#'>inside</a></div>"
+                                       "<div class=row></div></div>"
+                                       "<a id=after href='#'>after</a>",
+                                       &container);
+        doc->render(800);
+
+        const auto before   = doc->root()->select_one("#before");
+        const auto scroller = doc->root()->select_one("#scroller");
+        const auto inside   = doc->root()->select_one("#inside");
+        const auto after    = doc->root()->select_one("#after");
+        ok &= check(before && scroller && inside && after, "the focusable scroller test elements should exist");
+        if(before && scroller && inside && after)
+        {
+            const auto box = padding_box(scroller);
+            click_at(doc, container, static_cast<int>(box.left()) + 100, static_cast<int>(box.top()) + 10);
+            ok &= check(focused(doc, scroller), "clicking the focusable scroller should focus it");
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, inside),
+                        "Tab should focus the first element inside the focused scroller");
+            ok &= check(doc->focus_next(container.redraw) && focused(doc, after),
+                        "Tab past the last element inside the scroller should leave it");
+        }
+    }
+
     if(ok)
     {
         std::cout << "All focus tests passed\n";

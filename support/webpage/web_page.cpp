@@ -347,6 +347,31 @@ namespace
             }
         }
     }
+
+    std::optional<litehtml::scroll_type> scroll_type_for_key(const litebrowser::key_event& event)
+    {
+        switch(event.kind)
+        {
+        case litebrowser::key_event::kind::up:
+            return litehtml::scroll_type::up;
+        case litebrowser::key_event::kind::down:
+            return litehtml::scroll_type::down;
+        case litebrowser::key_event::kind::left:
+            return litehtml::scroll_type::left;
+        case litebrowser::key_event::kind::right:
+            return litehtml::scroll_type::right;
+        case litebrowser::key_event::kind::home:
+            return litehtml::scroll_type::home;
+        case litebrowser::key_event::kind::end:
+            return litehtml::scroll_type::end;
+        case litebrowser::key_event::kind::page_up:
+            return litehtml::scroll_type::page_up;
+        case litebrowser::key_event::kind::page_down:
+            return litehtml::scroll_type::page_down;
+        default:
+            return std::nullopt;
+        }
+    }
 } // namespace
 
 void litebrowser::text_file::on_data(void* data, size_t len, size_t /*downloaded*/, size_t /*total*/)
@@ -711,6 +736,16 @@ litebrowser::key_event_result litebrowser::web_page::on_key_event(const key_even
 
         if(!m_focused_control)
         {
+            // Without a focused control the navigation keys scroll the clicked/current scrollable
+            // element when the document has one; otherwise they remain the host's document scroll.
+            if(const auto type = scroll_type_for_key(event); type && m_html->scroll(*type, redraw))
+            {
+                result.handled = true;
+                if(!boxes.empty())
+                {
+                    m_html_host->redraw_boxes(boxes);
+                }
+            }
             return result;
         }
 
@@ -950,6 +985,16 @@ litebrowser::key_event_result litebrowser::web_page::on_key_event(const key_even
                 break;
             default:
                 break;
+            }
+        }
+
+        // The focused control did not consume the key: navigation keys scroll the current
+        // scrollable element when one is tracked; otherwise the host scrolls the document.
+        if(!result.handled)
+        {
+            if(const auto type = scroll_type_for_key(event); type && m_html->scroll(*type, redraw))
+            {
+                result.handled = true;
             }
         }
     }

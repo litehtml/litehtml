@@ -241,6 +241,40 @@ Members:
 * **dx, dy** - number of pixels scrolled horizontally and/or vertically. Note, these values can differ from arguments with the same names.
 * **scroll_box** - position of the box that has been scrolled.
 
+## Keyboard scrolling of the internal elements
+
+The document tracks the *current scrollable element*: the innermost scrollable overflow container
+(`overflow: auto` or `overflow: scroll` with a non-zero scroll range on some axis) that was clicked
+inside or that contains the focused element. A click inside a scrollable element makes it current;
+a click outside every scrollable element clears it. Focusing an element makes its innermost
+scrollable overflow ancestor current, and focusing an element outside every scrollable container
+clears it. `overflow: hidden` and `overflow: clip` containers are never keyboard-scrollable and
+are never tracked.
+
+The keyboard navigation keys are applied with:
+```cpp
+enum class litehtml::scroll_type
+{
+    up, down, left, right, page_up, page_down, home, end
+};
+
+bool litehtml::document::scroll(scroll_type type,
+                                const std::function<void(const litehtml::position&)>& redraw_box);
+```
+
+`scroll` scrolls the current scrollable element. Up/Down/Left/Right scroll by 40 pixels,
+Page Up/Page Down by the scrollport height, and Home/End move vertically to the top/bottom of the
+range. Each axis is only scrolled when its computed overflow is `auto` or `scroll`, matching
+`document::on_scroll`. The `redraw_box` callback is called with the padding box of the scrolled
+container (in document coordinates) when the element moved.
+
+The function returns `true` when the scrollable element scrolled. It returns `false` when no
+scrollable element is tracked, when the tracked element cannot scroll further in the requested
+direction (the end of its range), or when the key has no effect on the element (for example Home or
+End on a horizontal-only container). In that case the host should scroll the whole document
+viewport instead. `document` itself never scrolls the outer viewport: the application owns the
+document scroll offset.
+
 ## Handling the mouse
 If you want to handle the mouse you have call some functions from ```litehtml::document```:
 ```cpp
@@ -370,6 +404,12 @@ Elements with a negative ```tabindex``` can be focused by a mouse click or progr
 ```focus_next```/```focus_prev```. Elements with ```display: none``` or ```visibility: hidden```, and elements inside a
 subtree with the ```inert``` attribute are skipped as well. The focus wraps around: Tab on the last element focuses the
 first one and Shift+Tab on the first element focuses the last one.
+
+When a scrollable overflow container is tracked for keyboard scrolling (a click inside it or the focus inside it, see
+*Keyboard scrolling of the internal elements*), Tab and Shift+Tab are scoped to the elements inside it. If the focus
+is outside the container (for example after clicking the container's non-focusable content), Tab focuses the first
+focusable element inside the container; further Tab and Shift+Tab presses walk the elements inside it, and tabbing
+past the last (or before the first) element leaves the container through the document-wide order.
 
 By default only ```<a href>``` elements can be focused. Any element can be made focusable with the ```tabindex```
 attribute. Applications that create custom element types can override ```litehtml::element::can_be_focused()``` (the

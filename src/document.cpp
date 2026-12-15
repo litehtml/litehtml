@@ -1898,6 +1898,78 @@ namespace litehtml
         return ret;
     }
 
+    bool document::scroll(scroll_type type, const std::function<void(const position&)>& redraw_box)
+    {
+        const auto el = m_current_scroll_el.lock();
+        if(!el)
+        {
+            return false;
+        }
+        const auto ri = el->get_render_item();
+        if(!ri)
+        {
+            return false;
+        }
+        // The tracked element may have become hidden or lost its scroll range since it was tracked.
+        if(!ri->can_scroll_vertically() && !ri->can_scroll_horizontally())
+        {
+            return false;
+        }
+
+        auto scrollport  = ri->get_placement();
+        scrollport      += ri->get_paddings();
+
+        pixel_t dx = 0_px;
+        pixel_t dy = 0_px;
+        switch(type)
+        {
+        case scroll_type::up:
+            dy = -40_px;
+            break;
+        case scroll_type::down:
+            dy = 40_px;
+            break;
+        case scroll_type::left:
+            dx = -40_px;
+            break;
+        case scroll_type::right:
+            dx = 40_px;
+            break;
+        case scroll_type::page_up:
+            dy = -scrollport.height;
+            break;
+        case scroll_type::page_down:
+            dy = scrollport.height;
+            break;
+        case scroll_type::home:
+            dy = -ri->get_scroll_top();
+            break;
+        case scroll_type::end:
+            dy = ri->get_max_v_scroll() - ri->get_scroll_top();
+            break;
+        }
+
+        // Only axes with a computed overflow of auto or scroll are keyboard-scrollable, matching
+        // the wheel behavior in on_scroll().
+        const auto& css     = ri->css();
+        pixel_t     moved_x = 0_px;
+        pixel_t     moved_y = 0_px;
+        if(dx != 0_px && is_one_of(css.get_overflow_x(), overflow_auto, overflow_scroll))
+        {
+            moved_x = ri->h_scroll(dx);
+        }
+        if(dy != 0_px && is_one_of(css.get_overflow_y(), overflow_auto, overflow_scroll))
+        {
+            moved_y = ri->v_scroll(dy);
+        }
+        if(moved_x == 0_px && moved_y == 0_px)
+        {
+            return false;
+        }
+        scroll_container_redraw_box(el, redraw_box);
+        return true;
+    }
+
     bool document::on_mouse_leave(const std::function<void(const position&)>& redraw_box)
     {
         if(!m_root || !m_root_render)
@@ -2003,6 +2075,14 @@ namespace litehtml
                 state_was_changed = true;
             }
         }
+
+        // A click inside a scrollable overflow container makes it the keyboard scroll target; a click
+        // outside every scrollable container clears it. This runs after the focus change so the click
+        // point wins over a focusable ancestor outside the scroll container.
+        m_current_scroll_el = m_root_render->get_element_by_point(
+            x, y, client_x, client_y, x, y, [](const std::shared_ptr<render_item>& ri) {
+                return ri->can_scroll_vertically() || ri->can_scroll_horizontally();
+            });
 
         bool selection_changed = false;
 
@@ -2157,6 +2237,22 @@ namespace litehtml
         return on_mouse_leave(redraw_box);
     }
 
+    void document::update_current_scroll_element(const element::ptr& el)
+    {
+        for(auto cur = el; cur; cur = cur->parent())
+        {
+            if(const auto ri = cur->get_render_item())
+            {
+                if(ri->can_scroll_vertically() || ri->can_scroll_horizontally())
+                {
+                    m_current_scroll_el = cur;
+                    return;
+                }
+            }
+        }
+        m_current_scroll_el.reset();
+    }
+
     bool document::change_focus(const element::ptr& el, bool focus_visible)
     {
         const auto current = m_focused_element.lock();
@@ -2205,6 +2301,9 @@ namespace litehtml
 
         if(el)
         {
+            // Focus moving into a scrollable overflow container makes it the keyboard scroll target;
+            // focusing an element outside every scrollable container clears the target.
+            update_current_scroll_element(el);
             if(el->set_pseudo_class(_focus_, true))
             {
                 changed = true;
@@ -2417,12 +2516,56 @@ namespace litehtml
             return std::nullopt;
         }
 
-        size_t     index   = forward ? 0 : elements.size() - 1;
-        const auto current = m_focused_element.lock();
-        const auto it      = std::find(elements.begin(), elements.end(), current);
-        if(it != elements.end())
+        const auto current       = m_focused_element.lock();
+        const auto it            = std::find(elements.begin(), elements.end(), current);
+        const bool in_list       = it != elements.end();
+        const auto current_index = in_list ? static_cast<size_t>(std::distance(elements.begin(), it)) : elements.size();
+
+        size_t index  = forward ? 0 : elements.size() - 1;
+        bool   picked = false;
+
+        // A tracked scrollable overflow container scopes Tab navigation to the elements inside it:
+        // Tab from outside the container focuses its first focusable element, Tab and Shift+Tab walk
+        // the elements inside it, and tabbing past the last (first) one leaves the container through
+        // the document-wide order.
+        if(const auto scroller = m_current_scroll_el.lock())
         {
-            const auto current_index = static_cast<size_t>(std::distance(elements.begin(), it));
+            std::vector<size_t> inside;
+            for(size_t i = 0; i < elements.size(); ++i)
+            {
+                if(elements[i] != scroller && elements[i]->is_ancestor(scroller))
+                {
+                    inside.push_back(i);
+                }
+            }
+
+            const bool in_scope = current && current != scroller && current->is_ancestor(scroller);
+            const auto inside_it =
+                in_scope && in_list ? std::find(inside.begin(), inside.end(), current_index) : inside.end();
+            if(forward)
+            {
+                if(inside_it != inside.end())
+                {
+                    const auto next = inside_it + 1;
+                    if(next != inside.end())
+                    {
+                        index  = *next;
+                        picked = true;
+                    }
+                } else if(!inside.empty())
+                {
+                    index  = inside.front();
+                    picked = true;
+                }
+            } else if(inside_it != inside.end() && inside_it != inside.begin())
+            {
+                index  = *(inside_it - 1);
+                picked = true;
+            }
+        }
+
+        if(!picked && in_list)
+        {
             if(forward)
             {
                 index = (current_index + 1) % elements.size();

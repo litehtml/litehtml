@@ -442,6 +442,26 @@ namespace html2png
                     ensure_el->ensure_visible();
                 }
             }
+            // Simulate a navigation key press: scrolls the current scrollable element (the one
+            // clicked or focused above) with document::scroll(). Values: up, down, left, right,
+            // page_up, page_down, home, end.
+            if(const std::string key_scroll = cfg.get_string("keyscroll", ""); !key_scroll.empty())
+            {
+                static const std::map<std::string, litehtml::scroll_type> scroll_types = {
+                    {"up",        litehtml::scroll_type::up       },
+                    {"down",      litehtml::scroll_type::down     },
+                    {"left",      litehtml::scroll_type::left     },
+                    {"right",     litehtml::scroll_type::right    },
+                    {"page_up",   litehtml::scroll_type::page_up  },
+                    {"page_down", litehtml::scroll_type::page_down},
+                    {"home",      litehtml::scroll_type::home     },
+                    {"end",       litehtml::scroll_type::end      },
+                };
+                if(const auto it = scroll_types.find(key_scroll); it != scroll_types.end())
+                {
+                    doc->scroll(it->second, [](const litehtml::position&) {});
+                }
+            }
             litehtml::position clip(0, 0, width, height);
             doc->draw(reinterpret_cast<litehtml::uint_ptr>(cr), draw_x, draw_y, &clip);
 

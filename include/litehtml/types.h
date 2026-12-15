@@ -321,6 +321,19 @@ namespace litehtml
         }
     };
 
+    // Keyboard scroll commands accepted by document::scroll().
+    enum class scroll_type
+    {
+        up,
+        down,
+        left,
+        right,
+        page_up,
+        page_down,
+        home,
+        end
+    };
+
     struct font_metrics
     {
         // Font size in pixels. The same as size argument of the create_font function

@@ -148,6 +148,7 @@ device scale factor.
 | `focus` | not simulated | CSS selector of the first element to focus with `document::set_focus()` before drawing. |
 | `focusvisible` | `true` | Passed as the `focus_visible` argument of `document::set_focus()`. Set to `false` to simulate mouse-origin focus. |
 | `ensurevisible` | not simulated | CSS selector of the first element to reveal with `element::ensure_visible()` before drawing. |
+| `keyscroll` | not simulated | Keyboard scroll command passed to `document::scroll()` before drawing: `up`, `down`, `left`, `right`, `page_up`, `page_down`, `home` or `end`. |
 | `redrawx` | not simulated | Left edge of a damaged rectangle repainted after the full draw. Requires `redrawy`. |
 | `redrawy` | not simulated | Top edge of the damaged rectangle repainted after the full draw. Requires `redrawx`. |
 | `redraww` | output width minus `redrawx` | Width of the damaged rectangle repainted after the full draw. |
@@ -199,6 +200,13 @@ When `ensurevisible` is nonempty, the converter selects the first element
 matching the CSS selector and calls `element::ensure_visible()` after layout
 and the optional wheel, hover and focus operations, before drawing. This
 applies the same nested scroll-container reveal used for fragment navigation.
+
+When `keyscroll` is nonempty, the converter simulates one keyboard navigation
+key by passing the named command to `document::scroll()` after the optional
+wheel, hover, press/drag/release, focus and ensure-visible operations, before
+drawing. The command scrolls the scrollable element tracked by the click
+(`mousedownx`/`mousedowny`) or focused element (`focus`); with neither, or
+when the element cannot scroll in that direction, nothing scrolls.
 
 When `redrawx` or `redrawy` is present, the converter repaints the rectangle
 over the finished image after the full draw, the way a browser window repaints
