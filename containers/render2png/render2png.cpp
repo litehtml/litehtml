@@ -411,6 +411,14 @@ namespace html2png
                     doc->set_focus(focus_el, cfg.get_bool("focusvisible", true), [](const litehtml::position&) {});
                 }
             }
+            // Scroll an element into view in its scroll containers before drawing.
+            if(const std::string ensure_selector = cfg.get_string("ensurevisible", ""); !ensure_selector.empty())
+            {
+                if(auto ensure_el = doc->root()->select_one(ensure_selector))
+                {
+                    ensure_el->ensure_visible();
+                }
+            }
             litehtml::position clip(0, 0, width, height);
             doc->draw(reinterpret_cast<litehtml::uint_ptr>(cr), draw_x, draw_y, &clip);
 

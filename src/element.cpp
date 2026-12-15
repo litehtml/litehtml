@@ -680,6 +680,76 @@ namespace litehtml
         return pos;
     }
 
+    position::vector element::ensure_visible()
+    {
+        position::vector damaged_boxes;
+        auto             doc = get_document();
+        if(!doc)
+        {
+            return damaged_boxes;
+        }
+        doc->ensure_layout();
+
+        auto target = get_render_item();
+        if(!target)
+        {
+            return damaged_boxes;
+        }
+
+        const auto self_position = css().get_position();
+        bool       apply         = !is_one_of(self_position, element_position_absolute, element_position_fixed);
+        std::vector<std::shared_ptr<render_item>> scrolled;
+
+        for(auto cur = target->parent(); cur; cur = cur->parent())
+        {
+            const auto cur_position = cur->css().get_position();
+            if(cur->has_transform() ||
+               (self_position != element_position_fixed && cur_position != element_position_static))
+            {
+                apply = true;
+            }
+            if(apply && cur->uses_overflow_scroll_view())
+            {
+                position target_box  = target->get_placement();
+                target_box          += target->get_paddings();
+                target_box          += target->get_borders();
+
+                position scrollport  = cur->get_placement();
+                scrollport          += cur->get_paddings();
+
+                const pixel_t delta_y = target_box.top() - scrollport.top();
+                pixel_t       delta_x = 0_px;
+                if(target_box.left() < scrollport.left())
+                {
+                    delta_x = target_box.left() - scrollport.left();
+                } else if(target_box.right() > scrollport.right())
+                {
+                    delta_x = target_box.right() - scrollport.right();
+                }
+
+                const pixel_t moved_x = cur->h_scroll(delta_x);
+                const pixel_t moved_y = cur->v_scroll(delta_y);
+                if(moved_x != 0_px || moved_y != 0_px)
+                {
+                    scrolled.push_back(cur);
+                }
+            }
+            if(cur->is_viewport_fixed())
+            {
+                break;
+            }
+        }
+
+        damaged_boxes.reserve(scrolled.size());
+        for(const auto& scroller : scrolled)
+        {
+            position box  = scroller->get_placement();
+            box          += scroller->get_paddings();
+            damaged_boxes.push_back(box);
+        }
+        return damaged_boxes;
+    }
+
     bool element::is_inline() const
     {
         return is_one_of(css().get_display(), display_inline, display_inline_table, display_inline_block,
