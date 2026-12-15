@@ -2661,6 +2661,46 @@ bool litehtml::render_item::is_point_visible(pixel_t doc_x, pixel_t doc_y, pixel
     return true;
 }
 
+bool litehtml::render_item::get_scrollbar_rect(bool vertical, pixel_t width, position& strip, position& thumb) const
+{
+    strip.clear();
+    thumb.clear();
+    if(!m_scroll_view || !is_visible() || width <= 0_px)
+    {
+        return false;
+    }
+    const position pad        = overflow_clip_box();
+    const pixel_t  track_len  = vertical ? pad.height : pad.width;
+    const pixel_t  max_scroll = vertical ? m_scroll_view->get_max_v_scroll()
+                                         : m_scroll_view->get_max_h_scroll() - m_scroll_view->get_min_h_scroll();
+    const pixel_t offset = vertical ? m_scroll_view->get_top()
+                                    : m_scroll_view->get_left() - m_scroll_view->get_min_h_scroll();
+    const pixel_t bar_width = std::min(width, vertical ? pad.width : pad.height);
+    if(track_len <= 0_px || max_scroll <= 0_px || bar_width <= 0_px)
+    {
+        return false;
+    }
+    // The thumb length represents the visible part of the scrollable area; the minimum keeps it
+    // draggable when the content is much larger than the viewport.
+    const pixel_t min_thumb = std::min(3 * bar_width, track_len);
+    const pixel_t thumb_len =
+        std::clamp(track_len * track_len / (track_len + max_scroll), min_thumb, track_len);
+    const pixel_t travel      = track_len - thumb_len;
+    const pixel_t thumb_start = travel > 0_px ? std::clamp(offset / max_scroll * travel, 0_px, travel) : 0_px;
+    const bool    rtl         = css().get_direction() == css_direction_rtl;
+
+    if(vertical)
+    {
+        strip = position(rtl ? pad.left() : pad.right() - bar_width, pad.top(), bar_width, pad.height);
+        thumb = position(strip.left(), strip.top() + thumb_start, bar_width, thumb_len);
+    } else
+    {
+        strip = position(pad.left(), pad.bottom() - bar_width, pad.width, bar_width);
+        thumb = position(strip.left() + thumb_start, strip.top(), thumb_len, bar_width);
+    }
+    return true;
+}
+
 void litehtml::render_item::get_rendering_boxes(const std::function<void(const position&)>& redraw_box,
                                                 bool include_outline /* = true */) const
 {

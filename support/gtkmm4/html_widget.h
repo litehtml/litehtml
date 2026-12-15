@@ -281,6 +281,7 @@ class html_widget : public Gtk::Widget, public litebrowser::html_host_interface
                            const litehtml::select_control_data&                             data,
                            const std::function<void(const litehtml::select_control_data&)>& on_selected) override;
     void submit_form(const litehtml::form_data& data) override;
+    void             set_thumb_drag_active(bool active) override;
 
   protected:
     void snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot) override;

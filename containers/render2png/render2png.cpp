@@ -403,6 +403,29 @@ namespace html2png
                                        [](const litehtml::position&) {});
                 }
             }
+            // Optional press / drag / release gesture (scrollbar thumb tests). mousedown starts the
+            // gesture, mousedrag moves the pointer with the button held and mouseup releases it.
+            if(cfg.has_key("mousedownx") && cfg.has_key("mousedowny"))
+            {
+                const int down_x = cfg.get_int("mousedownx", 0);
+                const int down_y = cfg.get_int("mousedowny", 0);
+                doc->on_lbutton_down(down_x - draw_x, down_y - draw_y, down_x, down_y,
+                                     litehtml::mouse_modifier_none, [](const litehtml::position&) {});
+                if(cfg.has_key("mousedragx") && cfg.has_key("mousedragy"))
+                {
+                    const int drag_x = cfg.get_int("mousedragx", 0);
+                    const int drag_y = cfg.get_int("mousedragy", 0);
+                    doc->on_mouse_over(drag_x - draw_x, drag_y - draw_y, drag_x, drag_y,
+                                       [](const litehtml::position&) {});
+                }
+                if(cfg.has_key("mouseupx") && cfg.has_key("mouseupy"))
+                {
+                    const int up_x = cfg.get_int("mouseupx", 0);
+                    const int up_y = cfg.get_int("mouseupy", 0);
+                    doc->on_lbutton_up(up_x - draw_x, up_y - draw_y, up_x, up_y, litehtml::mouse_modifier_none,
+                                       [](const litehtml::position&) {});
+                }
+            }
             // Focus an element before drawing. focusvisible=false simulates focus moved by the mouse.
             if(const std::string focus_selector = cfg.get_string("focus", ""); !focus_selector.empty())
             {

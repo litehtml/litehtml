@@ -158,7 +158,10 @@ namespace litehtml
         _fill_, _text_shadow_, _transform_origin_, _overflow_wrap_, _word_wrap_, _word_break_,
 
         // Replaced-content painting properties are appended here for the same reason.
-        _object_fit_, _object_position_, )
+        _object_fit_, _object_position_,
+
+        // Overlay scrollbar properties are appended here for the same reason.
+        _scrollbar_color_, __litehtml_thin_width_, __litehtml_default_width_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

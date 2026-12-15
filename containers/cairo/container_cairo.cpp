@@ -171,6 +171,48 @@ void container_cairo::draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtm
     cairo_restore(cr);
 }
 
+void container_cairo::draw_scrollbar(litehtml::uint_ptr hdc, litehtml::scrollbar_type type,
+                                     const litehtml::position& pos, const litehtml::position& thumb_pos,
+                                     const litehtml::web_color& color_track, const litehtml::web_color& color_thumb,
+                                     const litehtml::clipping* clip)
+{
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr || pos.width <= 0_px || pos.height <= 0_px)
+    {
+        return;
+    }
+
+    cairo_save(cr);
+    apply_clip(cr, clip);
+
+    // Both the track and the thumb are drawn as pills (fully rounded rectangles), which gives the
+    // familiar overlay scrollbar look of GTK and browsers.
+    const auto paint_pill = [this, cr](const litehtml::position& box, const litehtml::web_color& color) {
+        if(box.width <= 0_px || box.height <= 0_px)
+        {
+            return;
+        }
+        litehtml::border_radiuses radius{};
+        const litehtml::pixel_t r = std::min(box.width, box.height) / 2;
+        radius.top_left_x = radius.top_left_y = r;
+        radius.top_right_x = radius.top_right_y = r;
+        radius.bottom_right_x = radius.bottom_right_y = r;
+        radius.bottom_left_x = radius.bottom_left_y = r;
+        set_color(cr, color);
+        rounded_rectangle(cr, box, radius);
+        cairo_fill(cr);
+    };
+
+    const bool thin = type == litehtml::scrollbar_vertical_thin || type == litehtml::scrollbar_horizontal_thin;
+    if(!thin)
+    {
+        paint_pill(pos, color_track);
+    }
+    paint_pill(thumb_pos, color_thumb);
+
+    cairo_restore(cr);
+}
+
 void container_cairo::get_image_size(litehtml::uint_ptr image_id, litehtml::size& sz)
 {
     auto img = get_image(image_id);

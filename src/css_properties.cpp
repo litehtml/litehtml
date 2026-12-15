@@ -180,6 +180,32 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     compute_font(el, doc);
     pixel_t font_size = get_font_size();
 
+    // Overlay scrollbar styles. scrollbar-color is inherited per spec; the widths are inherited so
+    // that the html-level defaults of the master stylesheet propagate to every element.
+    m_scrollbar_colors =
+        el->get_property<scrollbar_colors>(_scrollbar_color_, true, scrollbar_colors(), offset(m_scrollbar_colors));
+    if(m_scrollbar_colors.auto_colors)
+    {
+        // scrollbar-color: auto uses the container default colors.
+        m_scrollbar_colors.thumb      = web_color(0x7f, 0x7f, 0x7f);
+        m_scrollbar_colors.track      = web_color(0xc0, 0xc0, 0xc0);
+        m_scrollbar_colors.auto_colors = false;
+    }
+    if(m_scrollbar_colors.thumb.is_current_color)
+    {
+        m_scrollbar_colors.thumb = m_color;
+    }
+    if(m_scrollbar_colors.track.is_current_color)
+    {
+        m_scrollbar_colors.track = m_color;
+    }
+    m_scrollbar_thin_width = el->get_property<css_length>(__litehtml_thin_width_, true, css_length(4, css_units_px),
+                                                          offset(m_scrollbar_thin_width));
+    m_scrollbar_default_width = el->get_property<css_length>(
+        __litehtml_default_width_, true, css_length(12, css_units_px), offset(m_scrollbar_default_width));
+    m_scrollbar_thin_width_px    = doc->to_pixels(m_scrollbar_thin_width, m_font_metrics, font_size);
+    m_scrollbar_default_width_px = doc->to_pixels(m_scrollbar_default_width, m_font_metrics, font_size);
+
     const css_length  _auto  = css_length::predef_value(0);
     const css_length& none   = _auto;
     const css_length& normal = _auto;
@@ -1086,6 +1112,10 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("font_size", m_font_size.to_string());
     ret.emplace_back("overflow-x", css_values(overflow_strings).value_by_index(m_overflow_x));
     ret.emplace_back("overflow-y", css_values(overflow_strings).value_by_index(m_overflow_y));
+    ret.emplace_back("scrollbar-thumb-color", m_scrollbar_colors.thumb.to_string());
+    ret.emplace_back("scrollbar-track-color", m_scrollbar_colors.track.to_string());
+    ret.emplace_back("litehtml-thin-width", m_scrollbar_thin_width.to_string());
+    ret.emplace_back("litehtml-default-width", m_scrollbar_default_width.to_string());
     ret.emplace_back("white_space", css_values(white_space_strings).value_by_index(m_white_space));
     ret.emplace_back("overflow-wrap", css_values(overflow_wrap_strings).value_by_index(m_overflow_wrap));
     ret.emplace_back("word-break", css_values(word_break_strings).value_by_index(m_word_break));

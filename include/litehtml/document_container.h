@@ -46,6 +46,15 @@ namespace litehtml
         mouse_event_leave,
     };
 
+    // Orientation and style of an overlay scrollbar, see document_container::draw_scrollbar().
+    enum scrollbar_type
+    {
+        scrollbar_vertical,
+        scrollbar_horizontal,
+        scrollbar_vertical_thin,
+        scrollbar_horizontal_thin
+    };
+
     // call back interface to draw text, images and other elements
     class document_container
     {
@@ -85,6 +94,23 @@ namespace litehtml
                                          const litehtml::clipping*               clip)                           = 0;
         virtual void draw_borders(litehtml::uint_ptr hdc, const litehtml::borders& borders,
                                   const litehtml::position& draw_pos, bool root, const litehtml::clipping* clip) = 0;
+
+        // Draws one overlay scrollbar. `pos` is the track strip rectangle along the edge of the
+        // scrollport, `thumb_pos` is the thumb rectangle inside it. The thin types draw the thumb
+        // only; the other types draw the track with color_track and the thumb with color_thumb on
+        // top of it. Both rectangles are in the coordinate space of hdc and must honour `clip`.
+        virtual void draw_scrollbar(litehtml::uint_ptr /*hdc*/, litehtml::scrollbar_type /*type*/,
+                                    const litehtml::position& /*pos*/, const litehtml::position& /*thumb_pos*/,
+                                    const litehtml::web_color& /*color_track*/,
+                                    const litehtml::web_color& /*color_thumb*/, const litehtml::clipping* /*clip*/)
+        {
+        }
+
+        // The document starts and stops dragging a scrollbar thumb. On start_thumb_drag() the
+        // container must capture the mouse and keep passing every mouse move to
+        // document::on_mouse_over() until stop_thumb_drag() is called.
+        virtual void start_thumb_drag() {}
+        virtual void stop_thumb_drag() {}
 
         // Draws one box shadow. `box` is the border box for outset shadows and the padding box for
         // inset shadows; `radius` is the border radius of that box. `shadow` holds pixel offsets.

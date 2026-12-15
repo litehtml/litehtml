@@ -404,6 +404,17 @@ void html_widget::open_page_post(const std::string& url, const litehtml::form_da
     m_history.url_opened(url);
 }
 
+void html_widget::set_thumb_drag_active(bool active)
+{
+    if(!m_click_gesture)
+    {
+        return;
+    }
+    // Claiming the pointer sequence makes GTK deliver every move of the drag to this widget
+    // (the document drives the scrollbar), even when the pointer leaves the scrollbar strip.
+    m_click_gesture->set_state(active ? Gtk::EventSequenceState::CLAIMED : Gtk::EventSequenceState::NONE);
+}
+
 void html_widget::submit_form(const litehtml::form_data& data)
 {
     const std::string method = data.method.empty() ? "get" : data.method;

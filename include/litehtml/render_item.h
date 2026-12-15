@@ -307,6 +307,38 @@ namespace litehtml
                    m_scroll_view->is_v_scrollable(dy);
         }
 
+        // Whether the axis has a scroll range for an overlay scrollbar to represent.
+        bool can_scroll_vertically() const
+        {
+            return m_scroll_view && is_visible() && is_one_of(css().get_overflow_y(), overflow_auto, overflow_scroll) &&
+                   m_scroll_view->get_max_v_scroll() > 0_px;
+        }
+        bool can_scroll_horizontally() const
+        {
+            return m_scroll_view && is_visible() && is_one_of(css().get_overflow_x(), overflow_auto, overflow_scroll) &&
+                   m_scroll_view->get_max_h_scroll() > m_scroll_view->get_min_h_scroll();
+        }
+
+        pixel_t get_max_v_scroll() const
+        {
+            return m_scroll_view ? m_scroll_view->get_max_v_scroll() : 0_px;
+        }
+        pixel_t get_max_h_scroll() const
+        {
+            return m_scroll_view ? m_scroll_view->get_max_h_scroll() : 0_px;
+        }
+        pixel_t get_min_h_scroll() const
+        {
+            return m_scroll_view ? m_scroll_view->get_min_h_scroll() : 0_px;
+        }
+
+        // Computes the overlay scrollbar rectangles of one axis in the coordinate space of the
+        // parent's drawing origin: `strip` is the bar area along an edge of the padding box (the
+        // right edge for vertical bars, the left edge of RTL boxes; the bottom edge for horizontal
+        // bars) and `thumb` the draggable thumb inside it. Returns false when the axis cannot
+        // scroll or the bar would be empty.
+        bool get_scrollbar_rect(bool vertical, pixel_t width, position& strip, position& thumb) const;
+
         std::list<std::shared_ptr<render_item>>& children()
         {
             return m_children;

@@ -1408,6 +1408,22 @@ int litebrowser::web_page::get_screen_height() const
 
 void litebrowser::web_page::on_mouse_event(const litehtml::element::ptr& /*el*/, litehtml::mouse_event /*event*/) {}
 
+void litebrowser::web_page::start_thumb_drag()
+{
+    if(m_html_host)
+    {
+        m_html_host->set_thumb_drag_active(true);
+    }
+}
+
+void litebrowser::web_page::stop_thumb_drag()
+{
+    if(m_html_host)
+    {
+        m_html_host->set_thumb_drag_active(false);
+    }
+}
+
 void litebrowser::web_page::on_focus_change(const litehtml::element::ptr& el, const char* /*element_id*/,
                                             litehtml::control_type type, const litehtml::control_data& data)
 {

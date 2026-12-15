@@ -9,6 +9,7 @@
 #include "css_margins.h"
 #include "css_grid.h"
 #include "css_offsets.h"
+#include "css_scrollbar.h"
 #include "font_description.h"
 #include "mask.h"
 #include "svg_paint.h"
@@ -158,6 +159,13 @@ namespace litehtml
 
         int m_order = 0;
 
+        // Overlay scrollbar styles. They are paint-only and never affect layout.
+        scrollbar_colors m_scrollbar_colors;
+        css_length       m_scrollbar_thin_width;
+        css_length       m_scrollbar_default_width;
+        pixel_t          m_scrollbar_thin_width_px    = 4_px;
+        pixel_t          m_scrollbar_default_width_px = 12_px;
+
         void      compute_font(const html_tag* el, const std::shared_ptr<document>& doc);
         void      compute_background(const html_tag* el, const std::shared_ptr<document>& doc);
         void      compute_mask(const html_tag* el, const std::shared_ptr<document>& doc);
@@ -189,6 +197,11 @@ namespace litehtml
 
         overflow get_overflow_x() const;
         overflow get_overflow_y() const;
+
+        const web_color& get_scrollbar_thumb_color() const;
+        const web_color& get_scrollbar_track_color() const;
+        pixel_t          get_scrollbar_thin_width() const;
+        pixel_t          get_scrollbar_default_width() const;
 
         white_space get_white_space() const;
         void        set_white_space(white_space mWhiteSpace);
@@ -502,6 +515,26 @@ namespace litehtml
     inline overflow css_properties::get_overflow_y() const
     {
         return m_overflow_y;
+    }
+
+    inline const web_color& css_properties::get_scrollbar_thumb_color() const
+    {
+        return m_scrollbar_colors.thumb;
+    }
+
+    inline const web_color& css_properties::get_scrollbar_track_color() const
+    {
+        return m_scrollbar_colors.track;
+    }
+
+    inline pixel_t css_properties::get_scrollbar_thin_width() const
+    {
+        return m_scrollbar_thin_width_px;
+    }
+
+    inline pixel_t css_properties::get_scrollbar_default_width() const
+    {
+        return m_scrollbar_default_width_px;
     }
 
     inline white_space css_properties::get_white_space() const
