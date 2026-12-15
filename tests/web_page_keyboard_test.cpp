@@ -40,10 +40,14 @@ namespace
     class test_host : public litebrowser::html_host_interface
     {
       public:
-        int popup_count  = 0;
-        int submit_count = 0;
+        int                      popup_count  = 0;
+        int                      submit_count = 0;
+        std::vector<std::string> opened_urls;
 
-        void open_url(const std::string& /*url*/) override {}
+        void open_url(const std::string& url) override
+        {
+            opened_urls.push_back(url);
+        }
         void update_cursor() override {}
         void scroll_to(int /*x*/, int /*y*/) override {}
         void get_viewport(litehtml::position& viewport) const override
@@ -807,6 +811,11 @@ int main()
     {
         std::ofstream html(html_path);
         html << "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}</style>"
+                "<a id=link_fragment href='#target'>fragment</a>"
+                "<a id=link_external href='https://example.com/page'>external</a>"
+                "<a id=link_nohref tabindex='0'>no href</a>"
+                "<div id=focusable tabindex='0'>focusable</div>"
+                "<div id=target>target</div>"
                 "<select id=s size=4><option>one</option><option>two</option><option>three</option>"
                 "<option disabled>four</option><option>five</option><option>six</option></select>"
                 "<select id=m multiple size=4><option>one</option><option>two</option><option>three</option>"
@@ -839,6 +848,54 @@ int main()
         });
         return element;
     };
+
+    const auto focused_id = [&]() {
+        std::string id;
+        page->run_with_document([&](const std::shared_ptr<litehtml::document>& doc) {
+            if(const auto element = doc->get_focused_element())
+            {
+                if(const char* attr = element->get_attr("id"))
+                {
+                    id = attr;
+                }
+            }
+        });
+        return id;
+    };
+
+    const auto no_redraw = [](const litehtml::position&) {};
+
+    host->opened_urls.clear();
+    ok &=
+        check(page->focus_next(no_redraw) && focused_id() == "link_fragment", "focus_next should focus the first link");
+    ok &= check(press(page, litebrowser::key_event::kind::enter).handled,
+                "Enter should activate a keyboard-focused link");
+    ok &= check(host->opened_urls.size() == 1 && host->opened_urls.back() == html_path.string() + "#target",
+                "Enter should open the focused fragment link");
+
+    ok &= check(page->focus_next(no_redraw) && focused_id() == "link_external",
+                "focus_next should move to the next link");
+    ok &= check(!press(page, litebrowser::key_event::kind::space).handled && host->opened_urls.size() == 1,
+                "Space should not activate a focused link");
+    ok &=
+        check(press(page, litebrowser::key_event::kind::enter).handled, "Enter should activate the next focused link");
+    ok &= check(host->opened_urls.size() == 2 && host->opened_urls.back() == "https://example.com/page",
+                "Enter should open the focused absolute link");
+
+    ok &= check(page->focus_next(no_redraw) && focused_id() == "link_nohref",
+                "focus_next should focus an anchor without href");
+    ok &= check(!press(page, litebrowser::key_event::kind::enter).handled && host->opened_urls.size() == 2,
+                "Enter should not activate an anchor without href");
+
+    ok &= check(page->focus_next(no_redraw) && focused_id() == "focusable",
+                "focus_next should focus a non-link tabindex element");
+    ok &= check(!press(page, litebrowser::key_event::kind::enter).handled && host->opened_urls.size() == 2,
+                "Enter should not activate a non-link focused element");
+
+    page->run_with_document(
+        [&](const std::shared_ptr<litehtml::document>& doc) { doc->set_focus(nullptr, false, no_redraw); });
+    ok &= check(!press(page, litebrowser::key_event::kind::enter).handled && host->opened_urls.size() == 2,
+                "Enter without focus should not activate a link");
 
     const auto single  = focus("#s");
     ok                &= check(single != nullptr, "single listbox should exist");

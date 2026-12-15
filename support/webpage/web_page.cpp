@@ -1,5 +1,6 @@
 #include <litehtml/url_path.h>
 #include <litehtml/url.h>
+#include <litehtml/el_anchor.h>
 #include <litehtml/el_select.h>
 #include "control_text_layout.h"
 #include "web_page.h"
@@ -664,6 +665,7 @@ litebrowser::key_event_result litebrowser::web_page::on_key_event(const key_even
 {
     key_event_result           result;
     litehtml::position::vector boxes;
+    std::string                clicked_url;
     const auto                 redraw = [&boxes](const litehtml::position& box) { boxes.push_back(box); };
 
     {
@@ -932,6 +934,20 @@ litebrowser::key_event_result litebrowser::web_page::on_key_event(const key_even
                     result.handled = true;
                 }
                 break;
+            case litehtml::control_type::none:
+                if(event.kind == key_event::kind::enter)
+                {
+                    const auto anchor = std::dynamic_pointer_cast<litehtml::el_anchor>(m_focused_control);
+                    if(anchor && anchor->get_attr("href") != nullptr)
+                    {
+                        m_clicked_url.clear();
+                        anchor->on_click();
+                        clicked_url = m_clicked_url;
+                        m_clicked_url.clear();
+                        result.handled = true;
+                    }
+                }
+                break;
             default:
                 break;
             }
@@ -941,6 +957,10 @@ litebrowser::key_event_result litebrowser::web_page::on_key_event(const key_even
     if(!boxes.empty())
     {
         m_html_host->redraw_boxes(boxes);
+    }
+    if(!clicked_url.empty())
+    {
+        m_html_host->open_url(clicked_url);
     }
     process_pending_submit();
     return result;

@@ -111,8 +111,8 @@ its [window integration](https://github.com/litehtml/litebrowser-linux/blob/mast
   the widget, the popup is clamped to the widget height and the options scroll. Long labels are
   ellipsized to the control width.
 - Text controls receive keyboard input while focused. Tab/Shift+Tab move the
-  focus; Enter submits a form from a text input or activates a focused button;
-  Space toggles a focused checkbox/radio; Enter/Space opens a select popup.
+  focus; Enter activates a focused link or button and submits a form from a text
+  input; Space toggles a focused checkbox/radio; Enter/Space opens a select popup.
   Ctrl+A/C/X/V provide select-all and clipboard operations. The widget blinks
   the caret while a text control is focused.
 - A focused listbox select (`multiple` or `size > 1`) uses Up/Down to move the
