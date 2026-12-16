@@ -1025,10 +1025,11 @@ bool litehtml::line_box::can_hold(const line_box_item& item, white_space ws) con
 
         auto last_el = get_last_text_part();
 
-        // the first word is always can be hold
+        // A line box created for collapsed whitespace has no items yet and was positioned for
+        // the whitespace width. Check the first real item against the actual line box width.
         if(!last_el)
         {
-            return true;
+            return !m_items.empty() || m_left + m_width + item.width() + clone_closing_width() <= m_right;
         }
 
         // force new line if the last placed element was line break
