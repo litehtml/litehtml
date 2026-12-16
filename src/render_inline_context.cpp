@@ -191,7 +191,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
         if(collapse_top_margin())
         {
             pixel_t old_top = m_margins.top;
-            m_margins.top   = std::max(m_line_boxes.front().top_margin(), m_margins.top);
+            m_margins.top   = collapse_margins(m_line_boxes.front().top_margin(), m_margins.top);
             if(m_margins.top != old_top)
             {
                 fmt_ctx->update_floats(m_margins.top - old_top, shared_from_this());
@@ -199,7 +199,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
         }
         if(collapse_bottom_margin())
         {
-            m_margins.bottom = std::max(m_line_boxes.back().bottom_margin(), m_margins.bottom);
+            m_margins.bottom = collapse_margins(m_line_boxes.back().bottom_margin(), m_margins.bottom);
             m_pos.height     = m_line_boxes.back().bottom() - m_line_boxes.back().bottom_margin();
         } else
         {

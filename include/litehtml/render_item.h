@@ -807,15 +807,15 @@ namespace litehtml
         bool collapse_top_margin() const
         {
             return !src_el()->is_block_formatting_context() && m_borders.top == 0_px && m_padding.top == 0_px &&
-                   m_element->in_normal_flow() && m_element->css().get_float() == float_none && m_margins.top >= 0_px &&
-                   !is_flex_item() && !is_grid_item() && !is_root();
+                   m_element->in_normal_flow() && m_element->css().get_float() == float_none && !is_flex_item() &&
+                   !is_grid_item() && !is_root();
         }
 
         bool collapse_bottom_margin() const
         {
             return !src_el()->is_block_formatting_context() && m_borders.bottom == 0_px && m_padding.bottom == 0_px &&
-                   m_element->in_normal_flow() && m_element->css().get_float() == float_none &&
-                   m_margins.bottom >= 0_px && !is_flex_item() && !is_grid_item() && !is_root();
+                   m_element->in_normal_flow() && m_element->css().get_float() == float_none && !is_flex_item() &&
+                   !is_grid_item() && !is_root();
         }
 
         bool is_visible() const

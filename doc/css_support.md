@@ -365,7 +365,13 @@ Margins of internal table elements do not apply (CSS 2.1 §17.5), and the margin
 content do not collapse through the cell; likewise the margins of an `inline-block`'s content stay
 inside it (CSS 2.1 §8.3.1).
 
+Adjoining vertical margins collapse per CSS 2.1 §8.3.1: the largest positive margin plus the most
+negative one. Negative margins therefore deduct from an adjoining positive margin, and two negative
+margins collapse to the most negative one. A parent without top/bottom border or padding collapses
+its own negative vertical margins with its first and last children in the same way.
+
 Tests: [css21/margin-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/margin-001.htm),
+[css21/c411-vt-mrgn-000.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/c411-vt-mrgn-000.htm),
 [flex/flex-container-margin.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-container-margin.htm),
 [flex/flex-margin-no-collapse.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-margin-no-collapse.htm),
 [table-cell-child-margin.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-cell-child-margin.htm),

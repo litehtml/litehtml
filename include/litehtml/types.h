@@ -98,6 +98,21 @@ namespace litehtml
         }
     };
 
+    // CSS 2.1 8.3.1: adjoining margins collapse to the largest positive margin plus the most
+    // negative one, so only positive margins use the maximum and only negative ones the minimum.
+    inline pixel_t collapse_margins(pixel_t a, pixel_t b)
+    {
+        if(a < 0_px && b < 0_px)
+        {
+            return std::min(a, b);
+        }
+        if(a > 0_px && b > 0_px)
+        {
+            return std::max(a, b);
+        }
+        return a + b;
+    }
+
     struct pointF
     {
         float x;
