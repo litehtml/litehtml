@@ -627,6 +627,137 @@ int main()
         }
     }
 
+    // CSS 2.1 8.3.1: adjoining negative margins collapse to the most negative margin, and a
+    // negative margin is deducted from an adjoining positive margin.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=nn1 style='height:20px;margin-bottom:-10px'></div>"
+            "<div id=nn2 style='height:20px;margin-top:-10px'></div>"
+            "<div id=np1 style='height:20px;margin-bottom:-10px'></div>"
+            "<div id=np2 style='height:20px;margin-top:15px'></div>"
+            "<div id=pn1 style='height:20px;margin-bottom:15px'></div>"
+            "<div id=pn2 style='height:20px;margin-top:-10px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto nn1 = doc->root()->select_one("#nn1");
+        const auto nn2 = doc->root()->select_one("#nn2");
+        const auto np1 = doc->root()->select_one("#np1");
+        const auto np2 = doc->root()->select_one("#np2");
+        const auto pn1 = doc->root()->select_one("#pn1");
+        const auto pn2 = doc->root()->select_one("#pn2");
+        ok &= check(nn1 && nn2 && np1 && np2 && pn1 && pn2, "the margin collapse boxes should exist");
+        if(nn1 && nn2 && np1 && np2 && pn1 && pn2)
+        {
+            ok &= check(nn2->get_placement().y == nn1->get_placement().y + 10_px,
+                        "two adjoining negative margins collapse to the most negative margin");
+            ok &= check(np2->get_placement().y == np1->get_placement().y + 25_px,
+                        "a negative margin is deducted from a following positive margin");
+            ok &= check(pn2->get_placement().y == pn1->get_placement().y + 25_px,
+                        "a negative margin is deducted from a preceding positive margin");
+        }
+    }
+
+    // CSS 2.1 8.3.1: a first child's negative top margin collapses with its borderless parent's
+    // top margin, moving the parent box and the child together.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=spacer style='height:50px'></div>"
+            "<div id=parent><div id=first style='height:20px;margin-top:-10px'></div></div>"
+            "<div id=after style='height:10px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto spacer = doc->root()->select_one("#spacer");
+        const auto parent = doc->root()->select_one("#parent");
+        const auto first  = doc->root()->select_one("#first");
+        const auto after  = doc->root()->select_one("#after");
+        ok &= check(spacer && parent && first && after, "the first child margin boxes should exist");
+        if(spacer && parent && first && after)
+        {
+            ok &= check(parent->get_placement().y == spacer->get_placement().y + 40_px,
+                        "a first child's negative top margin moves the parent box up");
+            ok &= check(first->get_placement().y == parent->get_placement().y,
+                        "the collapsed first child starts at the parent content top");
+            ok &= check(after->get_placement().y == parent->get_placement().y + 20_px,
+                        "the parent height excludes the collapsed first child margin");
+        }
+    }
+
+    // CSS 2.1 8.3.1: a last child's negative bottom margin collapses with the parent's bottom
+    // margin and stays outside the parent's height.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=parent><div id=last style='height:20px;margin-bottom:-10px'></div></div>"
+            "<div id=after style='height:10px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto parent = doc->root()->select_one("#parent");
+        const auto last   = doc->root()->select_one("#last");
+        const auto after  = doc->root()->select_one("#after");
+        ok &= check(parent && last && after, "the last child margin boxes should exist");
+        if(parent && last && after)
+        {
+            ok &= check(parent->get_placement().height == 20_px,
+                        "the parent height excludes the collapsed last child margin");
+            ok &= check(after->get_placement().y == parent->get_placement().y + 10_px,
+                        "the collapsed negative bottom margin moves the following box up");
+        }
+    }
+
+    // CSS 2.1 8.3.1: a parent's own negative top and bottom margins collapse with its children.
+    {
+        grid_test_container top_container;
+        const auto          top_doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=spacer style='height:50px'></div>"
+            "<div id=ptop style='margin-top:-10px'><div id=ctop style='height:20px;margin-top:20px'></div></div>",
+            &top_container);
+        top_doc->render(800);
+
+        const auto spacer = top_doc->root()->select_one("#spacer");
+        const auto ptop   = top_doc->root()->select_one("#ptop");
+        const auto ctop   = top_doc->root()->select_one("#ctop");
+        ok &= check(spacer && ptop && ctop, "the negative parent top margin boxes should exist");
+        if(spacer && ptop && ctop)
+        {
+            ok &= check(ptop->get_placement().y == spacer->get_placement().y + 60_px,
+                        "a negative parent top margin collapses with a positive first child margin");
+            ok &= check(ctop->get_placement().y == ptop->get_placement().y,
+                        "the collapsed first child starts at the parent content top");
+            ok &= check(ptop->get_placement().height == 20_px,
+                        "the parent height excludes the collapsed first child margin");
+        }
+
+        grid_test_container bottom_container;
+        const auto          bottom_doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=pbottom style='margin-bottom:-10px'>"
+            "<div id=cbottom style='height:20px;margin-bottom:20px'></div></div>"
+            "<div id=after style='height:10px'></div>",
+            &bottom_container);
+        bottom_doc->render(800);
+
+        const auto pbottom = bottom_doc->root()->select_one("#pbottom");
+        const auto cbottom = bottom_doc->root()->select_one("#cbottom");
+        const auto after   = bottom_doc->root()->select_one("#after");
+        ok &= check(pbottom && cbottom && after, "the negative parent bottom margin boxes should exist");
+        if(pbottom && cbottom && after)
+        {
+            ok &= check(pbottom->get_placement().height == 20_px,
+                        "a negative parent bottom margin collapses with a positive last child margin");
+            ok &= check(after->get_placement().y == pbottom->get_placement().y + 30_px,
+                        "the collapsed positive bottom margin positions the following box");
+        }
+    }
+
     // Spanning cells use the rows' post-alignment heights and include inter-row border spacing.
     {
         grid_test_container container;

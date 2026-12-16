@@ -67,26 +67,12 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                 // Collapse top margin
                 if(is_first && collapse_top_margin())
                 {
-                    if(el->get_margins().top > 0_px)
-                    {
-                        child_top -= el->get_margins().top;
-                        if(el->get_margins().top > get_margins().top)
-                        {
-                            top_margin = el->get_margins().top;
-                        }
-                    }
+                    top_margin = collapse_margins(m_margins.top, el->get_margins().top);
+                    child_top -= el->get_margins().top;
                 } else
                 {
-                    if(el->get_margins().top > 0_px)
-                    {
-                        if(last_margin > el->get_margins().top)
-                        {
-                            child_top -= el->get_margins().top;
-                        } else
-                        {
-                            child_top -= last_margin;
-                        }
-                    }
+                    const pixel_t collapsed = collapse_margins(last_margin, el->get_margins().top);
+                    child_top += collapsed - last_margin - el->get_margins().top;
                 }
 
                 pixel_t rw = 0_px;
@@ -163,7 +149,7 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
             if((self_size.size_mode & containing_block_context::size_mode_measure_height) == 0 ||
                self_size.height.type == containing_block_context::cbc_value_type_auto)
             {
-                m_margins.bottom = std::max(m_margins.bottom, last_margin);
+                m_margins.bottom = collapse_margins(m_margins.bottom, last_margin);
                 if(last_margin_el)
                 {
                     last_margin_el->get_margins().bottom = 0_px;
