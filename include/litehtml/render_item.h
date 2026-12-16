@@ -842,7 +842,7 @@ namespace litehtml
         // How far position: relative moves this element (0, 0 when it isn't relatively positioned)
         position relative_shift(const containing_block_context& containing_block_size) const;
         void     calc_outlines(pixel_t parent_width);
-        pixel_t  calc_auto_margins(pixel_t parent_width); // returns left margin
+        pixel_t  calc_auto_margins(pixel_t parent_width, bool containing_block_rtl = false); // returns left margin delta
 
         virtual std::shared_ptr<render_item> init();
         /**

@@ -689,7 +689,7 @@ void litehtml::render_item::calc_outlines(pixel_t parent_width)
     }
 }
 
-litehtml::pixel_t litehtml::render_item::calc_auto_margins(pixel_t parent_width)
+litehtml::pixel_t litehtml::render_item::calc_auto_margins(pixel_t parent_width, bool containing_block_rtl)
 {
     if(is_one_of(css().get_display(), display_block, display_table, display_flex, display_grid) &&
        src_el()->css().get_position() != element_position_absolute && src_el()->css().get_float() == float_none)
@@ -722,6 +722,15 @@ litehtml::pixel_t litehtml::render_item::calc_auto_margins(pixel_t parent_width)
                 m_pos.width + m_borders.left + m_borders.right + m_padding.left + m_padding.right + m_margins.left;
             m_margins.right = parent_width - el_width;
             m_margins.right = std::max<pixel_t>(m_margins.right, 0_px);
+        } else if(containing_block_rtl)
+        {
+            // CSS 2.1 10.3.3: in RTL an over-constrained block ignores margin-left and solves for it.
+            pixel_t el_width = m_pos.width + m_borders.left + m_borders.right + m_padding.left + m_padding.right +
+                               m_margins.right;
+            pixel_t new_left = parent_width - el_width;
+            pixel_t delta    = new_left - m_margins.left;
+            m_margins.left   = new_left;
+            return delta;
         }
     }
     return 0_px;
@@ -1575,6 +1584,11 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
                 }
                 width += el->content_offset_width();
             }
+        }
+        if(el->src_el()->is_replaced() && css().get_direction() == css_direction_rtl &&
+           !el->css().get_margins().left.is_predefined() && !el->css().get_margins().right.is_predefined())
+        {
+            left = containing_block_size.width.value - right - width;
         }
     } else if(!css_left.is_predefined() && css_right.is_predefined() && !el_width.is_predefined())
     {
