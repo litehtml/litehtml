@@ -314,6 +314,19 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
     pixel_t line_top = 0_px;
     if(!m_line_boxes.empty())
     {
+        // Do not leave a placeholder line box behind (or keep its height and narrowed width)
+        // when the previous box had only collapsed whitespace or trailing inline-start items.
+        // A clearing break keeps the box so a lone clearing <br> still produces a line.
+        const bool keep_empty_box =
+            el.get_el()->src_el()->is_break() && el.get_el()->css().get_clear() != clear_none;
+        if(m_line_boxes.back().items().empty() && !keep_empty_box)
+        {
+            m_line_pool.push_back(std::move(m_line_boxes.back()));
+            m_line_boxes.pop_back();
+        }
+    }
+    if(!m_line_boxes.empty())
+    {
         line_top = m_line_boxes.back().bottom();
     }
     line_top = fmt_ctx->get_cleared_top(el.get_el(), line_top);
