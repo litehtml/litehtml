@@ -75,6 +75,11 @@ namespace litehtml
         std::shared_ptr<element>      m_over_element;
         std::shared_ptr<element>      m_active_element;
         std::weak_ptr<element>        m_focused_element;
+        // Element carrying the title attribute currently shown as a tooltip (the hovered element
+        // or its nearest ancestor with a title) and the tooltip text; empty when no tooltip is
+        // active.
+        std::shared_ptr<element>      m_tooltip_element;
+        std::string                   m_tooltip_text;
         // Overlay scrollbars: the scroll container under the pointer shows thin bars; the
         // container whose scrollbar strip contains the pointer (or whose thumb is being dragged)
         // shows the default bars with a track.
@@ -347,6 +352,10 @@ namespace litehtml
         std::vector<std::shared_ptr<element>> tabbable_elements() const;
         position                              element_document_position(const std::shared_ptr<element>& el) const;
         std::optional<position> focus_step(bool forward, const std::function<void(const position&)>& redraw_box);
+
+        // Resolves the title attribute of over_el (or its nearest ancestor with a title) and
+        // notifies the container when the tooltip element changes. nullptr closes the tooltip.
+        void update_tooltip_state(const std::shared_ptr<element>& over_el);
 
         // Text selection helpers.
         static bool is_selectable_word(const std::shared_ptr<element>& el);

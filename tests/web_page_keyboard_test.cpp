@@ -88,6 +88,14 @@ namespace
             ++submit_count;
         }
         void transform_text(std::string& /*text*/, litehtml::text_transform /*tt*/) override {}
+        void show_tooltip(const litehtml::element::ptr& /*el*/, const litehtml::position& /*pos*/,
+                          const std::string& /*text*/) override
+        {
+        }
+        void close_tooltip(const litehtml::element::ptr& /*el*/, const litehtml::position& /*pos*/,
+                           const std::string& /*text*/) override
+        {
+        }
     };
 
     class test_notifier : public litebrowser::browser_notify_interface

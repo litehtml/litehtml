@@ -176,6 +176,22 @@ namespace litehtml
         };
         virtual void on_mouse_event(const litehtml::element::ptr& el, litehtml::mouse_event event)    = 0;
         virtual void set_cursor(const char* cursor)                                                   = 0;
+
+        // Tooltips for the global title attribute (https://html.spec.whatwg.org/multipage/dom.html#the-title-attribute).
+        // show_tooltip() is called once when the pointer enters an element with advisory information
+        // (or moves to another element with different advisory information); the element is the one
+        // that carries the resolved title attribute and text is its value, with U+000A LINE FEED
+        // characters representing line breaks. close_tooltip() is called when the pointer leaves
+        // that element. pos is the element's border box in client (viewport) coordinates. Containers
+        // that do not show tooltips can keep the default empty implementations.
+        virtual void show_tooltip(const litehtml::element::ptr& /*element*/, const litehtml::position& /*pos*/,
+                                  const std::string& /*text*/)
+        {
+        }
+        virtual void close_tooltip(const litehtml::element::ptr& /*element*/, const litehtml::position& /*pos*/,
+                                   const std::string& /*text*/)
+        {
+        }
         virtual void transform_text(std::string& text, litehtml::text_transform tt)                   = 0;
         virtual void import_css(std::string& text, const std::string& url, std::string& baseurl)      = 0;
         virtual void get_viewport(litehtml::position& viewport) const                                 = 0;

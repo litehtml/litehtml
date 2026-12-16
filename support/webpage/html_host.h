@@ -40,6 +40,15 @@ namespace litebrowser
         // keep delivering the mouse moves to the page (pointer capture), even when the pointer
         // leaves the widget.
         virtual void set_thumb_drag_active(bool /*active*/) {}
+
+        // Tooltip notifications for the title attribute of the document. show_tooltip() is called
+        // once when the pointer enters an element with advisory information; pos is the element's
+        // border box in client (viewport) coordinates and text is the title value. close_tooltip()
+        // is called when the pointer leaves it.
+        virtual void show_tooltip(const litehtml::element::ptr& el, const litehtml::position& pos,
+                                  const std::string& text) = 0;
+        virtual void close_tooltip(const litehtml::element::ptr& el, const litehtml::position& pos,
+                                   const std::string& text) = 0;
     };
 
     class browser_notify_interface
