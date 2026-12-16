@@ -43,6 +43,10 @@ public:
     virtual bool                on_element_click(const litehtml::element::ptr& /*el*/) { return false; };
     virtual void                on_mouse_event(const litehtml::element::ptr& el, litehtml::mouse_event event) = 0;
     virtual void                set_cursor(const char* cursor) = 0;
+    virtual void                show_tooltip(const litehtml::element::ptr& element, const litehtml::position& pos,
+                                             const std::string& text) {}
+    virtual void                close_tooltip(const litehtml::element::ptr& element, const litehtml::position& pos,
+                                              const std::string& text) {}
     virtual void                transform_text(std::string& text, litehtml::text_transform tt) = 0;
     virtual void                import_css(std::string& text, const std::string& url, std::string& baseurl) = 0;
     virtual void                get_viewport(litehtml::position& viewport) const = 0;
@@ -119,6 +123,8 @@ Below is the list of member functions you have to implement:
   - [on_anchor_click](#on_anchor_click)
   - [on_element_click](#on_element_click)
   - [on_mouse_event](#on_mouse_event)
+  - [show_tooltip](#show_tooltip)
+  - [close_tooltip](#close_tooltip)
   - [on_selection_start](#on_selection_start)
   - [on_selection_change](#on_selection_change)
   - [on_selection_end](#on_selection_end)
@@ -778,6 +784,35 @@ virtual void set_cursor(const char* cursor);
 ```
 Define this function to handle the CSS cursor property. litehtml passes `"text"` when the pointer is over selectable
 text, unless the element has an explicit CSS `cursor`.
+
+### show_tooltip
+```cpp
+virtual void show_tooltip(const litehtml::element::ptr& element, const litehtml::position& pos,
+                          const std::string& text);
+```
+Called when the pointer enters an element with advisory information (the global `title` attribute) or moves to
+another element with different advisory information. litehtml calls it once per hovered element; moving the pointer
+inside the same element does not call it again.
+
+- **element** — the element that carries the `title` attribute providing the tooltip. It is the hovered element or
+  its nearest ancestor that has a `title` attribute; an empty `title=""` cancels the inherited value and shows no
+  tooltip.
+- **text** — the value of that `title` attribute. U+000A LINE FEED characters represent line breaks in the tooltip.
+- **pos** — the border box of the element in client (viewport) coordinates. It can be used to keep the tooltip only
+  while the pointer is inside the element's area.
+
+The document does not display the tooltip itself: the container decides the delay and presentation (browsers show
+the tooltip after the pointer has been stationary for about 0.5 seconds). The default implementation does nothing.
+
+### close_tooltip
+```cpp
+virtual void close_tooltip(const litehtml::element::ptr& element, const litehtml::position& pos,
+                           const std::string& text);
+```
+Called when the pointer leaves the element that provided the tooltip — when it moves to an element without advisory
+information, when the pointer leaves the document, or when a mouse button is pressed. The parameters describe the
+tooltip that was shown: the same **element** and **text** as in the matching `show_tooltip` call, and **pos** as the
+element's current border box in client (viewport) coordinates. The default implementation does nothing.
 
 ### on_selection_start
 ```cpp

@@ -287,11 +287,6 @@ bool litehtml::document::on_mouse_over( pixel_t x,
                                         pixel_t client_y,
                                         mouse_modifiers modifiers,
                                         const std::function<void(const litehtml::position&)>& redraw_box );
-bool litehtml::document::on_mouse_leave( pixel_t x, 
-                                         pixel_t y,
-                                         pixel_t client_x,
-                                         pixel_t client_y,
-                                         const std::function<void(const litehtml::position&)>& redraw_box );
 bool litehtml::document::on_lbutton_down( pixel_t x, 
                                          pixel_t y,
                                          pixel_t client_x,
@@ -310,11 +305,7 @@ bool litehtml::document::on_lbutton_double_click( pixel_t x,
                                                   pixel_t client_y,
                                                   mouse_modifiers modifiers,
                                                   const std::function<void(const litehtml::position&)>& redraw_box );
-bool litehtml::document::on_mouse_leave( pixel_t x, 
-                                         pixel_t y,
-                                         pixel_t client_x,
-                                         pixel_t client_y,
-                                         const std::function<void(const litehtml::position&)>& redraw_box );
+bool litehtml::document::on_mouse_leave( const std::function<void(const litehtml::position&)>& redraw_box );
 ```
 
 The ```mouse_modifiers``` argument is a bitmask of the keyboard modifiers held during the event
@@ -337,6 +328,38 @@ All functions returns the ```bool``` to indicate that you have to redraw somethi
 are relative to the HTML layout. So ```0,0``` is the top-left corner.
 The parameters ```client_x``` and ```client_y``` are the mouse position in the client area (draw area). These parameters
 are used to handle the elements with **fixed** position.
+
+## Tooltips
+
+litehtml implements the global `title` attribute as a tooltip: when the pointer rests on an element with advisory
+information, `document::on_mouse_over` resolves the tooltip and notifies the container through
+`document_container::show_tooltip(element, pos, text)`; when the pointer leaves that element, the container receives
+`document_container::close_tooltip(element, pos, text)` (see [document_container.md](document_container.md#show_tooltip)).
+
+Resolution rules:
+
+* the tooltip element is the hovered element or its nearest ancestor that has a `title` attribute; the text is that
+  attribute's value;
+* an empty `title=""` cancels the inherited advisory information of the ancestors and shows no tooltip;
+* U+000A LINE FEED characters in the value represent line breaks in the tooltip;
+* `pos` is the tooltip element's border box in client (viewport) coordinates, so the container can keep the tooltip
+  shown only while the pointer is inside the element's area;
+* hovered elements over the overlay scrollbars show no tooltip.
+
+Notification rules:
+
+* `show_tooltip` is called once when the pointer enters the tooltip element (or moves to a different tooltip element,
+  in which case `close_tooltip` for the old one is called first); moving inside the same element does not notify the
+  container again;
+* `close_tooltip` is called when the pointer moves to an element without a tooltip, when the pointer leaves the
+  document (`document::on_mouse_leave`) and when a mouse button is pressed (`document::on_lbutton_down`, browsers hide
+  tooltips on click).
+
+The document does not display the tooltip itself: both callbacks are optional (their default implementations do
+nothing) and the container implements the presentation. For example, the gtkmm4 `html_widget` stores the text and
+the tip area in `show_tooltip`, clears them in `close_tooltip` and returns the stored text from the
+`query-tooltip` handler; GTK shows the tooltip after the pointer has been stationary for 0.5 seconds and hides it
+when the pointer moves out of the tip area, on click, scroll, or when it leaves the widget.
 
 ## Text selection
 

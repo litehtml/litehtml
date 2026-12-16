@@ -573,6 +573,15 @@ void litebrowser::web_page::on_mouse_over(int x, int y, int client_x, int client
     }
 }
 
+void litebrowser::web_page::on_mouse_leave(const std::function<void(const litehtml::position&)>& redraw_box)
+{
+    std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
+    if(m_html)
+    {
+        m_html->on_mouse_leave(redraw_box);
+    }
+}
+
 void litebrowser::web_page::on_lbutton_down(int x, int y, int client_x, int client_y,
                                             litehtml::mouse_modifiers                             modifiers,
                                             const std::function<void(const litehtml::position&)>& redraw_box)
@@ -1473,6 +1482,18 @@ int litebrowser::web_page::get_screen_height() const
 }
 
 void litebrowser::web_page::on_mouse_event(const litehtml::element::ptr& /*el*/, litehtml::mouse_event /*event*/) {}
+
+void litebrowser::web_page::show_tooltip(const litehtml::element::ptr& el, const litehtml::position& pos,
+                                         const std::string& text)
+{
+    m_html_host->show_tooltip(el, pos, text);
+}
+
+void litebrowser::web_page::close_tooltip(const litehtml::element::ptr& el, const litehtml::position& pos,
+                                          const std::string& text)
+{
+    m_html_host->close_tooltip(el, pos, text);
+}
 
 void litebrowser::web_page::start_thumb_drag()
 {

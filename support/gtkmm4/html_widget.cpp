@@ -155,6 +155,7 @@ html_widget::html_widget()
     m_notifier->connect_on_set_caption(sigc::mem_fun(*this, &html_widget::set_caption));
 
     set_focusable(true);
+    set_has_tooltip(true);
 
     m_vadjustment = Gtk::Adjustment::create(0.0, 0.0, 0.0, 10);
     m_vadjustment->signal_value_changed().connect(sigc::mem_fun(*this, &html_widget::on_vadjustment_changed));
@@ -190,6 +191,7 @@ html_widget::html_widget()
     m_move_gesture = Gtk::EventControllerMotion::create();
     m_move_gesture->signal_motion().connect(sigc::mem_fun(*this, &html_widget::on_mouse_move));
     m_move_gesture->signal_leave().connect([this]() { restart_scrollbar_timer(); });
+    m_move_gesture->signal_leave().connect(sigc::mem_fun(*this, &html_widget::on_mouse_leave));
     add_controller(m_move_gesture);
 
     auto key_controller = Gtk::EventControllerKey::create();
@@ -384,6 +386,7 @@ void html_widget::open_page(const std::string& url, const std::string& fragment)
         m_next_page = std::make_shared<litebrowser::web_page>(this, m_notifier, 10);
         m_next_page->open(url, fragment);
     }
+    reset_tooltip();
     m_sig_set_address.emit(url);
     m_sig_update_state.emit(get_state());
 }
@@ -399,6 +402,7 @@ void html_widget::open_page_post(const std::string& url, const litehtml::form_da
         m_next_page = std::make_shared<litebrowser::web_page>(this, m_notifier, 10);
         m_next_page->open_post(url, data, "");
     }
+    reset_tooltip();
     m_sig_set_address.emit(url);
     m_sig_update_state.emit(get_state());
     m_history.url_opened(url);
@@ -413,6 +417,39 @@ void html_widget::set_thumb_drag_active(bool active)
     // Claiming the pointer sequence makes GTK deliver every move of the drag to this widget
     // (the document drives the scrollbar), even when the pointer leaves the scrollbar strip.
     m_click_gesture->set_state(active ? Gtk::EventSequenceState::CLAIMED : Gtk::EventSequenceState::NONE);
+}
+
+void html_widget::show_tooltip(const litehtml::element::ptr& /*el*/, const litehtml::position& pos,
+                               const std::string& text)
+{
+    m_tooltip_active = true;
+    m_tooltip_text   = text;
+    m_tooltip_area   = Gdk::Rectangle(pos.x, pos.y, pos.width, pos.height);
+}
+
+void html_widget::close_tooltip(const litehtml::element::ptr& /*el*/, const litehtml::position& /*pos*/,
+                                const std::string& /*text*/)
+{
+    reset_tooltip();
+}
+
+void html_widget::reset_tooltip()
+{
+    m_tooltip_active = false;
+    m_tooltip_text.clear();
+    m_tooltip_area = Gdk::Rectangle();
+}
+
+bool html_widget::on_query_tooltip(int /*x*/, int /*y*/, bool /*keyboard_tooltip*/,
+                                   const Glib::RefPtr<Gtk::Tooltip>& tooltip)
+{
+    if(!m_tooltip_active || m_tooltip_text.empty())
+    {
+        return false;
+    }
+    tooltip->set_text(m_tooltip_text);
+    tooltip->set_tip_area(m_tooltip_area);
+    return true;
 }
 
 void html_widget::submit_form(const litehtml::form_data& data)
@@ -898,6 +935,18 @@ void html_widget::on_mouse_move(double x, double y)
         page->on_mouse_over(static_cast<int>(x + m_draw_buffer.get_left()),
                             static_cast<int>(y + m_draw_buffer.get_top()), static_cast<int>(x), static_cast<int>(y),
                             modifiers, [&](const litehtml::position& box) { update_rect(box, rect, is_first); });
+        redraw_document_rect(rect);
+    }
+}
+
+void html_widget::on_mouse_leave()
+{
+    std::shared_ptr<litebrowser::web_page> page = current_page();
+    if(page)
+    {
+        Gdk::Rectangle rect(0, 0, 0, 0);
+        bool           is_first = true;
+        page->on_mouse_leave([&](const litehtml::position& box) { update_rect(box, rect, is_first); });
         redraw_document_rect(rect);
     }
 }

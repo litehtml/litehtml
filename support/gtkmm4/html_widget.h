@@ -239,6 +239,10 @@ class html_widget : public Gtk::Widget, public litebrowser::html_host_interface
     bool                                                      m_caret_visible           = true;
     uint64_t                                                  m_select_popup_generation = 0;
 
+    bool           m_tooltip_active = false;
+    std::string    m_tooltip_text;
+    Gdk::Rectangle m_tooltip_area;
+
   public:
     explicit html_widget();
     ~html_widget() override;
@@ -282,6 +286,10 @@ class html_widget : public Gtk::Widget, public litebrowser::html_host_interface
                            const std::function<void(const litehtml::select_control_data&)>& on_selected) override;
     void submit_form(const litehtml::form_data& data) override;
     void             set_thumb_drag_active(bool active) override;
+    void             show_tooltip(const litehtml::element::ptr& el, const litehtml::position& pos,
+                                  const std::string& text) override;
+    void             close_tooltip(const litehtml::element::ptr& el, const litehtml::position& pos,
+                                   const std::string& text) override;
 
   protected:
     void snapshot_vfunc(const Glib::RefPtr<Gtk::Snapshot>& snapshot) override;
@@ -292,6 +300,7 @@ class html_widget : public Gtk::Widget, public litebrowser::html_host_interface
     void on_button_press_event(int n_press, double x, double y);
     void on_button_release_event(int n_press, double x, double y);
     void on_mouse_move(double x, double y);
+    void on_mouse_leave();
     bool on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType state);
     bool focus_navigate(bool forward);
     void scroll_into_view(const litehtml::position& box);
@@ -318,6 +327,8 @@ class html_widget : public Gtk::Widget, public litebrowser::html_host_interface
     void redraw_document_rect(const Gdk::Rectangle& rect);
     void restart_scrollbar_timer();
     bool on_frame_tick(const Glib::RefPtr<Gdk::FrameClock>& frame_clock);
+    bool on_query_tooltip(int x, int y, bool keyboard_tooltip, const Glib::RefPtr<Gtk::Tooltip>& tooltip) override;
+    void reset_tooltip();
     void open_page_post(const std::string& url, const litehtml::form_data& data);
     void remove_select_popup_style();
     void update_caret_timer();

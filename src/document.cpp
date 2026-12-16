@@ -1553,6 +1553,51 @@ namespace litehtml
         return text;
     }
 
+    void document::update_tooltip_state(const element::ptr& over_el)
+    {
+        element::ptr tooltip_el;
+        std::string  tooltip_text;
+        // The title attribute is inherited from the nearest ancestor that has it; an empty title
+        // value cancels the inherited advisory information.
+        for(auto el = over_el; el; el = el->parent())
+        {
+            if(const char* title = el->get_attr("title"))
+            {
+                if(*title)
+                {
+                    tooltip_el   = el;
+                    tooltip_text = title;
+                }
+                break;
+            }
+        }
+
+        if(tooltip_el == m_tooltip_element)
+        {
+            return;
+        }
+
+        position viewport;
+        m_container->get_viewport(viewport);
+        const auto client_box = [&viewport](const element::ptr& el) {
+            position box = el->get_placement();
+            box.x       -= viewport.x;
+            box.y       -= viewport.y;
+            return box;
+        };
+
+        if(m_tooltip_element)
+        {
+            m_container->close_tooltip(m_tooltip_element, client_box(m_tooltip_element), m_tooltip_text);
+        }
+        m_tooltip_element = tooltip_el;
+        m_tooltip_text    = tooltip_text;
+        if(m_tooltip_element)
+        {
+            m_container->show_tooltip(m_tooltip_element, client_box(m_tooltip_element), m_tooltip_text);
+        }
+    }
+
     bool document::on_mouse_over(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y,
                                  mouse_modifiers /*modifiers*/, const std::function<void(const position&)>& redraw_box)
     {
@@ -1589,6 +1634,9 @@ namespace litehtml
             }
             m_over_element = over_el;
         }
+
+        // The scrollbar strips never show the tooltip of the element underneath them.
+        update_tooltip_state(scrollbar.on_strip ? nullptr : over_el);
 
         std::string cursor;
 
@@ -2051,6 +2099,7 @@ namespace litehtml
             // The container keeps delivering mouse moves while it has the pointer captured.
             return false;
         }
+        update_tooltip_state(nullptr);
         bool changed = false;
         if(auto scroll_el = m_scroll_over_el.lock())
         {
@@ -2085,6 +2134,9 @@ namespace litehtml
             // A second press while dragging a thumb is ignored; the drag continues.
             return false;
         }
+
+        // A press hides the tooltip until the pointer moves again.
+        update_tooltip_state(nullptr);
 
         element::ptr over_el = m_root_render->get_element_by_point(x, y, client_x, client_y, x, y, nullptr);
 
