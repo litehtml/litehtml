@@ -415,9 +415,20 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
             doc->cvt_units(op.ty, m_font_metrics, 0_px);
         }
     }
-    m_transform_origin = el->get_property<length_vector>(
-        _transform_origin_, false, {css_length(50, css_units_percentage), css_length(50, css_units_percentage)},
-        offset(m_transform_origin));
+    m_transform_origin.clear();
+    if(const property_value* value = el->m_style.find_property(_transform_origin_))
+    {
+        if(value->is<length_vector>())
+        {
+            m_transform_origin = value->get<length_vector>();
+        } else if(value->is<inherit>())
+        {
+            if(const auto parent = el->parent())
+            {
+                m_transform_origin = parent->css().get_transform_origin();
+            }
+        }
+    }
     for(auto& length : m_transform_origin)
     {
         doc->cvt_units(length, m_font_metrics, 0_px);
@@ -973,9 +984,7 @@ void litehtml::css_properties::compute_mask(const html_tag* el, const document::
 void litehtml::css_properties::compute_grid(const html_tag* el, const document::ptr& doc)
 {
     const grid_track_list empty_tracks;
-    grid_track_list       auto_tracks;
-    auto_tracks.append({grid_track_size{}});
-    const grid_line auto_line;
+    const grid_line       auto_line;
     m_grid_template_columns = el->get_property<grid_track_list>(_grid_template_columns_, false, empty_tracks,
                                                                 offset(m_grid_template_columns));
     m_grid_template_rows =
@@ -983,9 +992,9 @@ void litehtml::css_properties::compute_grid(const html_tag* el, const document::
     m_grid_template_areas = el->get_property<grid_template_areas>(_grid_template_areas_, false, grid_template_areas{},
                                                                   offset(m_grid_template_areas));
     m_grid_auto_columns =
-        el->get_property<grid_track_list>(_grid_auto_columns_, false, auto_tracks, offset(m_grid_auto_columns));
+        el->get_property<grid_track_list>(_grid_auto_columns_, false, empty_tracks, offset(m_grid_auto_columns));
     m_grid_auto_rows =
-        el->get_property<grid_track_list>(_grid_auto_rows_, false, auto_tracks, offset(m_grid_auto_rows));
+        el->get_property<grid_track_list>(_grid_auto_rows_, false, empty_tracks, offset(m_grid_auto_rows));
     m_grid_column_start =
         el->get_property<grid_line>(_grid_column_start_, false, auto_line, offset(m_grid_column_start));
     m_grid_column_end = el->get_property<grid_line>(_grid_column_end_, false, auto_line, offset(m_grid_column_end));

@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 #include <map>
-#include <list>
+#include <utility>
 #include <variant>
 #include <algorithm>
 #include "css_values.h"
@@ -21,8 +21,9 @@ namespace litehtml
     class document;
     class element;
 
-    using string_map    = std::map<std::string, std::string>;
-    using elements_list = std::list<std::shared_ptr<element>>;
+    using string_map      = std::map<std::string, std::string>;
+    using attributes_list = std::vector<std::pair<std::string, std::string>>;
+    using elements_list   = std::vector<std::shared_ptr<element>>;
     using int_vector    = std::vector<int>;
     using string_vector = std::vector<std::string>;
     using pixel_vector  = std::vector<pixel_t>;

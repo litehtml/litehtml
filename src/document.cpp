@@ -190,6 +190,7 @@ namespace litehtml
 
         // Create litehtml::elements.
         elements_list root_elements;
+        root_elements.reserve(1);
         {
             LITEHTML_PERF_SCOPE("parse: document::create_node");
             doc->create_node(output->root, root_elements, true, true, &doc->m_text);
@@ -475,6 +476,109 @@ namespace litehtml
         return output;
     }
 
+    std::shared_ptr<element> document::create_gumbo_element(void* gnode, bool& parseTextNode, const std::string* source)
+    {
+        auto* node = static_cast<GumboNode*>(gnode);
+
+        string_map      attrs;
+        GumboAttribute* attr = nullptr;
+        for(unsigned int i = 0; i < node->v.element.attributes.length; i++)
+        {
+            attr              = static_cast<GumboAttribute*>(node->v.element.attributes.data[i]);
+            attrs[attr->name] = attr->value;
+        }
+
+        element::ptr ret;
+        const char*  tag = gumbo_normalized_tagname(node->v.element.tag);
+        if(tag[0])
+        {
+            ret = create_element(tag, attrs);
+        } else
+        {
+            if(node->v.element.original_tag.data && node->v.element.original_tag.length)
+            {
+                std::string str;
+                gumbo_tag_from_original_text(&node->v.element.original_tag);
+                str.append(node->v.element.original_tag.data, node->v.element.original_tag.length);
+                ret = create_element(str.c_str(), attrs);
+            }
+        }
+        if(!strcmp(tag, "script"))
+        {
+            parseTextNode = false;
+        }
+        if(ret && source && node->v.element.tag == GUMBO_TAG_SVG)
+        {
+            ret->set_svg_source(get_source_text(node, *source));
+        }
+        return ret;
+    }
+
+    void document::append_node_to_parent(void* gnode, element& parent, bool parseTextNode, const std::string* source)
+    {
+        auto* node = static_cast<GumboNode*>(gnode);
+        switch(node->type)
+        {
+        case GUMBO_NODE_ELEMENT:
+            {
+                element::ptr ret = create_gumbo_element(node, parseTextNode, source);
+                if(ret)
+                {
+                    ret->m_children.reserve(node->v.element.children.length);
+                    for(unsigned int i = 0; i < node->v.element.children.length; i++)
+                    {
+                        append_node_to_parent(node->v.element.children.data[i], *ret, parseTextNode, source);
+                    }
+                    parent.appendChild(ret);
+                }
+            }
+            break;
+        case GUMBO_NODE_TEXT:
+            {
+                if(!parseTextNode)
+                {
+                    parent.appendChild(std::make_shared<el_text>(node->v.text.text, shared_from_this()));
+                } else
+                {
+                    m_container->split_text(
+                        node->v.text.text,
+                        [this, &parent](const char* text) {
+                            parent.appendChild(std::make_shared<el_text>(text, shared_from_this()));
+                        },
+                        [this, &parent](const char* text) {
+                            parent.appendChild(std::make_shared<el_space>(text, shared_from_this()));
+                        });
+                }
+            }
+            break;
+        case GUMBO_NODE_CDATA:
+            {
+                element::ptr ret = std::make_shared<el_cdata>(shared_from_this());
+                ret->set_data(node->v.text.text);
+                parent.appendChild(ret);
+            }
+            break;
+        case GUMBO_NODE_COMMENT:
+            {
+                element::ptr ret = std::make_shared<el_comment>(shared_from_this());
+                ret->set_data(node->v.text.text);
+                parent.appendChild(ret);
+            }
+            break;
+        case GUMBO_NODE_WHITESPACE:
+            {
+                std::string str = node->v.text.text;
+                for(size_t i = 0; i < str.length(); i++)
+                {
+                    parent.appendChild(std::make_shared<el_space>(str.substr(i, 1).c_str(), shared_from_this()));
+                }
+            }
+            break;
+        default:
+            break;
+        }
+    }
+
     void document::create_node(void* gnode, elements_list& elements, bool parseTextNode, bool process_root,
                                const std::string* source)
     {
@@ -485,49 +589,15 @@ namespace litehtml
             {
                 if(process_root)
                 {
-                    string_map      attrs;
-                    GumboAttribute* attr = nullptr;
-                    for(unsigned int i = 0; i < node->v.element.attributes.length; i++)
-                    {
-                        attr              = static_cast<GumboAttribute*>(node->v.element.attributes.data[i]);
-                        attrs[attr->name] = attr->value;
-                    }
-
-                    element::ptr ret;
-                    const char*  tag = gumbo_normalized_tagname(node->v.element.tag);
-                    if(tag[0])
-                    {
-                        ret = create_element(tag, attrs);
-                    } else
-                    {
-                        if(node->v.element.original_tag.data && node->v.element.original_tag.length)
-                        {
-                            std::string str;
-                            gumbo_tag_from_original_text(&node->v.element.original_tag);
-                            str.append(node->v.element.original_tag.data, node->v.element.original_tag.length);
-                            ret = create_element(str.c_str(), attrs);
-                        }
-                    }
-                    if(!strcmp(tag, "script"))
-                    {
-                        parseTextNode = false;
-                    }
-                    if(ret && source && node->v.element.tag == GUMBO_TAG_SVG)
-                    {
-                        ret->set_svg_source(get_source_text(node, *source));
-                    }
+                    element::ptr ret = create_gumbo_element(node, parseTextNode, source);
                     if(ret)
                     {
-                        elements_list child;
+                        ret->m_children.reserve(node->v.element.children.length);
                         for(unsigned int i = 0; i < node->v.element.children.length; i++)
                         {
-                            child.clear();
-                            create_node(static_cast<GumboNode*>(node->v.element.children.data[i]), child, parseTextNode,
-                                        true, source);
-                            std::for_each(child.begin(), child.end(),
-                                          [&ret](element::ptr& el) { ret->appendChild(el); });
+                            append_node_to_parent(node->v.element.children.data[i], *ret, parseTextNode, source);
                         }
-                        elements.push_back(ret);
+                        elements.push_back(std::move(ret));
                     }
                 } else
                 {
@@ -3041,19 +3111,34 @@ namespace litehtml
     bool document::walk_render_tree(const std::shared_ptr<render_item>&                             box,
                                     const std::function<bool(const std::shared_ptr<render_item>&)>& process)
     {
-        bool changed = false;
-        // process() can move children into anonymous wrappers, so walk a snapshot.
-        const std::vector<std::shared_ptr<render_item>> children(box->children().begin(), box->children().end());
-        for(const auto& child : children)
+        if(!box)
         {
-            if(walk_render_tree(child, process))
+            return false;
+        }
+
+        // Collect the nodes once before mutating the tree. Processing in reverse collection order visits
+        // every original node after its descendants without snapshotting each node's children.
+        std::vector<std::shared_ptr<render_item>> stack;
+        std::vector<std::shared_ptr<render_item>> order;
+        stack.push_back(box);
+        while(!stack.empty())
+        {
+            auto current = std::move(stack.back());
+            stack.pop_back();
+            order.push_back(current);
+            for(const auto& child : current->children())
+            {
+                stack.push_back(child);
+            }
+        }
+
+        bool changed = false;
+        for(auto it = order.rbegin(); it != order.rend(); ++it)
+        {
+            if(process(*it))
             {
                 changed = true;
             }
-        }
-        if(process(box))
-        {
-            changed = true;
         }
         return changed;
     }
@@ -3079,6 +3164,7 @@ namespace litehtml
             bool                         is_space;
         };
         std::vector<rendered_child> items;
+        items.reserve(children.size());
         for(const auto& el : children)
         {
             const element& src = *el->src_el();
@@ -3089,7 +3175,8 @@ namespace litehtml
             items.push_back({el, src.css().get_display(), src.is_space()});
         }
 
-        std::vector<std::shared_ptr<render_item>> to_remove;
+        std::vector<bool> remove(items.size(), false);
+        bool              any_removed = false;
         for(size_t i = 0; i < items.size();)
         {
             if(!items[i].is_space)
@@ -3108,19 +3195,42 @@ namespace litehtml
             {
                 for(size_t cur = first; cur < i; cur++)
                 {
-                    to_remove.push_back(items[cur].el);
+                    remove[cur] = true;
                 }
+                any_removed = true;
             }
+        }
+        if(!any_removed)
+        {
+            return false;
         }
 
-        for(const auto& el : to_remove)
+        size_t item_index = 0;
+        size_t out_index  = 0;
+        for(size_t child_index = 0; child_index < children.size(); ++child_index)
         {
-            if(auto it = std::find(children.begin(), children.end(), el); it != children.end())
+            const element& src = *children[child_index]->src_el();
+            if(src.is_comment() || src.css().get_display() == display_none)
             {
-                children.erase(it);
+                if(out_index != child_index)
+                {
+                    children[out_index] = std::move(children[child_index]);
+                }
+                ++out_index;
+                continue;
             }
+            if(!remove[item_index])
+            {
+                if(out_index != child_index)
+                {
+                    children[out_index] = std::move(children[child_index]);
+                }
+                ++out_index;
+            }
+            ++item_index;
         }
-        return !to_remove.empty();
+        children.resize(out_index);
+        return true;
     }
 
     // Stage 2 of CSS 2.1 17.2.1: generate the missing child wrappers of a table, row group or row.
@@ -3225,18 +3335,30 @@ namespace litehtml
         }
 
         auto anon_ri = create_anonymous_table_box(parent, wrapper_display);
+        anon_ri->children().reserve(items.size());
         for(const auto& el : items)
         {
             anon_ri->add_child(el);
         }
-        children.insert(insert_at, anon_ri);
-        for(const auto& el : items)
+
+        const auto is_first_item = [&](const std::shared_ptr<render_item>& child) { return child == items.front(); };
+        bool       inserted      = false;
+        std::vector<std::shared_ptr<render_item>> updated;
+        updated.reserve(children.size() - items.size() + 1);
+        for(auto& child : children)
         {
-            if(auto it = std::find(children.begin(), children.end(), el); it != children.end())
+            if(!inserted && is_first_item(child))
             {
-                children.erase(it);
+                updated.push_back(anon_ri);
+                inserted = true;
             }
+            if(std::find(items.begin(), items.end(), child) != items.end())
+            {
+                continue;
+            }
+            updated.push_back(std::move(child));
         }
+        children = std::move(updated);
         return true;
     }
 

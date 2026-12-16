@@ -913,6 +913,7 @@ namespace litehtml
         if(ret)
         {
             ret->parent(parent_ri);
+            ret->children().reserve(m_children.size());
             for(const auto& el : m_children)
             {
                 el->append_render_item(ret);
@@ -925,10 +926,10 @@ namespace litehtml
     {
         for(const auto& used_style : m_used_styles)
         {
-            if(used_style->m_selector->is_media_valid())
+            if(used_style.m_selector->is_media_valid())
             {
-                int res = select(*(used_style->m_selector), true);
-                if((res == select_no_match && used_style->m_used) || (res != select_no_match && !used_style->m_used))
+                int res = select(*(used_style.m_selector), true);
+                if((res == select_no_match && used_style.m_used) || (res != select_no_match && !used_style.m_used))
                 {
                     return true;
                 }

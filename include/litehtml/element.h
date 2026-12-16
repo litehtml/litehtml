@@ -7,7 +7,6 @@
 #include "css_properties.h"
 #include "stylesheet.h"
 #include <functional>
-#include <list>
 #include <memory>
 #include <tuple>
 #include <vector>
@@ -45,7 +44,7 @@ namespace litehtml
         std::shared_ptr<css_properties> m_css;
         // Computed styles shared by this element's text children. Created on demand by el_text::compute_styles.
         std::shared_ptr<css_properties>       m_text_css;
-        std::list<std::weak_ptr<render_item>> m_renders;
+        std::vector<std::weak_ptr<render_item>> m_renders;
         used_selector::vector                 m_used_styles;
         // True when this element or one of its ancestors has display:none, so it is not rendered.
         bool m_in_display_none_subtree = false;
@@ -103,7 +102,7 @@ namespace litehtml
         bool is_table_skip() const;
 
         std::shared_ptr<document>                  get_document() const;
-        const std::list<std::shared_ptr<element>>& children() const;
+        const std::vector<std::shared_ptr<element>>& children() const;
 
         std::shared_ptr<render_item> get_render_item();
 
@@ -416,7 +415,7 @@ namespace litehtml
                css().get_display() == display_list_item;
     }
 
-    inline const std::list<std::shared_ptr<element>>& element::children() const
+    inline const std::vector<std::shared_ptr<element>>& element::children() const
     {
         return m_children;
     }

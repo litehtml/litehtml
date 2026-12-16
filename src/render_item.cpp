@@ -770,6 +770,8 @@ litehtml::split_inlines_result litehtml::render_item::split_inlines()
             std::get<0>(ret) = clone();
             std::get<1>(ret) = child;
             std::get<2>(ret) = clone();
+            std::get<0>(ret)->children().reserve(m_children.size());
+            std::get<2>(ret)->children().reserve(m_children.size());
 
             std::get<1>(ret)->parent(std::get<0>(ret));
             std::get<2>(ret)->parent(std::get<0>(ret));
@@ -804,6 +806,8 @@ litehtml::split_inlines_result litehtml::render_item::split_inlines()
                 std::get<0>(ret) = clone();
                 std::get<1>(ret) = std::get<1>(child_split);
                 std::get<2>(ret) = clone();
+                std::get<0>(ret)->children().reserve(m_children.size());
+                std::get<2>(ret)->children().reserve(m_children.size());
 
                 std::get<2>(ret)->parent(std::get<0>(ret));
 
@@ -955,6 +959,20 @@ int litehtml::render_item::stacking_z_index() const
         return 0;
     }
     return css().get_z_index();
+}
+
+const std::vector<int>& litehtml::render_item::stacking_z_order()
+{
+    m_stacking_z_order.clear();
+    m_stacking_z_order.reserve(m_stacking_contexts.size());
+    for(const auto& context : m_stacking_contexts)
+    {
+        m_stacking_z_order.push_back(context->stacking_z_index());
+    }
+    std::sort(m_stacking_z_order.begin(), m_stacking_z_order.end());
+    m_stacking_z_order.erase(std::unique(m_stacking_z_order.begin(), m_stacking_z_order.end()),
+                             m_stacking_z_order.end());
+    return m_stacking_z_order;
 }
 
 bool litehtml::render_item::is_viewport_fixed() const
@@ -1968,19 +1986,14 @@ void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel
         return;
     }
 
-    std::map<int, bool> z_indexes;
+    const auto& z_indexes = stacking_z_order();
     if(with_positioned)
     {
-        for(const auto& idx : m_stacking_contexts)
+        for(const int z_index : z_indexes)
         {
-            z_indexes[idx->stacking_z_index()];
-        }
-
-        for(const auto& idx : z_indexes)
-        {
-            if(idx.first < 0)
+            if(z_index < 0)
             {
-                draw_children(hdc, x, y, clip, draw_positioned, idx.first, this, cur_clipping, abs_clipping,
+                draw_children(hdc, x, y, clip, draw_positioned, z_index, this, cur_clipping, abs_clipping,
                               fixed_clipping);
             }
         }
@@ -2007,20 +2020,20 @@ void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel
 
     if(with_positioned)
     {
-        for(auto& z_index : z_indexes)
+        for(const int z_index : z_indexes)
         {
-            if(z_index.first == 0)
+            if(z_index == 0)
             {
-                draw_children(hdc, x, y, clip, draw_positioned, z_index.first, this, cur_clipping, abs_clipping,
+                draw_children(hdc, x, y, clip, draw_positioned, z_index, this, cur_clipping, abs_clipping,
                               fixed_clipping);
             }
         }
 
-        for(auto& z_index : z_indexes)
+        for(const int z_index : z_indexes)
         {
-            if(z_index.first > 0)
+            if(z_index > 0)
             {
-                draw_children(hdc, x, y, clip, draw_positioned, z_index.first, this, cur_clipping, abs_clipping,
+                draw_children(hdc, x, y, clip, draw_positioned, z_index, this, cur_clipping, abs_clipping,
                               fixed_clipping);
             }
         }
@@ -2487,18 +2500,13 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_element_by_point(
 
     element::ptr ret;
 
-    std::map<int, bool> z_indexes;
-
-    for(const auto& i : m_stacking_contexts)
-    {
-        z_indexes[i->stacking_z_index()];
-    }
+    const auto& z_indexes = stacking_z_order();
 
     for(auto iter = z_indexes.rbegin(); iter != z_indexes.rend(); ++iter)
     {
-        if(iter->first > 0)
+        if(*iter > 0)
         {
-            ret = get_child_by_point(x, y, client_x, client_y, doc_x, doc_y, draw_positioned, iter->first, check, this);
+            ret = get_child_by_point(x, y, client_x, client_y, doc_x, doc_y, draw_positioned, *iter, check, this);
             if(ret)
             {
                 return ret;
@@ -2506,12 +2514,11 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_element_by_point(
         }
     }
 
-    for(const auto& z_index : z_indexes)
+    for(const int z_index : z_indexes)
     {
-        if(z_index.first == 0)
+        if(z_index == 0)
         {
-            ret =
-                get_child_by_point(x, y, client_x, client_y, doc_x, doc_y, draw_positioned, z_index.first, check, this);
+            ret = get_child_by_point(x, y, client_x, client_y, doc_x, doc_y, draw_positioned, z_index, check, this);
             if(ret)
             {
                 return ret;
@@ -2552,9 +2559,9 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_element_by_point(
 
     for(auto iter = z_indexes.rbegin(); iter != z_indexes.rend(); ++iter)
     {
-        if(iter->first < 0)
+        if(*iter < 0)
         {
-            ret = get_child_by_point(x, y, client_x, client_y, doc_x, doc_y, draw_positioned, iter->first, check, this);
+            ret = get_child_by_point(x, y, client_x, client_y, doc_x, doc_y, draw_positioned, *iter, check, this);
             if(ret)
             {
                 return ret;

@@ -96,7 +96,15 @@ namespace litehtml
             std::string name = lowcase(_name);
             // m_attrs has all attribute values, including class and id, in their original case
             // because in attribute selector values are matched case-sensitively even in quirks mode
-            m_attrs[name] = _val;
+            auto attr =
+                std::find_if(m_attrs.begin(), m_attrs.end(), [&name](const auto& item) { return item.first == name; });
+            if(attr != m_attrs.end())
+            {
+                attr->second = _val;
+            } else
+            {
+                m_attrs.emplace_back(name, _val);
+            }
 
             if(name == "class")
             {
@@ -132,7 +140,9 @@ namespace litehtml
             return;
         }
         std::string name = lowcase(_name);
-        m_attrs.erase(name);
+        m_attrs.erase(
+            std::remove_if(m_attrs.begin(), m_attrs.end(), [&name](const auto& item) { return item.first == name; }),
+            m_attrs.end());
         if(name == "class")
         {
             m_str_classes.clear();
@@ -145,10 +155,15 @@ namespace litehtml
 
     const char* html_tag::get_attr(const char* name, const char* def) const
     {
-        auto attr = m_attrs.find(name);
-        if(attr != m_attrs.end())
+        if(name)
         {
-            return attr->second.c_str();
+            for(const auto& attr : m_attrs)
+            {
+                if(attr.first == name)
+                {
+                    return attr.second.c_str();
+                }
+            }
         }
         return def;
     }
@@ -215,7 +230,7 @@ namespace litehtml
             {
                 matched = apply_selection_rule(*sel);
             }
-            m_selection_used_styles.push_back(std::make_unique<used_selector>(sel, matched));
+            m_selection_used_styles.emplace_back(sel, matched);
         };
 
         const auto apply_selector = [this](const css_selector::ptr& sel) {
@@ -223,7 +238,7 @@ namespace litehtml
 
             if(apply != select_no_match)
             {
-                used_selector::ptr us = std::make_unique<used_selector>(sel, false);
+                used_selector us(sel, false);
 
                 if(sel->is_media_valid())
                 {
@@ -261,7 +276,7 @@ namespace litehtml
                                 add_style(*sel->m_style);
                             }
                         }
-                        us->m_used = true;
+                        us.m_used = true;
                     };
 
                     if(apply & select_match_with_placeholder)
@@ -269,7 +284,7 @@ namespace litehtml
                         if(!(apply & select_match_pseudo_class) || select(*sel, true))
                         {
                             apply_placeholder_style(*sel->m_style);
-                            us->m_used = true;
+                            us.m_used = true;
                         }
                     } else if(apply & select_match_pseudo_class)
                     {
@@ -281,7 +296,7 @@ namespace litehtml
                             } else
                             {
                                 add_style(*sel->m_style);
-                                us->m_used = true;
+                                us.m_used = true;
                             }
                         }
                     } else if((apply & (select_match_with_after | select_match_with_before)))
@@ -290,7 +305,7 @@ namespace litehtml
                     } else
                     {
                         add_style(*sel->m_style);
-                        us->m_used = true;
+                        us.m_used = true;
                     }
                 }
                 m_used_styles.push_back(std::move(us));
@@ -337,7 +352,7 @@ namespace litehtml
                 apply_selection_selector(selectors[index]);
             }
 
-            selector_lookup::index_vector candidates;
+            thread_local selector_lookup::index_vector candidates;
             lookup.candidates(m_tag, m_id, m_classes, m_attrs, candidates);
             for(const std::uint32_t index : candidates)
             {
@@ -2120,67 +2135,67 @@ namespace litehtml
             }
             ++used_index;
 
-            usel->m_used = false;
+            usel.m_used = false;
 
-            if(usel->m_selector->is_media_valid())
+            if(usel.m_selector->is_media_valid())
             {
-                int apply = select(*usel->m_selector, false);
+                int apply = select(*usel.m_selector, false);
 
                 if(apply != select_no_match)
                 {
                     if(apply & select_match_with_placeholder)
                     {
-                        if(!(apply & select_match_pseudo_class) || select(*usel->m_selector, true))
+                        if(!(apply & select_match_pseudo_class) || select(*usel.m_selector, true))
                         {
-                            apply_placeholder_style(*usel->m_selector->m_style);
-                            usel->m_used = true;
+                            apply_placeholder_style(*usel.m_selector->m_style);
+                            usel.m_used = true;
                         }
                     } else if(apply & select_match_pseudo_class)
                     {
-                        if(select(*usel->m_selector, true))
+                        if(select(*usel.m_selector, true))
                         {
                             if(apply & select_match_with_after)
                             {
-                                element::ptr el = get_element_after(*usel->m_selector->m_style, false);
+                                element::ptr el = get_element_after(*usel.m_selector->m_style, false);
                                 if(el)
                                 {
-                                    el->add_style(*usel->m_selector->m_style);
+                                    el->add_style(*usel.m_selector->m_style);
                                 }
-                                usel->m_used = true;
+                                usel.m_used = true;
                             } else if(apply & select_match_with_before)
                             {
-                                element::ptr el = get_element_before(*usel->m_selector->m_style, false);
+                                element::ptr el = get_element_before(*usel.m_selector->m_style, false);
                                 if(el)
                                 {
-                                    el->add_style(*usel->m_selector->m_style);
+                                    el->add_style(*usel.m_selector->m_style);
                                 }
-                                usel->m_used = true;
+                                usel.m_used = true;
                             } else
                             {
-                                add_style(*usel->m_selector->m_style);
-                                usel->m_used = true;
+                                add_style(*usel.m_selector->m_style);
+                                usel.m_used = true;
                             }
                         }
                     } else if(apply & select_match_with_after)
                     {
-                        element::ptr el = get_element_after(*usel->m_selector->m_style, false);
+                        element::ptr el = get_element_after(*usel.m_selector->m_style, false);
                         if(el)
                         {
-                            el->add_style(*usel->m_selector->m_style);
+                            el->add_style(*usel.m_selector->m_style);
                         }
-                        usel->m_used = true;
+                        usel.m_used = true;
                     } else if(apply & select_match_with_before)
                     {
-                        element::ptr el = get_element_before(*usel->m_selector->m_style, false);
+                        element::ptr el = get_element_before(*usel.m_selector->m_style, false);
                         if(el)
                         {
-                            el->add_style(*usel->m_selector->m_style);
+                            el->add_style(*usel.m_selector->m_style);
                         }
-                        usel->m_used = true;
+                        usel.m_used = true;
                     } else
                     {
-                        add_style(*usel->m_selector->m_style);
-                        usel->m_used = true;
+                        add_style(*usel.m_selector->m_style);
+                        usel.m_used = true;
                     }
                 }
             }
@@ -2190,10 +2205,10 @@ namespace litehtml
 
         for(auto& usel : m_selection_used_styles)
         {
-            usel->m_used = false;
-            if(usel->m_selector->is_media_valid() && apply_selection_rule(*usel->m_selector))
+            usel.m_used = false;
+            if(usel.m_selector->is_media_valid() && apply_selection_rule(*usel.m_selector))
             {
-                usel->m_used = true;
+                usel.m_used = true;
             }
         }
     }

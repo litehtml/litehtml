@@ -2,7 +2,6 @@
 #define LITEHTML_FORMATTING_CONTEXT_H
 
 #include "types.h"
-#include <list>
 
 namespace litehtml
 {
@@ -26,8 +25,8 @@ namespace litehtml
         };
 
       private:
-        std::list<floated_box> m_floats_left;
-        std::list<floated_box> m_floats_right;
+        std::vector<floated_box> m_floats_left;
+        std::vector<floated_box> m_floats_right;
         pixel_pixel_cache      m_cache_line_left;
         pixel_pixel_cache      m_cache_line_right;
         pixel_t                m_current_top;

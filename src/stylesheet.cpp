@@ -660,7 +660,7 @@ namespace litehtml
     }
 
     void selector_lookup::candidates(string_id tag, string_id id, const std::vector<string_id>& classes,
-                                     const string_map& attributes, index_vector& out) const
+                                     const attributes_list& attributes, index_vector& out) const
     {
         out.clear();
         if(m_universal.empty() && m_by_id.empty() && m_by_class.empty() && m_by_tag.empty() && m_by_attr.empty())

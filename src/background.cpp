@@ -97,66 +97,64 @@ namespace litehtml
 
         litehtml::size bg_size(layer.origin_box.width, layer.origin_box.height);
 
-        if(get_layer_type(idx) == type_image)
+        if(get_layer_type(idx) == type_image && idx >= 0 && idx < static_cast<int>(m_image.size()) &&
+           m_image[idx].type == image::type_url && m_image[idx].image_id)
         {
-            auto image_layer = get_image_layer(idx);
-            if(image_layer)
+            const uint_ptr image_id = *m_image[idx].image_id;
+            litehtml::size img_size;
+            el->get_document()->container()->get_image_size(image_id, img_size);
+            if(img_size.width != 0_px && img_size.height != 0_px)
             {
-                litehtml::size img_size;
-                el->get_document()->container()->get_image_size(image_layer->image_id, img_size);
-                if(img_size.width != 0_px && img_size.height != 0_px)
-                {
-                    litehtml::size img_new_sz    = img_size;
-                    pixel_t        img_ar_width  = img_size.width / img_size.height;
-                    pixel_t        img_ar_height = img_size.height / img_size.width;
+                litehtml::size img_new_sz    = img_size;
+                pixel_t        img_ar_width  = img_size.width / img_size.height;
+                pixel_t        img_ar_height = img_size.height / img_size.width;
 
-                    if(size.width.is_predefined())
+                if(size.width.is_predefined())
+                {
+                    switch(size.width.predef())
                     {
-                        switch(size.width.predef())
+                    case background_size_contain:
+                        if((layer.origin_box.width * img_ar_height) <= layer.origin_box.height)
                         {
-                        case background_size_contain:
-                            if((layer.origin_box.width * img_ar_height) <= layer.origin_box.height)
-                            {
-                                img_new_sz.width  = layer.origin_box.width;
-                                img_new_sz.height = layer.origin_box.width * img_ar_height;
-                            } else
-                            {
-                                img_new_sz.height = layer.origin_box.height;
-                                img_new_sz.width  = layer.origin_box.height * img_ar_width;
-                            }
-                            break;
-                        case background_size_cover:
-                            if((layer.origin_box.width * img_ar_height) >= layer.origin_box.height)
-                            {
-                                img_new_sz.width  = layer.origin_box.width;
-                                img_new_sz.height = layer.origin_box.width * img_ar_height;
-                            } else
-                            {
-                                img_new_sz.height = layer.origin_box.height;
-                                img_new_sz.width  = layer.origin_box.height * img_ar_width;
-                            }
-                            break;
-                        case background_size_auto:
-                            if(!size.height.is_predefined())
-                            {
-                                img_new_sz.height = size.height.calc_percent(layer.origin_box.height);
-                                img_new_sz.width  = img_new_sz.height * img_ar_width;
-                            }
-                            break;
-                        }
-                    } else
-                    {
-                        img_new_sz.width = size.width.calc_percent(layer.origin_box.width);
-                        if(size.height.is_predefined())
-                        {
-                            img_new_sz.height = img_new_sz.width * img_ar_height;
+                            img_new_sz.width  = layer.origin_box.width;
+                            img_new_sz.height = layer.origin_box.width * img_ar_height;
                         } else
                         {
-                            img_new_sz.height = size.height.calc_percent(layer.origin_box.height);
+                            img_new_sz.height = layer.origin_box.height;
+                            img_new_sz.width  = layer.origin_box.height * img_ar_width;
                         }
+                        break;
+                    case background_size_cover:
+                        if((layer.origin_box.width * img_ar_height) >= layer.origin_box.height)
+                        {
+                            img_new_sz.width  = layer.origin_box.width;
+                            img_new_sz.height = layer.origin_box.width * img_ar_height;
+                        } else
+                        {
+                            img_new_sz.height = layer.origin_box.height;
+                            img_new_sz.width  = layer.origin_box.height * img_ar_width;
+                        }
+                        break;
+                    case background_size_auto:
+                        if(!size.height.is_predefined())
+                        {
+                            img_new_sz.height = size.height.calc_percent(layer.origin_box.height);
+                            img_new_sz.width  = img_new_sz.height * img_ar_width;
+                        }
+                        break;
                     }
-                    bg_size = img_new_sz;
+                } else
+                {
+                    img_new_sz.width = size.width.calc_percent(layer.origin_box.width);
+                    if(size.height.is_predefined())
+                    {
+                        img_new_sz.height = img_new_sz.width * img_ar_height;
+                    } else
+                    {
+                        img_new_sz.height = size.height.calc_percent(layer.origin_box.height);
+                    }
                 }
+                bg_size = img_new_sz;
             }
         } else
         {
@@ -290,24 +288,24 @@ namespace litehtml
         return static_cast<float>(sqrt(dx * dx + dy * dy));
     }
 
-    std::unique_ptr<litehtml::background_layer::linear_gradient> litehtml::background::get_linear_gradient_layer(
-        int idx, const background_layer& layer) const
+    bool litehtml::background::get_linear_gradient_layer(int idx, const background_layer& layer,
+                                                         background_layer::linear_gradient& out) const
     {
         if(idx < 0 || idx >= static_cast<int>(m_image.size()))
         {
-            return {};
+            return false;
         }
         if(m_image[idx].type != image::type_gradient)
         {
-            return {};
+            return false;
         }
         if(m_image[idx].m_gradient.m_type != _linear_gradient_ &&
            m_image[idx].m_gradient.m_type != _repeating_linear_gradient_)
         {
-            return {};
+            return false;
         }
 
-        auto  ret = std::make_unique<background_layer::linear_gradient>();
+        auto& ret = out;
         float angle;
         if(m_image[idx].m_gradient.m_side == 0)
         {
@@ -328,20 +326,15 @@ namespace litehtml
         }
         EndPointsFromAngle(angle,
                            {static_cast<float>(layer.origin_box.width), static_cast<float>(layer.origin_box.height)},
-                           ret->start, ret->end);
-        ret->start.x += static_cast<float>(layer.origin_box.x);
-        ret->start.y += static_cast<float>(layer.origin_box.y);
-        ret->end.x   += static_cast<float>(layer.origin_box.x);
-        ret->end.y   += static_cast<float>(layer.origin_box.y);
+                           ret.start, ret.end);
+        ret.start.x += static_cast<float>(layer.origin_box.x);
+        ret.start.y += static_cast<float>(layer.origin_box.y);
+        ret.end.x   += static_cast<float>(layer.origin_box.x);
+        ret.end.y   += static_cast<float>(layer.origin_box.y);
 
-        auto line_len = distance(ret->start, ret->end);
+        auto line_len = distance(ret.start, ret.end);
 
-        if(!ret->prepare_color_points(line_len, m_image[idx].m_gradient.m_type, m_image[idx].m_gradient.m_colors))
-        {
-            return {};
-        }
-
-        return ret;
+        return ret.prepare_color_points(line_len, m_image[idx].m_gradient.m_type, m_image[idx].m_gradient.m_colors);
     }
 
     static inline litehtml::pointF calc_ellipse_radius(const litehtml::pointF& offset, float aspect_ratio)
@@ -416,58 +409,58 @@ namespace litehtml
         return ret;
     }
 
-    std::unique_ptr<litehtml::background_layer::radial_gradient> litehtml::background::get_radial_gradient_layer(
-        int idx, const background_layer& layer) const
+    bool litehtml::background::get_radial_gradient_layer(int idx, const background_layer& layer,
+                                                         background_layer::radial_gradient& out) const
     {
         if(idx < 0 || idx >= static_cast<int>(m_image.size()))
         {
-            return {};
+            return false;
         }
         if(m_image[idx].type != image::type_gradient)
         {
-            return {};
+            return false;
         }
         if(m_image[idx].m_gradient.m_type != _radial_gradient_ &&
            m_image[idx].m_gradient.m_type != _repeating_radial_gradient_)
         {
-            return {};
+            return false;
         }
 
-        auto ret = std::make_unique<background_layer::radial_gradient>();
+        auto& ret = out;
 
-        ret->position.x = static_cast<float>(layer.origin_box.x) + static_cast<float>(layer.origin_box.width) / 2.0f;
-        ret->position.y = static_cast<float>(layer.origin_box.y) + static_cast<float>(layer.origin_box.height) / 2.0f;
+        ret.position.x = static_cast<float>(layer.origin_box.x) + static_cast<float>(layer.origin_box.width) / 2.0f;
+        ret.position.y = static_cast<float>(layer.origin_box.y) + static_cast<float>(layer.origin_box.height) / 2.0f;
 
         if(m_image[idx].m_gradient.m_side & gradient_side_left)
         {
-            ret->position.x = static_cast<float>(layer.origin_box.left());
+            ret.position.x = static_cast<float>(layer.origin_box.left());
         } else if(m_image[idx].m_gradient.m_side & gradient_side_right)
         {
-            ret->position.x = static_cast<float>(layer.origin_box.right());
+            ret.position.x = static_cast<float>(layer.origin_box.right());
         } else if(m_image[idx].m_gradient.m_side & gradient_side_x_center)
         {
-            ret->position.x =
+            ret.position.x =
                 static_cast<float>(layer.origin_box.left()) + static_cast<float>(layer.origin_box.width) / 2.0f;
         } else if(m_image[idx].m_gradient.m_side & gradient_side_x_length)
         {
-            ret->position.x =
+            ret.position.x =
                 static_cast<float>(layer.origin_box.left()) +
                 static_cast<float>(m_image[idx].m_gradient.position_x.calc_percent(layer.origin_box.width));
         }
 
         if(m_image[idx].m_gradient.m_side & gradient_side_top)
         {
-            ret->position.y = static_cast<float>(layer.origin_box.top());
+            ret.position.y = static_cast<float>(layer.origin_box.top());
         } else if(m_image[idx].m_gradient.m_side & gradient_side_bottom)
         {
-            ret->position.y = static_cast<float>(layer.origin_box.bottom());
+            ret.position.y = static_cast<float>(layer.origin_box.bottom());
         } else if(m_image[idx].m_gradient.m_side & gradient_side_y_center)
         {
-            ret->position.y =
+            ret.position.y =
                 static_cast<float>(layer.origin_box.top()) + static_cast<float>(layer.origin_box.height) / 2.0f;
         } else if(m_image[idx].m_gradient.m_side & gradient_side_y_length)
         {
-            ret->position.y =
+            ret.position.y =
                 static_cast<float>(layer.origin_box.top()) +
                 static_cast<float>(m_image[idx].m_gradient.position_y.calc_percent(layer.origin_box.height));
         }
@@ -481,92 +474,92 @@ namespace litehtml
                 {
                     if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
                     {
-                        float corner1 = distance(ret->position, {static_cast<float>(layer.origin_box.left()),
-                                                                 static_cast<float>(layer.origin_box.top())});
-                        float corner2 = distance(ret->position, {static_cast<float>(layer.origin_box.right()),
-                                                                 static_cast<float>(layer.origin_box.top())});
-                        float corner3 = distance(ret->position, {static_cast<float>(layer.origin_box.left()),
-                                                                 static_cast<float>(layer.origin_box.bottom())});
-                        float corner4 = distance(ret->position, {static_cast<float>(layer.origin_box.right()),
-                                                                 static_cast<float>(layer.origin_box.bottom())});
-                        ret->radius.x = ret->radius.y = std::min({corner1, corner2, corner3, corner4});
+                        float corner1 = distance(ret.position, {static_cast<float>(layer.origin_box.left()),
+                                                                static_cast<float>(layer.origin_box.top())});
+                        float corner2 = distance(ret.position, {static_cast<float>(layer.origin_box.right()),
+                                                                static_cast<float>(layer.origin_box.top())});
+                        float corner3 = distance(ret.position, {static_cast<float>(layer.origin_box.left()),
+                                                                static_cast<float>(layer.origin_box.bottom())});
+                        float corner4 = distance(ret.position, {static_cast<float>(layer.origin_box.right()),
+                                                                static_cast<float>(layer.origin_box.bottom())});
+                        ret.radius.x = ret.radius.y = std::min({corner1, corner2, corner3, corner4});
                     } else
                     {
                         // Aspect ratio is the same as for radial_extent_closest_side
                         float aspect_ration =
-                            std::min(std::abs(ret->position.x - static_cast<float>(layer.origin_box.left())),
-                                     std::abs(ret->position.x - static_cast<float>(layer.origin_box.right()))) /
-                            std::min(std::abs(ret->position.y - static_cast<float>(layer.origin_box.top())),
-                                     std::abs(ret->position.y - static_cast<float>(layer.origin_box.bottom())));
+                            std::min(std::abs(ret.position.x - static_cast<float>(layer.origin_box.left())),
+                                     std::abs(ret.position.x - static_cast<float>(layer.origin_box.right()))) /
+                            std::min(std::abs(ret.position.y - static_cast<float>(layer.origin_box.top())),
+                                     std::abs(ret.position.y - static_cast<float>(layer.origin_box.bottom())));
 
-                        auto corner   = find_corner(ret->position, layer.origin_box, false);
+                        auto corner   = find_corner(ret.position, layer.origin_box, false);
                         auto radius   = calc_ellipse_radius(corner, aspect_ration);
-                        ret->radius.x = radius.x;
-                        ret->radius.y = radius.y;
+                        ret.radius.x  = radius.x;
+                        ret.radius.y  = radius.y;
                     }
                 }
                 break;
             case radial_extent_closest_side:
                 if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
                 {
-                    ret->radius.x = ret->radius.y = std::min({
-                        std::abs(ret->position.x - static_cast<float>(layer.origin_box.left())),
-                        std::abs(ret->position.x - static_cast<float>(layer.origin_box.right())),
-                        std::abs(ret->position.y - static_cast<float>(layer.origin_box.top())),
-                        std::abs(ret->position.y - static_cast<float>(layer.origin_box.bottom())),
+                    ret.radius.x = ret.radius.y = std::min({
+                        std::abs(ret.position.x - static_cast<float>(layer.origin_box.left())),
+                        std::abs(ret.position.x - static_cast<float>(layer.origin_box.right())),
+                        std::abs(ret.position.y - static_cast<float>(layer.origin_box.top())),
+                        std::abs(ret.position.y - static_cast<float>(layer.origin_box.bottom())),
                     });
                 } else
                 {
-                    ret->radius.x = std::min(std::abs(ret->position.x - static_cast<float>(layer.origin_box.left())),
-                                             std::abs(ret->position.x - static_cast<float>(layer.origin_box.right())));
-                    ret->radius.y = std::min(std::abs(ret->position.y - static_cast<float>(layer.origin_box.top())),
-                                             std::abs(ret->position.y - static_cast<float>(layer.origin_box.bottom())));
+                    ret.radius.x = std::min(std::abs(ret.position.x - static_cast<float>(layer.origin_box.left())),
+                                            std::abs(ret.position.x - static_cast<float>(layer.origin_box.right())));
+                    ret.radius.y = std::min(std::abs(ret.position.y - static_cast<float>(layer.origin_box.top())),
+                                            std::abs(ret.position.y - static_cast<float>(layer.origin_box.bottom())));
                 }
                 break;
             case radial_extent_farthest_corner:
                 {
                     if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
                     {
-                        float corner1 = distance(ret->position, {static_cast<float>(layer.origin_box.left()),
-                                                                 static_cast<float>(layer.origin_box.top())});
-                        float corner2 = distance(ret->position, {static_cast<float>(layer.origin_box.right()),
-                                                                 static_cast<float>(layer.origin_box.top())});
-                        float corner3 = distance(ret->position, {static_cast<float>(layer.origin_box.left()),
-                                                                 static_cast<float>(layer.origin_box.bottom())});
-                        float corner4 = distance(ret->position, {static_cast<float>(layer.origin_box.right()),
-                                                                 static_cast<float>(layer.origin_box.bottom())});
-                        ret->radius.x = ret->radius.y = std::max({corner1, corner2, corner3, corner4});
+                        float corner1 = distance(ret.position, {static_cast<float>(layer.origin_box.left()),
+                                                                static_cast<float>(layer.origin_box.top())});
+                        float corner2 = distance(ret.position, {static_cast<float>(layer.origin_box.right()),
+                                                                static_cast<float>(layer.origin_box.top())});
+                        float corner3 = distance(ret.position, {static_cast<float>(layer.origin_box.left()),
+                                                                static_cast<float>(layer.origin_box.bottom())});
+                        float corner4 = distance(ret.position, {static_cast<float>(layer.origin_box.right()),
+                                                                static_cast<float>(layer.origin_box.bottom())});
+                        ret.radius.x = ret.radius.y = std::max({corner1, corner2, corner3, corner4});
                     } else
                     {
                         // Aspect ratio is the same as for radial_extent_farthest_side
                         float aspect_ration =
-                            std::max(std::abs(ret->position.x - static_cast<float>(layer.origin_box.left())),
-                                     std::abs(ret->position.x - static_cast<float>(layer.origin_box.right()))) /
-                            std::max(std::abs(ret->position.y - static_cast<float>(layer.origin_box.top())),
-                                     std::abs(ret->position.y - static_cast<float>(layer.origin_box.bottom())));
+                            std::max(std::abs(ret.position.x - static_cast<float>(layer.origin_box.left())),
+                                     std::abs(ret.position.x - static_cast<float>(layer.origin_box.right()))) /
+                            std::max(std::abs(ret.position.y - static_cast<float>(layer.origin_box.top())),
+                                     std::abs(ret.position.y - static_cast<float>(layer.origin_box.bottom())));
 
-                        auto corner   = find_corner(ret->position, layer.origin_box, true);
+                        auto corner   = find_corner(ret.position, layer.origin_box, true);
                         auto radius   = calc_ellipse_radius(corner, aspect_ration);
-                        ret->radius.x = radius.x;
-                        ret->radius.y = radius.y;
+                        ret.radius.x  = radius.x;
+                        ret.radius.y  = radius.y;
                     }
                 }
                 break;
             case radial_extent_farthest_side:
                 if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
                 {
-                    ret->radius.x = ret->radius.y = std::max({
-                        std::abs(ret->position.x - static_cast<float>(layer.origin_box.left())),
-                        std::abs(ret->position.x - static_cast<float>(layer.origin_box.right())),
-                        std::abs(ret->position.y - static_cast<float>(layer.origin_box.top())),
-                        std::abs(ret->position.y - static_cast<float>(layer.origin_box.bottom())),
+                    ret.radius.x = ret.radius.y = std::max({
+                        std::abs(ret.position.x - static_cast<float>(layer.origin_box.left())),
+                        std::abs(ret.position.x - static_cast<float>(layer.origin_box.right())),
+                        std::abs(ret.position.y - static_cast<float>(layer.origin_box.top())),
+                        std::abs(ret.position.y - static_cast<float>(layer.origin_box.bottom())),
                     });
                 } else
                 {
-                    ret->radius.x = std::max(std::abs(ret->position.x - static_cast<float>(layer.origin_box.left())),
-                                             std::abs(ret->position.x - static_cast<float>(layer.origin_box.right())));
-                    ret->radius.y = std::max(std::abs(ret->position.y - static_cast<float>(layer.origin_box.top())),
-                                             std::abs(ret->position.y - static_cast<float>(layer.origin_box.bottom())));
+                    ret.radius.x = std::max(std::abs(ret.position.x - static_cast<float>(layer.origin_box.left())),
+                                            std::abs(ret.position.x - static_cast<float>(layer.origin_box.right())));
+                    ret.radius.y = std::max(std::abs(ret.position.y - static_cast<float>(layer.origin_box.top())),
+                                            std::abs(ret.position.y - static_cast<float>(layer.origin_box.bottom())));
                 }
                 break;
             default:
@@ -575,16 +568,16 @@ namespace litehtml
         }
         if(!m_image[idx].m_gradient.radial_radius_x.is_predefined())
         {
-            ret->radius.x =
+            ret.radius.x =
                 static_cast<float>(m_image[idx].m_gradient.radial_radius_x.calc_percent(layer.origin_box.width));
         }
         if(!m_image[idx].m_gradient.radial_radius_y.is_predefined())
         {
-            ret->radius.y =
+            ret.radius.y =
                 static_cast<float>(m_image[idx].m_gradient.radial_radius_y.calc_percent(layer.origin_box.height));
         } else if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
         {
-            ret->radius.y = ret->radius.x;
+            ret.radius.y = ret.radius.x;
         }
 
         // Degenerate ending shapes are rendered as if the zero radius were an arbitrarily small positive value
@@ -592,106 +585,96 @@ namespace litehtml
         constexpr float min_radius = 0.01f;
         if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
         {
-            if(ret->radius.x <= 0)
+            if(ret.radius.x <= 0)
             {
-                ret->radius.x = ret->radius.y = min_radius;
+                ret.radius.x = ret.radius.y = min_radius;
             }
         } else
         {
-            if(ret->radius.x <= 0)
+            if(ret.radius.x <= 0)
             {
-                ret->radius.x = min_radius;
+                ret.radius.x = min_radius;
             }
-            if(ret->radius.y <= 0)
+            if(ret.radius.y <= 0)
             {
-                ret->radius.y = min_radius;
+                ret.radius.y = min_radius;
             }
         }
 
-        if(ret->prepare_color_points(ret->radius.x, m_image[idx].m_gradient.m_type, m_image[idx].m_gradient.m_colors))
-        {
-            return ret;
-        }
-
-        return {};
+        return ret.prepare_color_points(ret.radius.x, m_image[idx].m_gradient.m_type, m_image[idx].m_gradient.m_colors);
     }
 
-    std::unique_ptr<litehtml::background_layer::conic_gradient> litehtml::background::get_conic_gradient_layer(
-        int idx, const background_layer& layer) const
+    bool litehtml::background::get_conic_gradient_layer(int idx, const background_layer& layer,
+                                                        background_layer::conic_gradient& out) const
     {
         if(idx < 0 || idx >= static_cast<int>(m_image.size()))
         {
-            return {};
+            return false;
         }
         if(m_image[idx].type != image::type_gradient)
         {
-            return {};
+            return false;
         }
         if(m_image[idx].m_gradient.m_type != _conic_gradient_ &&
            m_image[idx].m_gradient.m_type != _repeating_conic_gradient_)
         {
-            return {};
+            return false;
         }
 
-        auto ret = std::make_unique<background_layer::conic_gradient>();
+        auto& ret = out;
 
-        ret->position.x = static_cast<float>(layer.origin_box.x) + static_cast<float>(layer.origin_box.width) / 2.0f;
-        ret->position.y = static_cast<float>(layer.origin_box.y) + static_cast<float>(layer.origin_box.height) / 2.0f;
+        ret.position.x = static_cast<float>(layer.origin_box.x) + static_cast<float>(layer.origin_box.width) / 2.0f;
+        ret.position.y = static_cast<float>(layer.origin_box.y) + static_cast<float>(layer.origin_box.height) / 2.0f;
 
         if(m_image[idx].m_gradient.m_side & gradient_side_left)
         {
-            ret->position.x = static_cast<float>(layer.origin_box.left());
+            ret.position.x = static_cast<float>(layer.origin_box.left());
         } else if(m_image[idx].m_gradient.m_side & gradient_side_right)
         {
-            ret->position.x = static_cast<float>(layer.origin_box.right());
+            ret.position.x = static_cast<float>(layer.origin_box.right());
         } else if(m_image[idx].m_gradient.m_side & gradient_side_x_center)
         {
-            ret->position.x =
+            ret.position.x =
                 static_cast<float>(layer.origin_box.left()) + static_cast<float>(layer.origin_box.width) / 2.0f;
         } else if(m_image[idx].m_gradient.m_side & gradient_side_x_length)
         {
-            ret->position.x =
+            ret.position.x =
                 static_cast<float>(layer.origin_box.left()) +
                 static_cast<float>(m_image[idx].m_gradient.position_x.calc_percent(layer.origin_box.width));
         }
 
         if(m_image[idx].m_gradient.m_side & gradient_side_top)
         {
-            ret->position.y = static_cast<float>(layer.origin_box.top());
+            ret.position.y = static_cast<float>(layer.origin_box.top());
         } else if(m_image[idx].m_gradient.m_side & gradient_side_bottom)
         {
-            ret->position.y = static_cast<float>(layer.origin_box.bottom());
+            ret.position.y = static_cast<float>(layer.origin_box.bottom());
         } else if(m_image[idx].m_gradient.m_side & gradient_side_y_center)
         {
-            ret->position.y =
+            ret.position.y =
                 static_cast<float>(layer.origin_box.top()) + static_cast<float>(layer.origin_box.height) / 2.0f;
         } else if(m_image[idx].m_gradient.m_side & gradient_side_y_length)
         {
-            ret->position.y =
+            ret.position.y =
                 static_cast<float>(layer.origin_box.top()) +
                 static_cast<float>(m_image[idx].m_gradient.position_y.calc_percent(layer.origin_box.height));
         }
 
-        ret->angle             = m_image[idx].m_gradient.conic_from_angle;
-        ret->color_space       = m_image[idx].m_gradient.color_space;
-        ret->hue_interpolation = m_image[idx].m_gradient.hue_interpolation;
+        ret.angle             = m_image[idx].m_gradient.conic_from_angle;
+        ret.color_space       = m_image[idx].m_gradient.color_space;
+        ret.hue_interpolation = m_image[idx].m_gradient.hue_interpolation;
 
         float corner1 = distance(
-            ret->position, {static_cast<float>(layer.origin_box.left()), static_cast<float>(layer.origin_box.top())});
+            ret.position, {static_cast<float>(layer.origin_box.left()), static_cast<float>(layer.origin_box.top())});
         float corner2 = distance(
-            ret->position, {static_cast<float>(layer.origin_box.right()), static_cast<float>(layer.origin_box.top())});
-        float corner3 = distance(ret->position, {static_cast<float>(layer.origin_box.left()),
-                                                 static_cast<float>(layer.origin_box.bottom())});
-        float corner4 = distance(ret->position, {static_cast<float>(layer.origin_box.right()),
-                                                 static_cast<float>(layer.origin_box.bottom())});
-        ret->radius   = std::max({corner1, corner2, corner3, corner4});
+            ret.position, {static_cast<float>(layer.origin_box.right()), static_cast<float>(layer.origin_box.top())});
+        float corner3 = distance(
+            ret.position, {static_cast<float>(layer.origin_box.left()), static_cast<float>(layer.origin_box.bottom())});
+        float corner4 = distance(ret.position, {static_cast<float>(layer.origin_box.right()),
+                                                static_cast<float>(layer.origin_box.bottom())});
+        ret.radius    = std::max({corner1, corner2, corner3, corner4});
 
-        if(ret->prepare_color_points(0, m_image[idx].m_gradient.m_type, m_image[idx].m_gradient.m_colors))
-        {
-            return ret;
-        }
-
-        return {};
+        return ret.prepare_color_points(0, m_image[idx].m_gradient.m_type, m_image[idx].m_gradient.m_colors);
     }
 
     litehtml::background::layer_type litehtml::background::get_layer_type(int idx) const
@@ -736,50 +719,46 @@ namespace litehtml
         {
         case background::type_color:
             {
-                auto color_layer = get_color_layer(idx);
-                if(color_layer)
+                if(idx == static_cast<int>(m_image.size()))
                 {
-                    container->draw_solid_fill(hdc, layer, color_layer->color, clip);
+                    container->draw_solid_fill(hdc, layer, m_color, clip);
                 }
             }
             break;
         case background::type_image:
-            if(layer.origin_box.width != 0_px && layer.origin_box.height != 0_px)
+            if(layer.origin_box.width != 0_px && layer.origin_box.height != 0_px && idx >= 0 &&
+               idx < static_cast<int>(m_image.size()) && m_image[idx].type == image::type_url && m_image[idx].image_id)
             {
-                auto image_layer = get_image_layer(idx);
-                if(image_layer)
-                {
-                    container->draw_image(hdc, layer, image_layer->image_id, clip);
-                }
+                container->draw_image(hdc, layer, *m_image[idx].image_id, clip);
             }
             break;
         case background::type_linear_gradient:
             if(layer.origin_box.width != 0_px && layer.origin_box.height != 0_px)
             {
-                auto gradient_layer = get_linear_gradient_layer(idx, layer);
-                if(gradient_layer)
+                background_layer::linear_gradient gradient_layer;
+                if(get_linear_gradient_layer(idx, layer, gradient_layer))
                 {
-                    container->draw_linear_gradient(hdc, layer, *gradient_layer, clip);
+                    container->draw_linear_gradient(hdc, layer, gradient_layer, clip);
                 }
             }
             break;
         case background::type_radial_gradient:
             if(layer.origin_box.width != 0_px && layer.origin_box.height != 0_px)
             {
-                auto gradient_layer = get_radial_gradient_layer(idx, layer);
-                if(gradient_layer)
+                background_layer::radial_gradient gradient_layer;
+                if(get_radial_gradient_layer(idx, layer, gradient_layer))
                 {
-                    container->draw_radial_gradient(hdc, layer, *gradient_layer, clip);
+                    container->draw_radial_gradient(hdc, layer, gradient_layer, clip);
                 }
             }
             break;
         case background::type_conic_gradient:
             if(layer.origin_box.width != 0_px && layer.origin_box.height != 0_px)
             {
-                auto gradient_layer = get_conic_gradient_layer(idx, layer);
-                if(gradient_layer)
+                background_layer::conic_gradient gradient_layer;
+                if(get_conic_gradient_layer(idx, layer, gradient_layer))
                 {
-                    container->draw_conic_gradient(hdc, layer, *gradient_layer, clip);
+                    container->draw_conic_gradient(hdc, layer, gradient_layer, clip);
                 }
             }
             break;

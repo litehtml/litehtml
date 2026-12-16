@@ -73,27 +73,30 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
         }
     }
     // Split inline blocks with box blocks inside
-    auto iter = m_children.begin();
-    while(iter != m_children.end())
+    for(size_t i = 0; i < m_children.size();)
     {
-        const auto& el = *iter;
+        const auto& el = m_children[i];
         if(el->src_el()->css().get_display() == display_inline && !el->children().empty())
         {
             auto split_el = el->split_inlines();
             if(std::get<0>(split_el))
             {
-                iter = m_children.erase(iter);
-                iter = m_children.insert(iter, std::get<2>(split_el));
-                iter = m_children.insert(iter, std::get<1>(split_el));
-                iter = m_children.insert(iter, std::get<0>(split_el));
+                auto& first  = std::get<0>(split_el);
+                auto& second = std::get<1>(split_el);
+                auto& third  = std::get<2>(split_el);
 
-                std::get<0>(split_el)->parent(shared_from_this());
-                std::get<1>(split_el)->parent(shared_from_this());
-                std::get<2>(split_el)->parent(shared_from_this());
+                first->parent(shared_from_this());
+                second->parent(shared_from_this());
+                third->parent(shared_from_this());
+
+                m_children[i]  = std::move(first);
+                auto insert_at = m_children.begin() + static_cast<std::ptrdiff_t>(i + 1);
+                insert_at      = m_children.insert(insert_at, std::move(second));
+                m_children.insert(insert_at + 1, std::move(third));
                 continue;
             }
         }
-        ++iter;
+        ++i;
     }
 
     const auto is_out_of_flow = [](const std::shared_ptr<render_item>& el) {
@@ -140,16 +143,17 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
                           : std::make_shared<render_item_block_context>(src_el());
         ret->parent(parent());
 
-        auto                 doc = src_el()->get_document();
         decltype(m_children) new_children;
         decltype(m_children) inlines;
-        bool                 not_ws_added = false;
-        for(const auto& el : m_children)
+        new_children.reserve(m_children.size());
+        inlines.reserve(m_children.size());
+        bool not_ws_added = false;
+        for(auto& el : m_children)
         {
             if(el->src_el()->is_inline())
             {
-                inlines.push_back(el);
-                if(!el->src_el()->is_white_space())
+                inlines.push_back(std::move(el));
+                if(!inlines.back()->src_el()->is_white_space())
                 {
                     not_ws_added = true;
                 }
@@ -159,6 +163,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
                 {
                     auto anon_el = std::make_shared<html_tag>(src_el());
                     auto anon_ri = std::make_shared<render_item_block>(anon_el);
+                    anon_ri->children().reserve(inlines.size());
                     for(const auto& inl : inlines)
                     {
                         anon_ri->add_child(inl);
@@ -168,8 +173,8 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
                     new_children.push_back(anon_ri);
                     anon_ri->parent(ret);
                 }
-                new_children.push_back(el);
                 el->parent(ret);
+                new_children.push_back(std::move(el));
                 inlines.clear();
             }
         }
@@ -177,6 +182,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
         {
             auto anon_el = std::make_shared<html_tag>(src_el());
             auto anon_ri = std::make_shared<render_item_block>(anon_el);
+            anon_ri->children().reserve(inlines.size());
             for(const auto& inl : inlines)
             {
                 anon_ri->add_child(inl);
@@ -185,14 +191,14 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
             new_children.push_back(anon_ri);
             anon_ri->parent(ret);
         }
-        ret->children() = new_children;
+        ret->children() = std::move(new_children);
     }
 
     if(!ret)
     {
         ret = std::make_shared<render_item_inline_context>(src_el());
         ret->parent(parent());
-        ret->children() = children();
+        ret->children() = std::move(m_children);
         for(const auto& el : ret->children())
         {
             el->parent(ret);

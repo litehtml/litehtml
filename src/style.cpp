@@ -3703,13 +3703,26 @@ namespace litehtml
         m_cascade_scope           = src.m_cascade_scope;
         m_cascade_rank            = src.m_cascade_rank;
         // Copy in declaration order so shorthands and longhands keep their cascade order.
-        for(const auto& name : src.ordered_property_names())
+        if(!src.m_properties.empty())
         {
-            if(keep && !keep(name))
+            using property_entry = std::unordered_map<string_id, property_value>::value_type;
+            std::vector<const property_entry*> entries;
+            entries.reserve(src.m_properties.size());
+            for(const auto& property : src.m_properties)
             {
-                continue;
+                entries.push_back(&property);
             }
-            add_parsed_property(name, src.m_properties.at(name));
+            std::sort(entries.begin(), entries.end(), [](const property_entry* a, const property_entry* b) {
+                return a->second.m_order < b->second.m_order;
+            });
+            for(const property_entry* entry : entries)
+            {
+                if(keep && !keep(entry->first))
+                {
+                    continue;
+                }
+                add_parsed_property(entry->first, entry->second);
+            }
         }
         m_cascade_scope = scope;
         m_cascade_rank  = rank;

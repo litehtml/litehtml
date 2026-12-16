@@ -428,13 +428,14 @@ litehtml::pixel_t litehtml::render_item_multicol::_render_content(pixel_t x, pix
     // that split the container into several column groups.
     struct group
     {
-        bool                                    spanning = false;
-        std::list<std::shared_ptr<render_item>> children;
+        bool                                      spanning = false;
+        std::vector<std::shared_ptr<render_item>> children;
     };
-    std::vector<group>                      groups;
-    std::list<std::shared_ptr<render_item>> all_children;
+    std::vector<group>                        groups;
+    std::vector<std::shared_ptr<render_item>> all_children;
+    groups.reserve(4);
     all_children.swap(m_children);
-    for(const auto& child : all_children)
+    for(auto& child : all_children)
     {
         const auto& child_css = child->css();
         const bool  spanning  = child_css.get_column_span() == column_span_all &&
@@ -442,14 +443,18 @@ litehtml::pixel_t litehtml::render_item_multicol::_render_content(pixel_t x, pix
                                 !is_one_of(child_css.get_position(), element_position_absolute, element_position_fixed);
         if(spanning)
         {
-            groups.push_back(group{true, {child}});
+            group span_group;
+            span_group.spanning = true;
+            span_group.children.reserve(1);
+            span_group.children.push_back(std::move(child));
+            groups.push_back(std::move(span_group));
         } else
         {
             if(groups.empty() || groups.back().spanning)
             {
-                groups.push_back(group{});
+                groups.emplace_back();
             }
-            groups.back().children.push_back(child);
+            groups.back().children.push_back(std::move(child));
         }
     }
 
@@ -471,11 +476,12 @@ litehtml::pixel_t litehtml::render_item_multicol::_render_content(pixel_t x, pix
     }
 
     m_children.clear();
+    m_children.reserve(all_children.size());
     for(auto& grp : groups)
     {
-        for(const auto& child : grp.children)
+        for(auto& child : grp.children)
         {
-            m_children.push_back(child);
+            m_children.push_back(std::move(child));
         }
     }
 

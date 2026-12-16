@@ -18,6 +18,7 @@ namespace litehtml
         friend class el_table;
         friend class table_grid;
         friend class line_box;
+        friend class css_properties;
 
       public:
         using ptr = std::shared_ptr<html_tag>;
@@ -33,7 +34,7 @@ namespace litehtml
         // priority they had when parse_attributes() ran: after the UA rules and before author rules.
         style                  m_attr_style;
         size_t                 m_attr_style_position = 0;
-        string_map             m_attrs;
+        attributes_list        m_attrs;
         std::vector<string_id> m_pseudo_classes;
         // Declarations of the element-scoped ::selection rules that matched this element.
         style m_selection_style;

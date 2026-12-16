@@ -2,7 +2,6 @@
 #define LITEHTML_RENDER_ITEM_H
 
 #include <memory>
-#include <list>
 #include <unordered_map>
 #include <optional>
 #include <tuple>
@@ -66,8 +65,9 @@ namespace litehtml
       protected:
         std::shared_ptr<element>                  m_element;
         std::weak_ptr<render_item>                m_parent;
-        std::list<std::shared_ptr<render_item>>   m_children;
+        std::vector<std::shared_ptr<render_item>> m_children;
         std::vector<std::shared_ptr<render_item>> m_stacking_contexts;
+        std::vector<int>                          m_stacking_z_order;
         std::weak_ptr<render_item>                m_stacking_context;
         // Rebuilt with stacking membership; includes fixed descendants outside this box's bounds.
         bool                         m_has_stacked_descendants = false;
@@ -146,7 +146,8 @@ namespace litehtml
         void render_positioned_element(const std::shared_ptr<render_item>& el, const position& viewport);
         void reset_translations();
         void apply_translations(render_type rt);
-        int  stacking_z_index() const;
+        int                     stacking_z_index() const;
+        const std::vector<int>& stacking_z_order();
 
         // Work done by finalize_layout(); nullptr when calc_document_size() is called directly.
         struct finalize_options
@@ -339,12 +340,12 @@ namespace litehtml
         // scroll or the bar would be empty.
         bool get_scrollbar_rect(bool vertical, pixel_t width, position& strip, position& thumb) const;
 
-        std::list<std::shared_ptr<render_item>>& children()
+        std::vector<std::shared_ptr<render_item>>& children()
         {
             return m_children;
         }
 
-        const std::list<std::shared_ptr<render_item>>& children() const
+        const std::vector<std::shared_ptr<render_item>>& children() const
         {
             return m_children;
         }

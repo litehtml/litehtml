@@ -117,7 +117,7 @@ namespace litehtml
         // Fills out with the selectors that can match an element with the given tag, id, classes and attributes,
         // in ascending (cascade) order. Every selector is reported at most once.
         void candidates(string_id tag, string_id id, const std::vector<string_id>& classes,
-                        const string_map& attributes, index_vector& out) const;
+                        const attributes_list& attributes, index_vector& out) const;
 
         // Selectors whose right-most compound selector holds a scope-limited ::selection pseudo-element.
         const index_vector& selection_selectors() const

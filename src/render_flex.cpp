@@ -167,7 +167,7 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         const auto base_size = ln.base_size;
         if(reverse)
         {
-            ln.items.reverse();
+            std::reverse(ln.items.begin(), ln.items.end());
         }
         if(max_main_size && ln.main_size + ln.gap_size() > *max_main_size)
         {
@@ -276,7 +276,7 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
 
     if(reverse_cross)
     {
-        m_lines.reverse();
+        std::reverse(m_lines.begin(), m_lines.end());
     }
 
     /////////////////////////////////////////////////////////////////
@@ -411,7 +411,7 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
     return ret_width;
 }
 
-std::list<litehtml::flex_line> litehtml::render_item_flex::get_lines(
+std::vector<litehtml::flex_line> litehtml::render_item_flex::get_lines(
     const litehtml::containing_block_context& self_size, formatting_context* fmt_ctx, bool is_row_direction,
     pixel_t container_main_size, pixel_t main_gap, bool single_line, bool second_pass)
 {
@@ -430,13 +430,15 @@ std::list<litehtml::flex_line> litehtml::render_item_flex::get_lines(
     }
     reverse_main = reverse_main != logical_main_reverse;
 
-    std::list<flex_line> lines;
+    std::vector<flex_line> lines;
+    lines.reserve(1);
     flex_line line(reverse_main, reverse_cross, logical_main_reverse, logical_cross_reverse, !is_row_direction,
                    main_gap);
-    std::list<std::shared_ptr<flex_item>> items;
-    int                                   src_order     = 0;
-    bool                                  sort_required = false;
-    def_value<int>                        prev_order(0);
+    std::vector<std::shared_ptr<flex_item>> items;
+    items.reserve(m_children.size());
+    int            src_order     = 0;
+    bool           sort_required = false;
+    def_value<int> prev_order(0);
 
     for(auto& el : m_children)
     {
@@ -467,22 +469,23 @@ std::list<litehtml::flex_line> litehtml::render_item_flex::get_lines(
             sort_required = true;
         }
 
-        items.emplace_back(item);
+        items.emplace_back(std::move(item));
     }
 
     if(sort_required)
     {
-        items.sort([](const std::shared_ptr<flex_item>& item1, const std::shared_ptr<flex_item>& item2) {
-            if(item1->order < item2->order)
-            {
-                return true;
-            }
-            if(item1->order == item2->order)
-            {
-                return item1->src_order < item2->src_order;
-            }
-            return false;
-        });
+        std::sort(items.begin(), items.end(),
+                  [](const std::shared_ptr<flex_item>& item1, const std::shared_ptr<flex_item>& item2) {
+                      if(item1->order < item2->order)
+                      {
+                          return true;
+                      }
+                      if(item1->order == item2->order)
+                      {
+                          return item1->src_order < item2->src_order;
+                      }
+                      return false;
+                  });
     }
 
     // Add flex items to lines
@@ -491,7 +494,7 @@ std::list<litehtml::flex_line> litehtml::render_item_flex::get_lines(
         if(!line.items.empty() && !single_line &&
            line.main_size + line.gap_size() + main_gap + item->main_size > container_main_size)
         {
-            lines.emplace_back(line);
+            lines.push_back(std::move(line));
             line = flex_line(reverse_main, reverse_cross, logical_main_reverse, logical_cross_reverse,
                              !is_row_direction, main_gap);
         }
@@ -505,21 +508,22 @@ std::list<litehtml::flex_line> litehtml::render_item_flex::get_lines(
         {
             line.num_auto_margin_main_end++;
         }
-        line.items.push_back(item);
+        line.items.push_back(std::move(item));
     }
     // Add the last line to the lines list
     if(!line.items.empty())
     {
-        lines.emplace_back(line);
+        lines.push_back(std::move(line));
     }
     return lines;
 }
 
 std::shared_ptr<litehtml::render_item> litehtml::render_item_flex::init()
 {
-    auto                 doc = src_el()->get_document();
     decltype(m_children) new_children;
     decltype(m_children) inlines;
+    new_children.reserve(m_children.size());
+    inlines.reserve(m_children.size());
 
     auto convert_inlines = [&]() {
         if(!inlines.empty())
@@ -536,6 +540,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_flex::init()
 
             auto anon_el = std::make_shared<html_tag>(src_el());
             auto anon_ri = std::make_shared<render_item_block>(anon_el);
+            anon_ri->children().reserve(inlines.size());
             for(const auto& inl : inlines)
             {
                 anon_ri->add_child(inl);
@@ -574,6 +579,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_flex::init()
                 // Wrap inlines with anonymous block box
                 auto anon_el = std::make_shared<html_tag>(el->src_el());
                 auto anon_ri = std::make_shared<render_item_block>(anon_el);
+                anon_ri->children().reserve(1);
                 anon_ri->add_child(el->init());
                 anon_ri->parent(shared_from_this());
                 new_children.push_back(anon_ri->init());
@@ -581,7 +587,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_flex::init()
         }
     }
     convert_inlines();
-    children() = new_children;
+    children() = std::move(new_children);
 
     src_el()->add_render(shared_from_this());
 

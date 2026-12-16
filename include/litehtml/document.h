@@ -333,6 +333,8 @@ namespace litehtml
         GumboOutput* parse_html(estring str);
         void         create_node(void* gnode, elements_list& elements, bool parseTextNode, bool process_root,
                                  const std::string* source);
+        std::shared_ptr<element> create_gumbo_element(void* gnode, bool& parseTextNode, const std::string* source);
+        void         append_node_to_parent(void* gnode, element& parent, bool parseTextNode, const std::string* source);
         bool         update_media_lists(const media_features& features);
         bool         update_styles(const std::function<void(const position&)>& redraw_box);
         bool         change_focus(const std::shared_ptr<element>& el, bool focus_visible);

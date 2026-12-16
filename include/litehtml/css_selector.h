@@ -259,8 +259,7 @@ namespace litehtml
     class used_selector
     {
       public:
-        using ptr    = std::unique_ptr<used_selector>;
-        using vector = std::vector<used_selector::ptr>;
+        using vector = std::vector<used_selector>;
 
         css_selector::ptr m_selector;
         bool              m_used;

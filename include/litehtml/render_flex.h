@@ -9,11 +9,11 @@ namespace litehtml
 {
     class render_item_flex : public render_item_block
     {
-        std::list<flex_line> m_lines;
+        std::vector<flex_line> m_lines;
 
-        std::list<flex_line> get_lines(const containing_block_context& self_size, formatting_context* fmt_ctx,
-                                       bool is_row_direction, pixel_t container_main_size, pixel_t main_gap,
-                                       bool single_line, bool second_pass);
+        std::vector<flex_line> get_lines(const containing_block_context& self_size, formatting_context* fmt_ctx,
+                                         bool is_row_direction, pixel_t container_main_size, pixel_t main_gap,
+                                         bool single_line, bool second_pass);
 
         void    calc_intrinsic_size() override;
         pixel_t _render_content(pixel_t x, pixel_t y, bool second_pass, const containing_block_context& self_size,
