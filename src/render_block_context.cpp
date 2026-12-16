@@ -49,6 +49,12 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                el->src_el()->css().get_position() == element_position_fixed)
             {
                 el->render(0_px, child_top, child_size, fmt_ctx);
+                if(el->src_el()->css().get_position() == element_position_absolute &&
+                   css().get_direction() == css_direction_rtl)
+                {
+                    // The static position of an out-of-flow box in an RTL block is at the right edge.
+                    el->pos().x += child_size.render_width.value - el->width();
+                }
             } else
             {
                 child_top           = fmt_ctx->get_cleared_top(el, child_top);
@@ -122,7 +128,7 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                     rw = el->render(child_left, child_top, child_size.new_width(child_width), fmt_ctx);
                 }
 
-                pixel_t auto_margin = el->calc_auto_margins(child_width);
+                pixel_t auto_margin = el->calc_auto_margins(child_width, css().get_direction() == css_direction_rtl);
                 if(auto_margin != 0_px)
                 {
                     el->pos().x += auto_margin;
