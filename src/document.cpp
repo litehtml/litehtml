@@ -3116,6 +3116,13 @@ namespace litehtml
             }
         }
 
+        // The displays the table fix-up stages (fix_tables_layout) can act on; any other box is left alone.
+        bool is_table_fixup_display(style_display display)
+        {
+            return is_table_box(display) || is_row_group_box(display) || is_proper_table_child(display) ||
+                   display == display_table_cell;
+        }
+
         // An internal table box or a caption: the boxes white space between which is not rendered
         // (CSS 2.1 17.2.1 stage 1).
         bool is_internal_table_box(style_display display)
@@ -3170,17 +3177,24 @@ namespace litehtml
 
         // Collect the nodes once before mutating the tree. Processing in reverse collection order visits
         // every original node after its descendants without snapshotting each node's children.
-        std::vector<std::shared_ptr<render_item>> stack;
-        std::vector<std::shared_ptr<render_item>> order;
-        stack.push_back(box);
+        // Only boxes with a table display are collected: the callers are the table fix-up stages, which
+        // return false without touching anything for every other box. The traversal itself follows plain
+        // pointers into the children vectors (nothing is modified while collecting), so the reference
+        // count of a box is only touched when the box is kept.
+        std::vector<const std::shared_ptr<render_item>*> stack;
+        std::vector<std::shared_ptr<render_item>>        order;
+        stack.push_back(&box);
         while(!stack.empty())
         {
-            auto current = std::move(stack.back());
+            const std::shared_ptr<render_item>* current = stack.back();
             stack.pop_back();
-            order.push_back(current);
-            for(const auto& child : current->children())
+            if(is_table_fixup_display((*current)->src_el()->css().get_display()))
             {
-                stack.push_back(child);
+                order.push_back(*current);
+            }
+            for(const auto& child : (*current)->children())
+            {
+                stack.push_back(&child);
             }
         }
 
