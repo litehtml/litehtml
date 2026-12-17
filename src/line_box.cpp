@@ -810,6 +810,7 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
     {
         std::shared_ptr<render_item> element;
         position                     box;
+        size_t                       item_index = 0;
 
         inline_item_box() = default;
         explicit inline_item_box(const std::shared_ptr<render_item>& el) :
@@ -904,6 +905,7 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
                 lbi.get_el()->pos().y = shift.y;
             }
             inlines.emplace_back(lbi.get_el());
+            inlines.back().item_index = index;
             const bool has_start      = type == line_box_item::type_inline_start ||
                                         lbi.get_el()->css().get_box_decoration_break() == box_decoration_break_clone;
             inlines.back().box.x      = lbi.left() + shift.x + (has_start ? lbi.get_el()->margin_left() : 0_px);
@@ -924,8 +926,9 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
                 {
                     inlines.back().box.width = end_x - inlines.back().box.x;
                 }
-                m_inline_boxes.push_back(
-                    {inlines.back().element, inlines.back().element->add_inline_box_recorded(inlines.back().box)});
+                const size_t box_index = inlines.back().element->add_inline_box_recorded(inlines.back().box);
+                m_items[inlines.back().item_index].set_inline_box_index(box_index);
+                m_inline_boxes.push_back({inlines.back().element, box_index});
                 inlines.pop_back();
             }
         }
@@ -941,7 +944,9 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
         }
         iter->box.width = end + iter->element->relative_shift(containing_block_size).x - iter->box.x -
                           (clone ? iter->element->margin_right() : 0_px);
-        m_inline_boxes.push_back({iter->element, iter->element->add_inline_box_recorded(iter->box)});
+        const size_t box_index = iter->element->add_inline_box_recorded(iter->box);
+        m_items[iter->item_index].set_inline_box_index(box_index);
+        m_inline_boxes.push_back({iter->element, box_index});
     }
 
     // The continuation boxes of the still open inline elements start the next line, outermost first.

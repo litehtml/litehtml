@@ -1,4 +1,5 @@
 #include "render_inline_context.h"
+#include "render_item.h"
 #include "css_values.h"
 #include "document.h"
 #include "document_container.h"
@@ -33,6 +34,23 @@ namespace
                 func(el, litehtml::iterator_item_type_child);
             }
         }
+    }
+
+    // Items inside positioned, stacked, or stacking-context inline boxes are painted by the
+    // positioned/stacking pass instead of the inline pass.
+    bool inline_item_paintable(const std::shared_ptr<litehtml::render_item>& el,
+                               const litehtml::render_item*                  context)
+    {
+        for(auto cur = el; cur && cur.get() != context; cur = cur->parent())
+        {
+            const auto& style = cur->src_el()->css();
+            if(!cur->is_visible() || style.get_float() != litehtml::float_none ||
+               cur->src_el()->is_positioned() || cur->is_stacked_member() || cur->creates_stacking_context())
+            {
+                return false;
+            }
+        }
+        return true;
     }
 } // namespace
 
@@ -539,6 +557,7 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
                                 const size_t b1   = cp_offsets[cp_idx + take];
                                 auto         frag = item.get_el()->src_el()->create_render_item(item.get_el()->parent());
                                 frag->set_is_text_fragment(true);
+                                frag->set_text_fragment_range(b0, b1 - b0);
                                 frag->pos() = {0_px, 0_px, slice_w, sz.height};
                                 item.get_el()->add_text_fragment(frag, b0, b1 - b0);
                                 line_box_item frag_lbi(frag);
@@ -890,5 +909,73 @@ void litehtml::render_item_inline_context::apply_fragment_shifts(const fragment_
     {
         const fragment_shift& line_shift = iter->second[i];
         m_line_boxes[i].shift(line_shift.dx - own_shift.dx, line_shift.dy - own_shift.dy);
+    }
+}
+
+// CSS 2.1 E.2 step 7.2 paints inline content line box by line box, in tree order.
+void litehtml::render_item_inline_context::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
+                                                         draw_flag flag, int zindex,
+                                                         const render_item* stacking_context,
+                                                         const clipping*    cur_clipping,
+                                                         const clipping*    abs_clipping,
+                                                         const clipping*    fixed_clipping)
+{
+    if(flag != draw_inlines)
+    {
+        render_item_block::draw_children(hdc, x, y, clip, flag, zindex, stacking_context, cur_clipping, abs_clipping,
+                                         fixed_clipping);
+        return;
+    }
+
+    if(clip)
+    {
+        auto bounds = m_bounds;
+        bounds.x += x - get_scroll_left();
+        bounds.y += y - get_scroll_top();
+        if(!clip->does_intersect(&bounds))
+        {
+            return;
+        }
+    }
+
+    position pos = m_pos;
+    pos.x += x - get_scroll_left();
+    pos.y += y - get_scroll_top();
+
+    clipping        own_clipping;
+    const clipping* child_cur_clipping = make_children_clipping(x, y, cur_clipping, own_clipping);
+    const clipping* child_abs_clipping = children_abs_clipping(child_cur_clipping, abs_clipping);
+    const clipping* child_fixed_clipping = has_transform() ? child_cur_clipping : fixed_clipping;
+
+    for(auto& line : m_line_boxes)
+    {
+        for(auto& item : line.items())
+        {
+            const auto& el = item.get_el();
+            if(!el || !inline_item_paintable(el, this))
+            {
+                continue;
+            }
+            switch(item.get_type())
+            {
+            case line_box_item::type_inline_start:
+            case line_box_item::type_inline_continue:
+                el->src_el()->draw_inline_box_background(hdc, item.get_inline_box_index(), pos.x, pos.y, clip,
+                                                          child_cur_clipping, el);
+                break;
+            case line_box_item::type_inline_end:
+                break;
+            case line_box_item::type_text_part:
+                if(el->src_el()->is_inline_box())
+                {
+                    draw_element_layer(el, hdc, pos.x, pos.y, clip, child_cur_clipping, child_cur_clipping,
+                                       child_abs_clipping, child_fixed_clipping);
+                } else
+                {
+                    el->src_el()->draw(hdc, pos.x, pos.y, clip, child_cur_clipping, el);
+                }
+                break;
+            }
+        }
     }
 }

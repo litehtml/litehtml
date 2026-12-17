@@ -217,6 +217,9 @@ namespace litehtml
                           const std::shared_ptr<render_item>& ri);
         virtual void draw_background(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
                                      const clipping* clip_chain, const std::shared_ptr<render_item>& ri);
+        virtual void draw_inline_box_background(uint_ptr hdc, size_t box_index, pixel_t x, pixel_t y,
+                                                const position* clip, const clipping* clip_chain,
+                                                const std::shared_ptr<render_item>& ri);
 
         virtual void get_text(std::string& text) const;
         // Returns the text of this element's contents as it is rendered, following the semantics of

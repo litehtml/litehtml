@@ -1444,6 +1444,9 @@ namespace litehtml
     void element::draw_background(uint_ptr /*hdc*/, pixel_t /*x*/, pixel_t /*y*/, const position* /*clip*/,
                                   const clipping* /*clip_chain*/,
                                   const std::shared_ptr<render_item>& /*ri*/) LITEHTML_EMPTY_FUNC;
+    void element::draw_inline_box_background(uint_ptr /*hdc*/, size_t /*box_index*/, pixel_t /*x*/, pixel_t /*y*/,
+                                             const position* /*clip*/, const clipping* /*clip_chain*/,
+                                             const std::shared_ptr<render_item>& /*ri*/) LITEHTML_EMPTY_FUNC;
     void element::get_text(std::string& /*text*/) const LITEHTML_EMPTY_FUNC;
     void element::parse_attributes() LITEHTML_EMPTY_FUNC;
     int  element::select(const css_selector::vector& /*selector_list*/, bool /*apply_pseudo*/)

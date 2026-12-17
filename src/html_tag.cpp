@@ -1618,6 +1618,62 @@ namespace litehtml
         }
     }
 
+    // Paints only one per-line fragment of an inline box, so an inline formatting context can
+    // paint fragments in line-box order (CSS 2.1 E.2 step 7.2).
+    void litehtml::html_tag::draw_inline_box_background(uint_ptr hdc, size_t box_index, pixel_t x, pixel_t y,
+                                                          const position* clip, const clipping* clip_chain,
+                                                          const std::shared_ptr<render_item>& ri)
+    {
+        const bool paint_own_borders =
+            m_css->get_border_collapse() != border_collapse_collapse ||
+            !(is_one_of(m_css->get_display(), display_table_row, display_table_row_group, display_table_header_group,
+                        display_table_footer_group, display_table_column, display_table_column_group) ||
+              (is_one_of(m_css->get_display(), display_table, display_inline_table) && ri->paints_collapsed_borders()));
+
+        const margins border_widths = ri->paint_border_widths();
+        position      part_box;
+        const bool    has_part_box = ri->background_origin_box(part_box);
+        if(has_part_box)
+        {
+            part_box.x += x;
+            part_box.y += y;
+        }
+
+        pixel_t inline_width = 0_px;
+        size_t  inline_count = 0;
+        const bool slice_inline = m_css->get_display() == display_inline && !has_part_box &&
+                                  m_css->get_box_decoration_break() == box_decoration_break_slice;
+        if(slice_inline)
+        {
+            ri->for_inline_boxes([&](const position& box, bool, bool) {
+                inline_width += box.width;
+                ++inline_count;
+                return true;
+            });
+        }
+
+        pixel_t inline_offset = 0_px;
+        size_t  current       = 0;
+        ri->for_inline_boxes([&](const position& box_, bool first, bool last) {
+            if(current == box_index)
+            {
+                position box = box_;
+                box.x        += x;
+                box.y        += y;
+                position unbroken = box;
+                unbroken.x        -= inline_offset;
+                unbroken.width     = inline_width;
+                draw_background_box(hdc, box, first, last, /*inline_box=*/true, clip, clip_chain, ri, border_widths,
+                                    paint_own_borders, has_part_box ? &part_box : nullptr,
+                                    slice_inline && inline_count > 1 ? &unbroken : nullptr);
+                return false;
+            }
+            inline_offset += box_.width;
+            ++current;
+            return true;
+        });
+    }
+
     bool litehtml::html_tag::set_pseudo_class(string_id cls, bool add)
     {
         bool ret = false;
