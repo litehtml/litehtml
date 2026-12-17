@@ -58,6 +58,7 @@ namespace litehtml
         {
             element_type type = type_inline_start;
             position     pos;
+            size_t       box_index = 0; // Index of this fragment in the element's inline boxes.
         };
 
       private:
@@ -85,6 +86,17 @@ namespace litehtml
 
         position&       pos();
         const position& pos() const;
+        size_t get_inline_box_index() const
+        {
+            return is_inline_part() ? m_state.get<inline_box>().box_index : 0;
+        }
+        void set_inline_box_index(size_t index)
+        {
+            if(is_inline_part())
+            {
+                m_state.get<inline_box>().box_index = index;
+            }
+        }
         void            place_to(pixel_t x, pixel_t y);
         pixel_t         width() const;
         pixel_t         top() const;

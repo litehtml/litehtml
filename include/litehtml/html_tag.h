@@ -92,6 +92,9 @@ namespace litehtml
                   const std::shared_ptr<render_item>& ri) override;
         void draw_background(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                              const std::shared_ptr<render_item>& ri) override;
+        void draw_inline_box_background(uint_ptr hdc, size_t box_index, pixel_t x, pixel_t y, const position* clip,
+                                        const clipping* clip_chain,
+                                        const std::shared_ptr<render_item>& ri) override;
 
         template <class Type>
         const Type& get_property(string_id name, bool inherited, const Type& default_value,

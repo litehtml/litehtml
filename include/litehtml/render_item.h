@@ -132,6 +132,9 @@ namespace litehtml
 
         std::unique_ptr<std::vector<wrapped_text_fragment>> m_text_fragments;
         bool                                                m_is_text_fragment = false;
+        // Byte range in display_text() painted by a wrapped text-fragment render item.
+        size_t                                              m_text_fragment_offset = 0;
+        size_t                                              m_text_fragment_length = 0;
         // Resolved bidi direction of this text run on the line it was placed on; a text fragment carries the
         // direction resolved for its line item, a plain inline-text item the direction of the whole run.
         css_direction m_text_direction = css_direction_ltr;
@@ -986,6 +989,19 @@ namespace litehtml
         {
             return m_is_text_fragment;
         }
+        size_t text_fragment_offset() const
+        {
+            return m_text_fragment_offset;
+        }
+        size_t text_fragment_length() const
+        {
+            return m_text_fragment_length;
+        }
+        void set_text_fragment_range(size_t offset, size_t length)
+        {
+            m_text_fragment_offset = offset;
+            m_text_fragment_length = length;
+        }
         void set_is_text_fragment(bool v)
         {
             m_is_text_fragment = v;
@@ -1114,6 +1130,11 @@ namespace litehtml
         void get_rendering_boxes(const std::function<void(const position&)>& redraw_box,
                                  bool                                        include_outline = true) const;
     };
+
+    // Paints an element together with any opacity, mask, blend and transform layer around it.
+    void draw_element_layer(const std::shared_ptr<render_item>& el, uint_ptr hdc, pixel_t x, pixel_t y,
+                            const position* clip, const clipping* draw_clipping, const clipping* cur_clipping,
+                            const clipping* abs_clipping, const clipping* fixed_clipping);
 } // namespace litehtml
 
 #endif // LITEHTML_RENDER_ITEM_H

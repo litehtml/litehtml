@@ -72,6 +72,11 @@ namespace litehtml
             return std::make_shared<render_item_inline_context>(src_el());
         }
 
+        void draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, draw_flag flag, int zindex,
+                           const render_item* stacking_context = nullptr, const clipping* cur_clipping = nullptr,
+                           const clipping* abs_clipping = nullptr,
+                           const clipping* fixed_clipping = nullptr) override;
+
         std::optional<pixel_t> get_first_in_flow_baseline() override;
         pixel_t                get_first_baseline() override;
         pixel_t                get_last_baseline() override;

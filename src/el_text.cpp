@@ -472,6 +472,15 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
     };
 
     const std::string& full_text = display_text();
+    // Line-box painting draws wrapped fragments individually through their fragment render items.
+    if(ri && ri->is_text_fragment())
+    {
+        const size_t off = std::min(ri->text_fragment_offset(), full_text.size());
+        const size_t len = std::min(ri->text_fragment_length(), full_text.size() - off);
+        const std::string slice = full_text.substr(off, len);
+        draw_slice(slice.c_str(), ri->pos(), ri->text_direction());
+        return;
+    }
     if(has_frags)
     {
         for(const auto& frag : *frags)
