@@ -172,7 +172,7 @@ namespace litehtml
     // ==========================================================
     // CSS Property: list-style-type
     // ==========================================================
-    inline constexpr auto list_style_type_strings = split_css_values<22>(
+    inline constexpr auto list_style_type_strings = split_css_values<21>(
         "none;circle;disc;square;armenian;cjk-ideographic;decimal;decimal-leading-zero;georgian;hebrew;hiragana;"
         "hiragana-iroha;katakana;katakana-iroha;lower-alpha;lower-greek;lower-latin;lower-roman;upper-alpha;"
         "upper-latin;upper-roman");

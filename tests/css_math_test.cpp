@@ -298,6 +298,45 @@ namespace
         return ok;
     }
 
+    bool list_style_shorthand_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        style parsed;
+        parsed.add("list-style: url(swatch.png) square outside;");
+        const auto* image    = parsed.find_property(_list_style_image_);
+        const auto* type     = parsed.find_property(_list_style_type_);
+        const auto* position = parsed.find_property(_list_style_position_);
+        ok &= check(image && image->is<std::string>() && image->get<std::string>() == "swatch.png",
+                    "list-style shorthand keeps list-style-image when url() comes first");
+        ok &= check(type && type->is<int>() && type->get<int>() == list_style_type_square,
+                    "list-style shorthand keeps list-style-type after url()");
+        ok &= check(position && position->is<int>() && position->get<int>() == list_style_position_outside,
+                    "list-style shorthand keeps list-style-position after url()");
+
+        style invalid_type;
+        invalid_type.add("list-style-type: url(swatch.png);");
+        ok &= check(!invalid_type.find_property(_list_style_type_),
+                    "list-style-type rejects a non-keyword url() value");
+
+        image_container container;
+        const auto      doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<ul style='list-style:url(swatch.png) square outside'><li id=target>item</li></ul>",
+            &container);
+        const auto item = doc->root()->select_one("#target");
+        ok &= check(item && item->css().get_list_style_image() == "swatch.png" &&
+                        item->css().get_list_style_type() == list_style_type_square &&
+                        item->css().get_list_style_position() == list_style_position_outside,
+                    "the shorthand longhands inherit to the list item");
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(!container.markers.empty() && container.markers.back() == 0,
+                    "the shorthand image is painted as the list marker");
+        return ok;
+    }
+
     bool check_parser_inputs()
     {
         using namespace litehtml;
@@ -1081,6 +1120,7 @@ int main()
                     "inline-flex min-width boxes should not shrink their inline-block container below the used width");
     }
     ok &= image_id_tests();
+    ok &= list_style_shorthand_tests();
     ok &= element_dispatch_tests();
     return ok ? 0 : 1;
 }
