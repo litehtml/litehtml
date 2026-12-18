@@ -64,15 +64,19 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
 
                 el->calc_outlines(self_size.width);
 
+                const pixel_t cleared_top    = child_top;
+                const pixel_t el_margin_top  = el->get_margins().top;
+                const bool    collapse_first = is_first && collapse_top_margin();
+
                 // Collapse top margin
-                if(is_first && collapse_top_margin())
+                if(collapse_first)
                 {
-                    top_margin = collapse_margins(m_margins.top, el->get_margins().top);
-                    child_top -= el->get_margins().top;
+                    top_margin = collapse_margins(m_margins.top, el_margin_top);
+                    child_top -= el_margin_top;
                 } else
                 {
-                    const pixel_t collapsed = collapse_margins(last_margin, el->get_margins().top);
-                    child_top += collapsed - last_margin - el->get_margins().top;
+                    const pixel_t collapsed = collapse_margins(last_margin, el_margin_top);
+                    child_top += collapsed - last_margin - el_margin_top;
                 }
 
                 pixel_t rw = 0_px;
@@ -112,6 +116,25 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                 } else
                 {
                     rw = el->render(child_left, child_top, child_size.new_width(child_width), fmt_ctx);
+
+                    // The child may collapse its top margin with its first child's margin during
+                    // layout; reposition it and following siblings using the resulting margin.
+                    const pixel_t actual_margin_top = el->get_margins().top;
+                    if(actual_margin_top != el_margin_top)
+                    {
+                        pixel_t corrected_top;
+                        if(collapse_first)
+                        {
+                            corrected_top = cleared_top - actual_margin_top;
+                            top_margin    = collapse_margins(m_margins.top, actual_margin_top);
+                        } else
+                        {
+                            const pixel_t collapsed = collapse_margins(last_margin, actual_margin_top);
+                            corrected_top = cleared_top + collapsed - last_margin - actual_margin_top;
+                        }
+                        el->pos().y += corrected_top - child_top;
+                        child_top = corrected_top;
+                    }
                 }
 
                 pixel_t auto_margin = el->calc_auto_margins(child_width, css().get_direction() == css_direction_rtl);

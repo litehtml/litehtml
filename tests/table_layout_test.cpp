@@ -758,6 +758,62 @@ int main()
         }
     }
 
+    // CSS 2.1 8.3.1: a child's top margin that collapses with its first child's margin is used
+    // when collapsing with the preceding sibling's bottom margin.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=spacer style='height:50px'></div>"
+            "<div id=first><div style='height:20px;margin:20px 0'></div></div>"
+            "<div id=second><div style='height:20px;margin:20px 0'></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto spacer = doc->root()->select_one("#spacer");
+        const auto first  = doc->root()->select_one("#first");
+        const auto second = doc->root()->select_one("#second");
+        ok &= check(spacer && first && second, "the margin collapse boxes should exist");
+        if(spacer && first && second)
+        {
+            ok &= check(first->get_placement().y == spacer->get_placement().y + 70_px,
+                        "the first child's collapsed top margin offsets the following block");
+            ok &= check(second->get_placement().y == first->get_placement().y + first->get_placement().height + 20_px,
+                        "the following block collapses its top margin with the preceding block's bottom margin");
+        }
+    }
+
+    // CSS 2.1 8.3.1: a nested first-child top margin collapses through borderless parents and
+    // contributes to their own top margin when adjoining a preceding sibling.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=spacer style='height:50px;margin-bottom:16px'></div>"
+            "<div id=outer style='margin-top:5px'><div id=middle>"
+            "<div id=inner style='height:20px;margin-top:30px'></div></div></div>"
+            "<div id=after style='height:10px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto spacer = doc->root()->select_one("#spacer");
+        const auto outer  = doc->root()->select_one("#outer");
+        const auto middle = doc->root()->select_one("#middle");
+        const auto inner  = doc->root()->select_one("#inner");
+        const auto after  = doc->root()->select_one("#after");
+        ok &= check(spacer && outer && middle && inner && after, "the nested margin boxes should exist");
+        if(spacer && outer && middle && inner && after)
+        {
+            ok &= check(outer->get_placement().y == spacer->get_placement().y + 80_px,
+                        "the nested collapsed top margin replaces the parent's own top margin");
+            ok &= check(middle->get_placement().y == outer->get_placement().y &&
+                            inner->get_placement().y == outer->get_placement().y,
+                        "the collapsed margins through borderless parents align their boxes");
+            ok &= check(after->get_placement().y == outer->get_placement().y + outer->get_placement().height,
+                        "the following block starts below the parent's collapsed content height");
+        }
+    }
+
     // Spanning cells use the rows' post-alignment heights and include inter-row border spacing.
     {
         grid_test_container container;
