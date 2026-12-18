@@ -32,7 +32,11 @@ namespace litehtml
                         formatting_context* fmt_ctx, bool second_pass) override;
 
         pixel_t place_float(const std::shared_ptr<render_item>& el, pixel_t top,
-                            const containing_block_context& self_size, formatting_context* fmt_ctx);
+                            const containing_block_context& self_size, formatting_context* fmt_ctx,
+                            bool reflow_line = true);
+        pixel_t position_float(const std::shared_ptr<render_item>& el, pixel_t rendered_width,
+                               const containing_block_context& self_size, formatting_context* fmt_ctx,
+                               bool reflow_line = true);
 
         virtual void fix_line_width([[maybe_unused]] element_float                   flt,
                                     [[maybe_unused]] const containing_block_context& containing_block_size,

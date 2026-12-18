@@ -42,6 +42,8 @@ namespace litehtml
         std::vector<litehtml::line_box> m_line_boxes;
         // Line boxes recycled from a previous layout pass, so their item storage is reused.
         std::vector<litehtml::line_box> m_line_pool;
+        // Floats that do not fit the current line and are placed below it when the line finishes.
+        std::vector<std::shared_ptr<render_item>> m_pending_floats;
         pixel_t                         m_max_line_width;
 
         void    calc_intrinsic_size() override;
@@ -50,7 +52,10 @@ namespace litehtml
         void    fix_line_width(element_float flt, const containing_block_context& self_size,
                                formatting_context* fmt_ctx) override;
 
-        std::vector<line_box_item> finish_last_box(bool end_of_render, const containing_block_context& self_size);
+        std::vector<line_box_item> finish_last_box(bool end_of_render, const containing_block_context& self_size,
+                                                    formatting_context* fmt_ctx);
+        void flush_pending_floats(pixel_t top, const containing_block_context& self_size,
+                                  formatting_context* fmt_ctx);
         void place_inline(line_box_item item, const containing_block_context& self_size, formatting_context* fmt_ctx);
         pixel_t new_box(const line_box_item& el, const containing_block_context& self_size,
                         formatting_context* fmt_ctx);
