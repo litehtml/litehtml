@@ -619,7 +619,8 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
 
     if(!m_line_boxes.empty())
     {
-        if(m_line_boxes.back().can_hold(item, src_el()->css().get_white_space()))
+        if(m_line_boxes.back().can_hold(item, src_el()->css().get_white_space()) ||
+           !m_line_boxes.back().can_break_before(item))
         {
             add_box = false;
         }
