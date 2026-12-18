@@ -1845,9 +1845,20 @@ namespace litehtml
                     marker_text   += '.';
                     auto tw        = get_document()->container()->text_width(marker_text.c_str(), lm.font);
                     auto text_pos  = lm.pos;
-                    if(!rtl)
+                    // An inside marker is the first inline box, aligned to the content box's
+                    // inline-start edge; an outside marker keeps its gap to the principal box.
+                    if(outside)
                     {
-                        text_pos.move_to(text_pos.right() - tw, text_pos.y);
+                        if(!rtl)
+                        {
+                            text_pos.move_to(text_pos.right() - tw, text_pos.y);
+                        }
+                    } else if(rtl)
+                    {
+                        text_pos.move_to(pos.right() - tw, text_pos.y);
+                    } else
+                    {
+                        text_pos.move_to(pos.x, text_pos.y);
                     }
                     text_pos.width = tw;
                     text_pos.round();
