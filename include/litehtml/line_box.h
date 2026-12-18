@@ -271,6 +271,7 @@ namespace litehtml
 
         void    add_item(line_box_item item);
         bool    can_hold(const line_box_item& item, white_space ws) const;
+        bool    can_break_before(const line_box_item& item) const;
         bool    is_empty() const;
         pixel_t baseline() const;
         pixel_t top_margin() const;

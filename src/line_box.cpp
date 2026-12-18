@@ -29,6 +29,32 @@ namespace
                (cp >= 0x3040 && cp <= 0x9FFF) || (cp >= 0xAC00 && cp <= 0xD7AF);
     }
 
+    bool is_cjk_break_codepoint(char32_t cp)
+    {
+        return (cp >= 0x3040 && cp <= 0x9FFF) || (cp >= 0xAC00 && cp <= 0xD7AF);
+    }
+
+    bool has_cjk_text_edge(const std::shared_ptr<litehtml::render_item>& prev,
+                           const std::shared_ptr<litehtml::render_item>& cur)
+    {
+        if(!prev->src_el()->is_text() || !cur->src_el()->is_text())
+        {
+            return false;
+        }
+        const std::string* prev_txt = prev->src_el()->rendered_text();
+        const std::string* cur_txt  = cur->src_el()->rendered_text();
+        if(!prev_txt || prev_txt->empty() || !cur_txt || cur_txt->empty())
+        {
+            return false;
+        }
+        int prev_idx = static_cast<int>(prev_txt->size());
+        litehtml::prev_utf8_char(*prev_txt, prev_idx);
+        const char32_t prev_cp = litehtml::read_utf8_char(*prev_txt, prev_idx);
+        int            cur_idx = 0;
+        const char32_t cur_cp  = litehtml::read_utf8_char(*cur_txt, cur_idx);
+        return is_cjk_break_codepoint(prev_cp) || is_cjk_break_codepoint(cur_cp);
+    }
+
     bidi_dir classify_item_bidi(const litehtml::line_box_item& item)
     {
         if(item.get_type() != litehtml::line_box_item::type_text_part)
@@ -1011,6 +1037,57 @@ litehtml::pixel_t litehtml::line_box::clone_closing_width() const
         }
     }
     return width;
+}
+
+bool litehtml::line_box::can_break_before(const line_box_item& item) const
+{
+    if(item.get_type() != line_box_item::type_text_part)
+    {
+        return true;
+    }
+    const auto& cur = item.get_el()->src_el();
+    if(!cur->is_inline())
+    {
+        return true;
+    }
+    if(cur->is_space() || cur->is_white_space() || cur->is_break())
+    {
+        return true;
+    }
+    auto last_el = get_last_text_part();
+    if(!last_el)
+    {
+        return true;
+    }
+    const auto& prev = last_el->src_el();
+    if(prev->is_space() || prev->is_white_space() || prev->is_break())
+    {
+        return true;
+    }
+    // Atomic inline boxes offer a break opportunity on both sides.
+    if(prev->css().get_display() != display_inline_text || cur->css().get_display() != display_inline_text)
+    {
+        return true;
+    }
+    // An inline box with horizontal offsets keeps its legacy break behavior at the boundary.
+    for(auto iter = m_items.rbegin(); iter != m_items.rend(); ++iter)
+    {
+        if(iter->get_type() == line_box_item::type_text_part)
+        {
+            break;
+        }
+        if(iter->get_el()->content_offset_left() != 0_px || iter->get_el()->content_offset_right() != 0_px)
+        {
+            return true;
+        }
+    }
+    // Word pieces produced by split_text from the same text run stay breakable. Adjacent inline
+    // elements do not create a soft wrap opportunity on their own.
+    if(prev->parent() == cur->parent())
+    {
+        return true;
+    }
+    return has_cjk_text_edge(last_el, item.get_el());
 }
 
 bool litehtml::line_box::can_hold(const line_box_item& item, white_space ws) const

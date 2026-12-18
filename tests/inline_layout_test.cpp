@@ -494,6 +494,57 @@ int main()
         ok &= check(blk.y == 20_px, "following block must keep its normal-flow position");
     }
 
+    // CSS Text: inline box boundaries do not create line break opportunities. Adjacent spans with no
+    // whitespace stay in one unbreakable run that overflows a narrow block; only the explicit space
+    // between the runs allows wrapping.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}div{width:48px}</style>"
+            "<div id=box><span>xxxx</span><span>x</span><span>xxxx</span><span>x</span><span>xxxx</span> "
+            "<span>xxxx</span><span>x</span><span>xxxx</span><span>x</span><span>xxxx</span></div>",
+            &container);
+        doc->render(800);
+        const auto box = doc->root()->select_one("#box")->get_placement();
+        ok &= check(box.height == 40_px,
+                    "adjacent inline spans without whitespace must stay together and wrap only at the space");
+
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+        pixel_t first_y     = 0_px;
+        pixel_t second_y    = 0_px;
+        bool    have_first  = false;
+        bool    have_second = false;
+        for(const auto& run : container.runs)
+        {
+            if(run.text == " ")
+            {
+                continue;
+            }
+            if(!have_first)
+            {
+                first_y    = run.pos.y;
+                have_first = true;
+            } else if(run.pos.y != first_y)
+            {
+                second_y    = run.pos.y;
+                have_second = true;
+                break;
+            }
+        }
+        ok &= check(have_second && second_y == first_y + 20_px, "glued inline spans wrap to exactly two lines");
+    }
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}div{width:48px}</style>"
+            "<div id=box><span>xxxx</span> <span>xxxx</span></div>",
+            &container);
+        doc->render(800);
+        ok &= check(doc->root()->select_one("#box")->get_placement().height == 40_px,
+                    "an explicit space between inline spans remains a break opportunity");
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";
