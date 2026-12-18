@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -674,61 +675,116 @@ void container_cairo::blur_a8_surface(cairo_surface_t* surface, int radius)
     }
     const int stride = cairo_image_surface_get_stride(surface);
 
-    const size_t     size = static_cast<size_t>(width) * static_cast<size_t>(height);
-    std::vector<int> a(size);
-    std::vector<int> b(size);
+    const size_t               w    = static_cast<size_t>(width);
+    const size_t               h    = static_cast<size_t>(height);
+    const size_t               size = w * h;
+    std::vector<unsigned char> a(size);
+    std::vector<unsigned char> b(size);
     for(int y = 0; y < height; y++)
     {
-        const unsigned char* row = data + static_cast<size_t>(y) * stride;
-        for(int x = 0; x < width; x++)
-        {
-            a[static_cast<size_t>(y) * width + x] = row[x];
-        }
+        std::memcpy(a.data() + static_cast<size_t>(y) * w, data + static_cast<size_t>(y) * stride, w);
     }
 
-    const int  window = 2 * radius + 1;
-    const auto clamp  = [](int value, int limit) { return value < 0 ? 0 : (value >= limit ? limit - 1 : value); };
+    const int           window   = 2 * radius + 1;
+    const std::uint64_t recip    = (window <= 4095) ? (((1ull << 32) + static_cast<std::uint64_t>(window) - 1ull) /
+                                                       static_cast<std::uint64_t>(window))
+                                                    : 0ull;
+    const auto          div_win  = [window, recip](int sum) noexcept -> unsigned char {
+        if(recip != 0ull)
+        {
+            return static_cast<unsigned char>((static_cast<std::uint64_t>(sum) * recip) >> 32);
+        }
+        return static_cast<unsigned char>(sum / window);
+    };
+    const auto          clamp    = [](int value, int limit) noexcept {
+        return value < 0 ? 0 : (value >= limit ? limit - 1 : value);
+    };
+
+    std::vector<int> col_sum(w);
 
     for(int pass = 0; pass < 3; pass++)
     {
+        // Horizontal sliding-window pass (row-major).
         for(int y = 0; y < height; y++)
         {
-            const size_t row = static_cast<size_t>(y) * width;
-            int          sum = 0;
+            const unsigned char* src = a.data() + static_cast<size_t>(y) * w;
+            unsigned char*       dst = b.data() + static_cast<size_t>(y) * w;
+            int                  sum = 0;
             for(int i = -radius; i <= radius; i++)
             {
-                sum += a[row + clamp(i, width)];
+                sum += src[clamp(i, width)];
             }
-            for(int x = 0; x < width; x++)
+            if(width > 2 * radius + 1)
             {
-                b[row + x]  = sum / window;
-                sum        -= a[row + clamp(x - radius, width)];
-                sum        += a[row + clamp(x + radius + 1, width)];
+                const int left_end  = radius;
+                const int right_beg = width - radius - 1;
+                for(int x = 0; x < left_end; x++)
+                {
+                    dst[x]  = div_win(sum);
+                    sum    -= src[0];
+                    sum    += src[x + radius + 1];
+                }
+                for(int x = left_end; x < right_beg; x++)
+                {
+                    dst[x]  = div_win(sum);
+                    sum    -= src[x - radius];
+                    sum    += src[x + radius + 1];
+                }
+                for(int x = right_beg; x < width; x++)
+                {
+                    dst[x]  = div_win(sum);
+                    sum    -= src[x - radius];
+                    sum    += src[width - 1];
+                }
+            } else
+            {
+                for(int x = 0; x < width; x++)
+                {
+                    dst[x]  = div_win(sum);
+                    sum    -= src[clamp(x - radius, width)];
+                    sum    += src[clamp(x + radius + 1, width)];
+                }
             }
         }
-        for(int x = 0; x < width; x++)
+
+        // Vertical sliding-window pass (row-major for contiguous L1 cache access and SIMD).
+        std::fill(col_sum.begin(), col_sum.end(), 0);
+        for(int i = -radius; i <= radius; i++)
         {
-            int sum = 0;
-            for(int i = -radius; i <= radius; i++)
+            const unsigned char* srow = b.data() + static_cast<size_t>(clamp(i, height)) * w;
+            for(size_t x = 0; x < w; x++)
             {
-                sum += b[static_cast<size_t>(clamp(i, height)) * width + x];
+                col_sum[x] += srow[x];
             }
-            for(int y = 0; y < height; y++)
+        }
+        for(int y = 0; y < height; y++)
+        {
+            unsigned char*       drow = a.data() + static_cast<size_t>(y) * w;
+            const unsigned char* sub  = b.data() + static_cast<size_t>(clamp(y - radius, height)) * w;
+            const unsigned char* add  = b.data() + static_cast<size_t>(clamp(y + radius + 1, height)) * w;
+            if(recip != 0ull)
             {
-                a[static_cast<size_t>(y) * width + x]  = sum / window;
-                sum                                   -= b[static_cast<size_t>(clamp(y - radius, height)) * width + x];
-                sum += b[static_cast<size_t>(clamp(y + radius + 1, height)) * width + x];
+                for(size_t x = 0; x < w; x++)
+                {
+                    const int s = col_sum[x];
+                    drow[x]     = static_cast<unsigned char>((static_cast<std::uint64_t>(s) * recip) >> 32);
+                    col_sum[x]  = s - sub[x] + add[x];
+                }
+            } else
+            {
+                for(size_t x = 0; x < w; x++)
+                {
+                    const int s = col_sum[x];
+                    drow[x]     = static_cast<unsigned char>(s / window);
+                    col_sum[x]  = s - sub[x] + add[x];
+                }
             }
         }
     }
 
     for(int y = 0; y < height; y++)
     {
-        unsigned char* row = data + static_cast<size_t>(y) * stride;
-        for(int x = 0; x < width; x++)
-        {
-            row[x] = static_cast<unsigned char>(a[static_cast<size_t>(y) * width + x]);
-        }
+        std::memcpy(data + static_cast<size_t>(y) * stride, a.data() + static_cast<size_t>(y) * w, w);
     }
     cairo_surface_mark_dirty(surface);
 }

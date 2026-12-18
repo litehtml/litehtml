@@ -3705,23 +3705,33 @@ namespace litehtml
         // Copy in declaration order so shorthands and longhands keep their cascade order.
         if(!src.m_properties.empty())
         {
-            using property_entry = std::unordered_map<string_id, property_value>::value_type;
-            std::vector<const property_entry*> entries;
-            entries.reserve(src.m_properties.size());
-            for(const auto& property : src.m_properties)
+            if(src.m_properties.size() == 1)
             {
-                entries.push_back(&property);
-            }
-            std::sort(entries.begin(), entries.end(), [](const property_entry* a, const property_entry* b) {
-                return a->second.m_order < b->second.m_order;
-            });
-            for(const property_entry* entry : entries)
-            {
-                if(keep && !keep(entry->first))
+                const auto& entry = *src.m_properties.begin();
+                if(!keep || keep(entry.first))
                 {
-                    continue;
+                    add_parsed_property(entry.first, entry.second);
                 }
-                add_parsed_property(entry->first, entry->second);
+            } else
+            {
+                using property_entry = props_map::value_type;
+                std::vector<const property_entry*> entries;
+                entries.reserve(src.m_properties.size());
+                for(const auto& property : src.m_properties)
+                {
+                    entries.push_back(&property);
+                }
+                std::sort(entries.begin(), entries.end(), [](const property_entry* a, const property_entry* b) {
+                    return a->second.m_order < b->second.m_order;
+                });
+                for(const property_entry* entry : entries)
+                {
+                    if(keep && !keep(entry->first))
+                    {
+                        continue;
+                    }
+                    add_parsed_property(entry->first, entry->second);
+                }
             }
         }
         m_cascade_scope = scope;

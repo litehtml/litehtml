@@ -64,13 +64,33 @@ container_cairo_pango::container_cairo_pango()
     g_object_unref(layout);
 }
 
+void container_cairo_pango::clear_shaped_layouts()
+{
+    for(auto& e : m_shaped_layouts)
+    {
+        if(e.layout)
+        {
+            g_object_unref(e.layout);
+            e.layout = nullptr;
+        }
+        e.used = false;
+        e.text.clear();
+    }
+    m_shaped_layout_count = 0;
+}
+
 container_cairo_pango::~container_cairo_pango()
 {
     std::lock_guard<std::recursive_mutex> lock(text_mutex());
     clear_images();
+    clear_shaped_layouts();
     if(m_text_layout)
     {
         g_object_unref(m_text_layout);
+    }
+    if(m_draw_layout)
+    {
+        g_object_unref(m_draw_layout);
     }
     cairo_surface_destroy(m_temp_surface);
     cairo_destroy(m_temp_cr);
@@ -91,6 +111,7 @@ void container_cairo_pango::set_font_options(cairo_antialias_t antialias, cairo_
     cairo_font_options_set_antialias(m_font_options, antialias);
     cairo_font_options_set_hint_style(m_font_options, hint_style);
     cairo_font_options_set_subpixel_order(m_font_options, subpixel_order);
+    m_draw_font_options_dirty = true;
 }
 
 litehtml::uint_ptr container_cairo_pango::create_font(const litehtml::font_description& exact_descr,
@@ -220,7 +241,32 @@ litehtml::uint_ptr container_cairo_pango::create_font(const litehtml::font_descr
 
         ret                   = new cairo_font;
         ret->font             = desc;
-        ret->size             = descr.size;
+        auto wcit             = m_text_width_caches.find(key);
+        if(wcit == m_text_width_caches.end())
+        {
+            if(m_text_width_caches.size() >= kMaxWidthCacheFonts)
+            {
+                auto victim = m_text_width_caches.begin();
+                for(auto cur = m_text_width_caches.begin(); cur != m_text_width_caches.end(); ++cur)
+                {
+                    if(cur->second->last_use < victim->second->last_use)
+                    {
+                        victim = cur;
+                    }
+                }
+                m_text_width_caches.erase(victim);
+            }
+            wcit = m_text_width_caches.emplace(key, std::make_shared<text_width_table>()).first;
+        }
+        wcit->second->last_use = ++m_width_cache_clock;
+        ret->width_cache       = wcit->second;
+        auto [kit, inserted]   = m_font_key_ids.emplace(key, m_next_font_key_id);
+        if(inserted)
+        {
+            ++m_next_font_key_id;
+        }
+        ret->font_key_id = kit->second;
+        ret->size        = descr.size;
         ret->strikeout        = (descr.decoration_line & litehtml::text_decoration_line_line_through) != 0;
         ret->underline        = (descr.decoration_line & litehtml::text_decoration_line_underline) != 0;
         ret->overline         = (descr.decoration_line & litehtml::text_decoration_line_overline) != 0;
@@ -283,10 +329,17 @@ void container_cairo_pango::delete_font(litehtml::uint_ptr hFont)
     auto* fnt = reinterpret_cast<cairo_font*>(hFont);
     if(fnt)
     {
+        if(m_last_text_font == fnt->font)
+        {
+            m_last_text_font = nullptr;
+        }
+        if(m_last_draw_font == fnt->font)
+        {
+            m_last_draw_font = nullptr;
+        }
         pango_font_description_free(fnt->font);
         delete fnt;
     }
-    m_text_width_cache.erase(hFont);
 }
 
 litehtml::pixel_t container_cairo_pango::text_width(const char* text, litehtml::uint_ptr hFont)
@@ -296,39 +349,44 @@ litehtml::pixel_t container_cairo_pango::text_width(const char* text, litehtml::
         return 0;
     }
     std::lock_guard<std::recursive_mutex> lock(text_mutex());
-    auto& font_cache = m_text_width_cache[hFont];
-
-    if(auto it = font_cache.find(text); it != font_cache.end())
+    auto* fnt = reinterpret_cast<cairo_font*>(hFont);
+    if(!fnt)
     {
-        return it->second;
+        return 0;
     }
 
-    auto* fnt = reinterpret_cast<cairo_font*>(hFont);
-
-    cairo_save(m_temp_cr);
+    const std::string_view sv(text);
+    litehtml::pixel_t      cached = 0;
+    if(fnt->width_cache && fnt->width_cache->find(sv, &cached))
+    {
+        return cached;
+    }
 
     if(!m_text_layout)
     {
         m_text_layout = pango_cairo_create_layout(m_temp_cr);
+        pango_cairo_update_layout(m_temp_cr, m_text_layout);
     }
     PangoLayout* layout = m_text_layout;
-    pango_layout_set_font_description(layout, fnt->font);
+    if(m_last_text_font != fnt->font)
+    {
+        pango_layout_set_font_description(layout, fnt->font);
+        m_last_text_font = fnt->font;
+    }
 
-    pango_layout_set_text(layout, text, -1);
-    pango_cairo_update_layout(m_temp_cr, layout);
+    pango_layout_set_text(layout, sv.data(), static_cast<int>(sv.size()));
 
-    int x_width, x_height;
-    pango_layout_get_pixel_size(layout, &x_width, &x_height);
+    int x_width = 0;
+    pango_layout_get_pixel_size(layout, &x_width, nullptr);
 
-    cairo_restore(m_temp_cr);
-
+    const auto width = static_cast<litehtml::pixel_t>(x_width);
     // Cache short and medium strings; very long text is measured once and retaining a copy would
     // only cost memory.
-    if(strlen(text) <= 512)
+    if(fnt->width_cache && sv.size() <= 512)
     {
-        return font_cache.emplace(text, static_cast<litehtml::pixel_t>(x_width)).first->second;
+        fnt->width_cache->insert(sv, width);
     }
-    return x_width;
+    return width;
 }
 
 enum class draw_type
@@ -602,30 +660,137 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
 
     litehtml::web_color decoration_color = opt.color;
 
-    // Create the layout on the unscaled temporary context so Pango advances match text_width(),
-    // which measures in CSS pixels at the same context scale. The target context scales the
-    // painted glyphs to device resolution without changing their measured advance widths.
-    PangoLayout* layout = pango_cairo_create_layout(m_temp_cr);
-    pango_layout_set_font_description(layout, fnt->font);
-    pango_layout_set_text(layout, text, -1);
-    if(opt.direction)
-    {
-        apply_text_direction(layout, *opt.direction);
-    }
-
     auto* font_options = get_font_options();
-    if(font_options)
+    if(font_options != m_last_draw_font_options || m_draw_font_options_dirty)
     {
-        auto* ctx = pango_layout_get_context(layout);
-        pango_cairo_context_set_font_options(ctx, font_options);
+        clear_shaped_layouts();
+        if(m_draw_layout)
+        {
+            auto* ctx = pango_layout_get_context(m_draw_layout);
+            pango_cairo_context_set_font_options(ctx, font_options);
+            pango_layout_context_changed(m_draw_layout);
+        }
+        m_last_draw_font_options  = font_options;
+        m_draw_font_options_dirty = false;
     }
 
-    PangoRectangle ink_rect, logical_rect;
-    pango_layout_get_pixel_extents(layout, &ink_rect, &logical_rect);
+    const std::string_view sv(text ? text : "");
+    const std::uint8_t     dir_tag =
+        !opt.direction ? 0u : (*opt.direction == litehtml::css_direction_rtl ? 2u : 1u);
+
+    PangoLayout* layout        = nullptr;
+    int          logical_x     = 0;
+    int          logical_width = 0;
+
+    if(fnt->font_key_id != 0 && !sv.empty() && sv.size() <= 64)
+    {
+        if(m_shaped_layouts.empty())
+        {
+            m_shaped_layouts.resize(kShapedTableSlots);
+        }
+        std::uint64_t h = text_width_table::hash_sv(sv);
+        h ^= static_cast<std::uint64_t>(fnt->font_key_id) * 0x9e3779b97f4a7c15ull;
+        h ^= static_cast<std::uint64_t>(dir_tag) * 0xbf58476d1ce4e5b9ull;
+        if(h == 0)
+        {
+            h = 1;
+        }
+        const std::size_t mask = kShapedTableSlots - 1;
+        std::size_t       idx  = static_cast<std::size_t>(h) & mask;
+        for(;;)
+        {
+            auto& e = m_shaped_layouts[idx];
+            if(!e.used)
+            {
+                if(m_shaped_layout_count >= kMaxShapedLayouts)
+                {
+                    clear_shaped_layouts();
+                    idx = static_cast<std::size_t>(h) & mask;
+                }
+                auto& slot       = m_shaped_layouts[idx];
+                PangoLayout* nl  = pango_cairo_create_layout(m_temp_cr);
+                pango_layout_set_font_description(nl, fnt->font);
+                if(opt.direction)
+                {
+                    apply_text_direction(nl, *opt.direction);
+                }
+                if(font_options)
+                {
+                    auto* ctx = pango_layout_get_context(nl);
+                    pango_cairo_context_set_font_options(ctx, font_options);
+                }
+                pango_layout_set_text(nl, sv.data(), static_cast<int>(sv.size()));
+                PangoRectangle logical_rect;
+                pango_layout_get_pixel_extents(nl, nullptr, &logical_rect);
+                slot.text.assign(sv.data(), sv.size());
+                slot.font_key_id   = fnt->font_key_id;
+                slot.dir_tag       = dir_tag;
+                slot.logical_x     = logical_rect.x;
+                slot.logical_width = logical_rect.width;
+                slot.layout        = nl;
+                slot.hash          = h;
+                slot.used          = true;
+                ++m_shaped_layout_count;
+                layout        = nl;
+                logical_x     = slot.logical_x;
+                logical_width = slot.logical_width;
+                break;
+            }
+            if(e.hash == h && e.font_key_id == fnt->font_key_id && e.dir_tag == dir_tag && e.text == sv)
+            {
+                layout        = e.layout;
+                logical_x     = e.logical_x;
+                logical_width = e.logical_width;
+                break;
+            }
+            idx = (idx + 1) & mask;
+        }
+    } else
+    {
+        // Reuse a scratch layout for empty or very long runs (>64 bytes).
+        if(!m_draw_layout)
+        {
+            m_draw_layout    = pango_cairo_create_layout(m_temp_cr);
+            m_last_draw_font = nullptr;
+            m_draw_has_dir   = false;
+            if(font_options)
+            {
+                auto* ctx = pango_layout_get_context(m_draw_layout);
+                pango_cairo_context_set_font_options(ctx, font_options);
+            }
+        }
+        layout = m_draw_layout;
+        if(m_last_draw_font != fnt->font)
+        {
+            pango_layout_set_font_description(layout, fnt->font);
+            m_last_draw_font = fnt->font;
+        }
+        if(opt.direction)
+        {
+            if(!m_draw_has_dir || m_draw_dir != *opt.direction)
+            {
+                apply_text_direction(layout, *opt.direction);
+                m_draw_has_dir = true;
+                m_draw_dir     = *opt.direction;
+            }
+        } else if(m_draw_has_dir)
+        {
+            pango_layout_set_auto_dir(layout, TRUE);
+            PangoContext* ctx = pango_layout_get_context(layout);
+            pango_context_set_base_dir(ctx, PANGO_DIRECTION_LTR);
+            pango_layout_context_changed(layout);
+            m_draw_has_dir = false;
+        }
+        pango_layout_set_text(layout, sv.data(), static_cast<int>(sv.size()));
+        PangoRectangle logical_rect;
+        pango_layout_get_pixel_extents(layout, nullptr, &logical_rect);
+        logical_x     = logical_rect.x;
+        logical_width = logical_rect.width;
+    }
 
     litehtml::pixel_t text_baseline = opt.pos.height - fnt->descent;
 
-    litehtml::pixel_t x = opt.pos.left() + logical_rect.x;
+    litehtml::pixel_t x = opt.pos.left() + logical_x;
     litehtml::pixel_t y = opt.pos.top();
 
     cairo_move_to(cr, x, y);
@@ -635,7 +800,7 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
 
     if(fnt->underline || fnt->strikeout || fnt->overline)
     {
-        tw = text_width(text, opt.font);
+        tw = static_cast<litehtml::pixel_t>(logical_width);
     }
 
     if(!fnt->decoration_color.is_current_color)
@@ -671,6 +836,4 @@ void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, 
     }
 
     cairo_restore(cr);
-
-    g_object_unref(layout);
 }
