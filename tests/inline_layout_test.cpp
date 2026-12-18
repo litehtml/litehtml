@@ -313,6 +313,23 @@ int main()
         ok &= check(cell.height >= 100_px, "long URL inside 80px table cell wraps into multiple lines");
     }
 
+    // CSS 2.1 10.8.1: a replaced inline element's baseline is its bottom margin edge. Negative
+    // vertical margins must not inflate the line box or shift the text after the image.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}div{font-size:20px;line-height:40px}"
+            "img{width:40px;height:40px;padding:8px 10px 12px;border:20px solid;"
+            "margin:-30px -10px;vertical-align:-14px}</style>"
+            "<div id=box>xxxx <img src=x id=img> xxxx<br>yyyy</div>",
+            &container);
+        doc->render(800);
+        const auto box = doc->root()->select_one("#box")->get_placement();
+        const auto img = doc->root()->select_one("#img")->get_placement();
+        ok &= check(box.height == 84_px, "negative image margin must not inflate the line box");
+        ok &= check(img.y == 2_px, "image content box sits at the lowered baseline");
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";

@@ -859,20 +859,22 @@ namespace litehtml
         // The first in-flow line box or table row, without a synthesized fallback baseline.
         virtual std::optional<pixel_t> get_first_in_flow_baseline();
         /**
-         * Get first baseline position. Default position is element bottom without bottom margin.
+         * Get first baseline position. The default is the bottom margin edge (CSS 2.1 10.8.1),
+         * which is the baseline of a replaced element or an inline-block without in-flow line boxes.
          * @returns offset of the first baseline from element top
          */
         virtual pixel_t get_first_baseline()
         {
-            return height() - margin_bottom();
+            return height();
         }
         /**
-         * Get the last baseline position.  The default position is element bottom without bottom margin.
+         * Get the last baseline position. The default is the bottom margin edge (CSS 2.1 10.8.1),
+         * which is the baseline of a replaced element or an inline-block without in-flow line boxes.
          * @returns offset of the last baseline from element top
          */
         virtual pixel_t get_last_baseline()
         {
-            return height() - margin_bottom();
+            return height();
         }
         /**
          * Whether the box or one of its in-flow descendants has a line box. An inline block without

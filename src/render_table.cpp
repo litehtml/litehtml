@@ -1247,7 +1247,7 @@ litehtml::pixel_t litehtml::render_item_table::get_first_baseline()
     {
         return *baseline;
     }
-    return height() - margin_bottom();
+    return height();
 }
 
 litehtml::pixel_t litehtml::render_item_table::get_last_baseline()
