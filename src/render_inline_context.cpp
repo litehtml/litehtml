@@ -765,10 +765,26 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
     pixel_t min_run_width = 0_px;
     pixel_t cloned_width  = 0_px;
 
-    if(src_el()->tag() == _button_ && !css().get_text_indent().has_percentage())
+    pixel_t first_line_indent = 0_px;
+    if(!css().get_text_indent().has_percentage())
     {
-        line_max_width = min_run_width = css().get_text_indent().calc_percent(0_px);
+        first_line_indent = css().get_text_indent().calc_percent(0_px);
     }
+
+    bool first_line_started = false;
+    bool at_line_start      = true;
+
+    auto start_first_line = [&]() {
+        if(first_line_started)
+        {
+            return;
+        }
+        first_line_started = true;
+        line_max_width += first_line_indent;
+        min_run_width += first_line_indent;
+        m_intrinsic_min_size.width =
+            std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
+    };
 
     white_space ws = src_el()->css().get_white_space();
 
@@ -780,36 +796,45 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
             {
             case iterator_item_type_child:
                 {
-                    if(skip_spaces)
+                    if(skip_spaces && el->src_el()->is_white_space())
                     {
-                        if(el->src_el()->is_white_space())
+                        if(at_line_start)
                         {
-                            if(spaces_width == 0_px)
-                            {
-                                spaces_width += el->get_intrinsic_max_size().width;
-                            }
-                            min_run_width = 0_px;
                             return;
                         }
+                        if(spaces_width == 0_px)
+                        {
+                            spaces_width += el->get_intrinsic_max_size().width;
+                        }
+                        min_run_width = 0_px;
+                        return;
+                    }
+                    const bool is_float = el->src_el()->is_float();
+                    if(!is_float)
+                    {
+                        start_first_line();
+                        at_line_start = false;
                     }
                     line_max_width += el->get_intrinsic_max_size().width;
                     line_height     = std::max(line_height, el->get_intrinsic_min_size().height);
 
                     if(el->src_el()->is_break() ||
-                       (el->src_el()->is_float() && el->src_el()->css().get_clear() != clear_none))
+                       (is_float && el->src_el()->css().get_clear() != clear_none))
                     {
-                        m_intrinsic_max_size.width  = std::max(m_intrinsic_max_size.width, line_max_width);
+                        m_intrinsic_max_size.width =
+                            std::max(m_intrinsic_max_size.width, std::max(0_px, line_max_width));
                         m_intrinsic_min_size.height = std::max(m_intrinsic_min_size.height, line_height);
 
                         line_max_width = cloned_width;
                         line_height    = 0_px;
                         min_run_width  = 0_px;
+                        at_line_start  = true;
                     } else
                     {
                         line_max_width += spaces_width;
                     }
                     spaces_width = 0_px;
-                    if(el->src_el()->css().get_display() == display_inline_text && !el->src_el()->is_float())
+                    if(el->src_el()->css().get_display() == display_inline_text && !is_float)
                     {
                         const overflow_wrap ow = el->src_el()->css().get_overflow_wrap();
                         const word_break    wb = el->src_el()->css().get_word_break();
@@ -847,9 +872,10 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                             {
                                 char_min = el->get_intrinsic_min_size().width;
                             }
-                            min_run_width = 0_px;
+                            const pixel_t run_prefix = min_run_width;
+                            min_run_width            = 0_px;
                             m_intrinsic_min_size.width =
-                                std::max(m_intrinsic_min_size.width, char_min + cloned_width);
+                                std::max(m_intrinsic_min_size.width, run_prefix + char_min + cloned_width);
                         } else
                         {
                             // Plain text can be glued to the adjacent text without a break opportunity.
@@ -857,12 +883,21 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                             m_intrinsic_min_size.width =
                                 std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
                         }
-                    } else
+                    } else if(is_float)
                     {
-                        // Atomic inline boxes and floats offer a break opportunity on both sides.
+                        // Floats are out of flow and offer break opportunities on both sides.
                         min_run_width = 0_px;
                         m_intrinsic_min_size.width =
                             std::max(m_intrinsic_min_size.width, el->get_intrinsic_min_size().width + cloned_width);
+                        at_line_start = true;
+                    } else
+                    {
+                        // Atomic inline boxes continue the current unbreakable run, including any
+                        // first-line text-indent or inline-box left offset before them.
+                        m_intrinsic_min_size.width = std::max(
+                            m_intrinsic_min_size.width,
+                            min_run_width + el->get_intrinsic_min_size().width + cloned_width);
+                        min_run_width = 0_px;
                     }
                     m_intrinsic_max_size.height =
                         std::max(m_intrinsic_max_size.height, el->get_intrinsic_max_size().height);
@@ -878,6 +913,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                     // so it belongs to the current unbreakable run.
                     min_run_width += el->content_offset_left();
                 }
+                start_first_line();
                 line_max_width += el->get_intrinsic_max_size().width;
                 line_height     = std::max(line_height, el->get_intrinsic_min_size().height);
 
@@ -901,10 +937,12 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
             }
         },
         /*const_process=*/true);
-    m_intrinsic_max_size.width   = std::max(m_intrinsic_max_size.width, line_max_width) + content_offset_width();
+    m_intrinsic_max_size.width =
+        std::max(m_intrinsic_max_size.width, std::max(0_px, line_max_width)) + content_offset_width();
     m_intrinsic_min_size.height  = std::max(m_intrinsic_min_size.height, line_height) + content_offset_height();
     m_intrinsic_min_size.width  += content_offset_width();
     m_intrinsic_max_size.height += content_offset_height();
+    m_intrinsic_max_size.width   = std::max(m_intrinsic_max_size.width, m_intrinsic_min_size.width);
     if(ws == white_space_nowrap)
     {
         m_intrinsic_min_size = m_intrinsic_max_size;

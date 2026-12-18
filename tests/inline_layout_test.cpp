@@ -545,6 +545,82 @@ int main()
                     "an explicit space between inline spans remains a break opportunity");
     }
 
+    // CSS Text: text-indent contributes its absolute length to the first line of shrink-to-fit content.
+    // Collapsed whitespace at the beginning of the line (including after a leading float) does not.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;line-height:20px}"
+            "#t{position:absolute;left:0;top:0;text-indent:100px}"
+            "#a{float:left;width:50px;height:20px}#b{display:inline-block;width:50px;height:20px}</style>"
+            "<div id=t> <div id=a></div> <div id=b></div></div>",
+            &container);
+        doc->render(800);
+        const auto t = doc->root()->select_one("#t");
+        const auto b = doc->root()->select_one("#b");
+        ok &= check(t && b, "text-indent float test elements missing");
+        if(t && b)
+        {
+            ok &= check(t->get_placement().width == 200_px,
+                        "text-indent must add to the shrink-to-fit width beside a float");
+            const auto bp = b->get_placement();
+            ok &= check(bp.x == 150_px && bp.y == 0_px,
+                        "the inline-block must follow the float and text-indent on the first line");
+        }
+    }
+
+    // Negative text-indent reduces the first-line intrinsic width and is clamped at zero; a percentage
+    // indent cannot be resolved during intrinsic sizing and is left out.
+    {
+        struct indent_case
+        {
+            const char* indent;
+            pixel_t     width;
+        };
+        const indent_case cases[] = {
+            {"100px", 150_px},
+            {"-20px", 30_px},
+            {"-100px", 0_px},
+            {"50%", 50_px},
+        };
+        for(const auto& test_case : cases)
+        {
+            grid_test_container container;
+            const std::string    html =
+                "<!doctype html><style>body{margin:0}#t{position:absolute;left:0;top:0;text-indent:" +
+                std::string(test_case.indent) +
+                "}#b{display:inline-block;width:50px;height:20px}</style>"
+                "<div id=t><span id=b></span></div>";
+            const auto doc = document::createFromString(html, &container);
+            doc->render(800);
+            const auto t = doc->root()->select_one("#t");
+            ok &= check(t && t->get_placement().width == test_case.width,
+                        std::string("text-indent ") + test_case.indent + " has the wrong intrinsic width");
+        }
+    }
+
+    // text-indent applies to the first formatted line only; a forced break starts an unindented line.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;line-height:20px}#t{position:absolute;left:0;top:0;"
+            "text-indent:100px}span{display:inline-block;height:20px}#a{width:50px}#b{width:60px}</style>"
+            "<div id=t><span id=a></span><br><span id=b></span></div>",
+            &container);
+        doc->render(800);
+        const auto t = doc->root()->select_one("#t");
+        const auto a = doc->root()->select_one("#a");
+        const auto b = doc->root()->select_one("#b");
+        ok &= check(t && a && b, "text-indent line break test elements missing");
+        if(t && a && b)
+        {
+            ok &= check(t->get_placement().width == 150_px,
+                        "text-indent applies only to the first line's intrinsic width");
+            ok &= check(a->get_placement().x == 100_px && b->get_placement().x == 0_px,
+                        "the line break must drop the first-line indent");
+        }
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";
