@@ -267,6 +267,7 @@ namespace litehtml
             const pixel_t avail = m_right - m_left - m_width - clone_closing_width();
             return avail > 0_px ? avail : 0_px;
         }
+        bool can_fit_float(pixel_t width) const;
 
         void    add_item(line_box_item item);
         bool    can_hold(const line_box_item& item, white_space ws) const;

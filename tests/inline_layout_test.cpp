@@ -1,5 +1,5 @@
 // Regression tests for the layout of inline boxes in a line: vertical-align with a length or a
-// percentage.
+// percentage, empty inline boxes, and floats in inline formatting contexts.
 
 #include "grid_test_container.h"
 #include "litehtml/document.h"
@@ -374,6 +374,77 @@ int main()
             }
         }
         ok &= check(found, "inside decimal marker is drawn in RTL");
+    }
+
+    // CSS 2.1 9.4.2: an empty inline box with a horizontal margin still needs a line box;
+    // vertical-only margins and padding do not create one.
+    {
+        const std::pair<const char*, pixel_t> cases[] = {
+            {"", 0_px},
+            {"margin-left:10px", 20_px},
+            {"margin-right:10px", 20_px},
+            {"margin-top:10px", 0_px},
+            {"padding-top:10px", 0_px},
+        };
+        for(const auto& test_case : cases)
+        {
+            grid_test_container container;
+            const std::string    html =
+                "<!doctype html><style>body{margin:0}.box{line-height:20px}"
+                ".inl{display:inline;" +
+                std::string(test_case.first) +
+                "}</style>"
+                "<div id=box class=box><div class=inl></div></div>";
+            const auto doc = document::createFromString(html, &container);
+            doc->render(800);
+            const auto box = doc->root()->select_one("#box");
+            const std::string label =
+                std::string("empty inline box with '") + test_case.first + "' has the wrong block height";
+            ok &= check(box && box->get_placement().height == test_case.second, label);
+        }
+    }
+
+    // CSS 2.1 9.5.1: a float that does not fit in the current line's remaining width moves below
+    // the line, after the line's inline margin has been accounted for.
+    {
+        auto check_float_pair = [&](const std::string& inl_style, const std::string& second_width,
+                                    bool same_line, const std::string& label) {
+            grid_test_container container;
+            const std::string    html =
+                "<!doctype html><style>body{margin:0}.block{width:400px;line-height:20px}"
+                ".inl{display:inline;" +
+                inl_style +
+                "}span{float:left;width:50%;height:20px}</style>"
+                "<div class=block><div class=inl><span id=f1></span>"
+                "<span id=f2 style='width:" +
+                second_width +
+                "'></span></div></div>";
+            const auto doc = document::createFromString(html, &container);
+            doc->render(800);
+            const auto f1 = doc->root()->select_one("#f1");
+            const auto f2 = doc->root()->select_one("#f2");
+            ok &= check(f1 && f2, label + " (floats missing)");
+            if(f1 && f2)
+            {
+                const auto p1 = f1->get_placement();
+                const auto p2 = f2->get_placement();
+                ok &= check(p1.x == 0_px && p1.y == 0_px && p1.width == 200_px,
+                            label + " (first float placement)");
+                if(same_line)
+                {
+                    ok &= check(p2.x == 200_px && p2.y == 0_px, label + " (second float should stay on line 1)");
+                } else
+                {
+                    ok &= check(p2.x == 0_px && p2.y == 20_px, label + " (second float should move to line 2)");
+                }
+            }
+        };
+
+        check_float_pair("margin-left:20px;", "50%", false,
+                         "50% float after inline margin must move to the next line");
+        check_float_pair("", "50%", true, "two 50% floats without inline margin fit side by side");
+        check_float_pair("margin-left:20px;", "40%", true,
+                         "narrower second float fits the remaining line width");
     }
 
     if(ok)

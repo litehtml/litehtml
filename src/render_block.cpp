@@ -12,13 +12,18 @@
 
 litehtml::pixel_t litehtml::render_item_block::place_float(const std::shared_ptr<render_item>& el, pixel_t top,
                                                            const containing_block_context& self_size,
-                                                           formatting_context*             fmt_ctx)
+                                                           formatting_context* fmt_ctx, bool reflow_line)
 {
-    pixel_t line_top  = fmt_ctx->get_cleared_top(el, top);
-    pixel_t line_left = 0_px;
+    const pixel_t line_top   = fmt_ctx->get_cleared_top(el, top);
+    const pixel_t ret_width  = el->render(0_px, line_top, self_size, fmt_ctx);
+    return position_float(el, ret_width, self_size, fmt_ctx, reflow_line);
+}
 
-    auto ret_width = el->render(line_left, line_top, self_size, fmt_ctx);
-
+litehtml::pixel_t litehtml::render_item_block::position_float(const std::shared_ptr<render_item>& el,
+                                                              pixel_t rendered_width,
+                                                              const containing_block_context& self_size,
+                                                              formatting_context* fmt_ctx, bool reflow_line)
+{
     formatting_context::new_position new_pos;
     formatting_context::el_position  el_pos;
     el_pos.el_pos           = el->pos();
@@ -40,9 +45,12 @@ litehtml::pixel_t litehtml::render_item_block::place_float(const std::shared_ptr
         el->pos().x = new_pos.left + el->content_offset_left();
         el->pos().y = new_pos.top + el->content_offset_top();
     }
-    ret_width += self_size.render_width.value - new_pos.width;
+    auto ret_width = rendered_width + self_size.render_width.value - new_pos.width;
     fmt_ctx->add_float(el, self_size.context_idx);
-    fix_line_width(el->src_el()->css().get_float(), self_size, fmt_ctx);
+    if(reflow_line)
+    {
+        fix_line_width(el->src_el()->css().get_float(), self_size, fmt_ctx);
+    }
 
     return ret_width;
 }

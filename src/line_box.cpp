@@ -1075,6 +1075,29 @@ bool litehtml::line_box::have_last_space() const
     return false;
 }
 
+bool litehtml::line_box::can_fit_float(pixel_t width) const
+{
+    pixel_t used = m_width;
+    for(auto iter = m_items.rbegin(); iter != m_items.rend(); ++iter)
+    {
+        if(iter->get_type() == line_box_item::type_text_part && iter->get_el()->src_el()->is_white_space())
+        {
+            used -= iter->width();
+            continue;
+        }
+        break;
+    }
+
+    if(used <= 0_px)
+    {
+        // A lone float may be wider than its containing block and still starts as high as possible.
+        return true;
+    }
+
+    const pixel_t available = m_right - m_left - used - clone_closing_width();
+    return width <= available;
+}
+
 bool litehtml::line_box::is_empty() const
 {
     if(m_items.empty())
@@ -1088,13 +1111,15 @@ bool litehtml::line_box::is_empty() const
     }
     for(const auto& el : m_items)
     {
-        if(el.get_type() != line_box_item::type_text_part &&
-           el.get_el()->css().get_box_decoration_break() == box_decoration_break_clone &&
-           el.get_el()->padding_left() + el.get_el()->padding_right() + el.get_el()->border_left() +
-                   el.get_el()->border_right() >
-               0_px)
+        if(el.get_type() != line_box_item::type_text_part)
         {
-            return false;
+            const auto& item = el.get_el();
+            if(item->margin_left() != 0_px || item->margin_right() != 0_px ||
+               (item->css().get_box_decoration_break() == box_decoration_break_clone &&
+                item->padding_left() + item->padding_right() + item->border_left() + item->border_right() > 0_px))
+            {
+                return false;
+            }
         }
         if(el.get_type() == line_box_item::type_text_part)
         {

@@ -160,6 +160,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
         m_line_pool.push_back(std::move(line));
     }
     m_line_boxes.clear();
+    m_pending_floats.clear();
     m_max_line_width = 0;
 
     const auto child_size = content_box_for_children(self_size);
@@ -201,7 +202,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
         },
         /*const_process=*/false);
 
-    finish_last_box(true, child_size);
+    finish_last_box(true, child_size, fmt_ctx);
 
     m_pos.width = self_size.render_width;
     if(!m_line_boxes.empty())
@@ -304,13 +305,15 @@ void litehtml::render_item_inline_context::fix_line_width(element_float flt, con
 }
 
 std::vector<litehtml::line_box_item> litehtml::render_item_inline_context::finish_last_box(
-    bool end_of_render, const containing_block_context& self_size)
+    bool end_of_render, const containing_block_context& self_size, formatting_context* fmt_ctx)
 {
     std::vector<line_box_item> ret;
 
     if(!m_line_boxes.empty())
     {
         ret = m_line_boxes.back().finish(end_of_render, self_size);
+        const pixel_t line_bottom = m_line_boxes.back().bottom();
+        flush_pending_floats(line_bottom, self_size, fmt_ctx);
 
         if(m_line_boxes.back().is_empty() && end_of_render)
         {
@@ -324,11 +327,29 @@ std::vector<litehtml::line_box_item> litehtml::render_item_inline_context::finis
     return ret;
 }
 
+void litehtml::render_item_inline_context::flush_pending_floats(pixel_t top,
+                                                                  const containing_block_context& self_size,
+                                                                  formatting_context* fmt_ctx)
+{
+    if(m_pending_floats.empty())
+    {
+        return;
+    }
+
+    auto pending = std::move(m_pending_floats);
+    m_pending_floats.clear();
+    for(auto& el : pending)
+    {
+        const auto rw = place_float(el, top, self_size, fmt_ctx, false);
+        m_max_line_width = std::max(m_max_line_width, rw);
+    }
+}
+
 litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_item&            el,
                                                                 const containing_block_context& self_size,
                                                                 formatting_context*             fmt_ctx)
 {
-    auto    items    = finish_last_box(false, self_size);
+    auto    items    = finish_last_box(false, self_size, fmt_ctx);
     pixel_t line_top = 0_px;
     if(!m_line_boxes.empty())
     {
@@ -414,13 +435,24 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
 
     if(item.get_el()->src_el()->is_float())
     {
-        pixel_t line_top = 0_px;
+        const auto& el = item.get_el();
+        pixel_t     line_top = 0_px;
         if(!m_line_boxes.empty())
         {
             line_top = m_line_boxes.back().top();
         }
-        auto rw          = place_float(item.get_el(), line_top, self_size, fmt_ctx);
-        m_max_line_width = std::max(m_max_line_width, rw);
+        const pixel_t adjusted_top   = fmt_ctx->get_cleared_top(el, line_top);
+        const pixel_t rendered_width = el->render(0_px, adjusted_top, self_size, fmt_ctx);
+        if(!m_line_boxes.empty() &&
+           (!m_pending_floats.empty() ||
+            (adjusted_top == m_line_boxes.back().top() &&
+             !m_line_boxes.back().can_fit_float(el->width()))))
+        {
+            m_pending_floats.push_back(el);
+            return;
+        }
+        const auto rw          = position_float(el, rendered_width, self_size, fmt_ctx);
+        m_max_line_width       = std::max(m_max_line_width, rw);
         return;
     }
 
