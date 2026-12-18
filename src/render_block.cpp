@@ -165,6 +165,11 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
                 {
                     not_ws_added = true;
                 }
+            } else if(el->src_el()->is_float() && not_ws_added)
+            {
+                // A float that follows inline content stays in the same anonymous block so line
+                // layout places it on the current line and reflows the inline content around it.
+                inlines.push_back(std::move(el));
             } else
             {
                 if(not_ws_added)
