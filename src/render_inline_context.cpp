@@ -698,7 +698,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::get_first_baseline()
     {
         return *baseline;
     }
-    return src_el()->tag() == _button_ ? content_offset_top() + m_pos.height : height() - margin_bottom();
+    return src_el()->tag() == _button_ ? content_offset_top() + m_pos.height : height();
 }
 
 litehtml::pixel_t litehtml::render_item_inline_context::get_last_baseline()

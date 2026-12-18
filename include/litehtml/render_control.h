@@ -41,7 +41,7 @@ namespace litehtml
             const auto line_h = src_el()->centered_text_line_height();
             if(line_h <= 0_px || fm.ascent <= 0_px)
             {
-                return height() - margin_bottom();
+                return height();
             }
             return content_offset_top() + std::max(0_px, (m_pos.height - line_h) / 2_px) + fm.ascent;
         }

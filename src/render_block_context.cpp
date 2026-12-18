@@ -183,7 +183,7 @@ litehtml::pixel_t litehtml::render_item_block_context::get_first_baseline()
             return content_offset_top() + item->top() + item->get_first_baseline();
         }
     }
-    return height() - margin_bottom();
+    return height();
 }
 
 litehtml::pixel_t litehtml::render_item_block_context::get_last_baseline()
@@ -196,7 +196,7 @@ litehtml::pixel_t litehtml::render_item_block_context::get_last_baseline()
             return content_offset_top() + (*item)->top() + (*item)->get_last_baseline();
         }
     }
-    return height() - margin_bottom();
+    return height();
 }
 
 bool litehtml::render_item_block_context::has_in_flow_line_boxes() const
