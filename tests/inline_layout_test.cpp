@@ -330,6 +330,52 @@ int main()
         ok &= check(img.y == 2_px, "image content box sits at the lowered baseline");
     }
 
+    // CSS 2.1 12.5.1: an inside marker is the first inline box, so its text starts at the
+    // content edge in LTR and ends at the content edge in RTL.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<style>body{margin:0}ol{margin:0;padding:0}</style>"
+            "<ol style='list-style-position:inside'><li>X</li></ol>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        bool found = false;
+        for(const auto& r : container.runs)
+        {
+            if(r.text == "1.")
+            {
+                found = true;
+                ok &= check(r.pos.x == 0_px, "inside decimal marker starts at the content edge in LTR");
+            }
+        }
+        ok &= check(found, "inside decimal marker is drawn in LTR");
+    }
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<style>body{margin:0}ol{margin:0;padding:0;direction:rtl}</style>"
+            "<ol style='list-style-position:inside'><li>X</li></ol>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        bool found = false;
+        for(const auto& r : container.runs)
+        {
+            if(r.text == "1.")
+            {
+                found = true;
+                ok &= check(r.pos.x + r.pos.width == 800_px,
+                            "inside decimal marker ends at the content edge in RTL");
+            }
+        }
+        ok &= check(found, "inside decimal marker is drawn in RTL");
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";
