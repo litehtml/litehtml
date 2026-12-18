@@ -445,6 +445,32 @@ int main()
         check_float_pair("", "50%", true, "two 50% floats without inline margin fit side by side");
         check_float_pair("margin-left:20px;", "40%", true,
                          "narrower second float fits the remaining line width");
+
+        // CSS 2.1 9.5.1: a float's top may not be higher than any earlier float's top, even when
+        // it would fit beside a higher float.
+        auto check_third_float = [&](const std::string& third_float, pixel_t expected_x, const std::string& label) {
+            grid_test_container container;
+            const std::string   html = "<!doctype html><style>body{margin:0}#box{width:200px}"
+                                       "span{height:20px;float:left}#f1{width:120px}#f2{width:120px}#f3{width:40px;" +
+                                       third_float +
+                                       "}</style>"
+                                       "<div id=box><span id=f1></span><span id=f2></span><span id=f3></span></div>";
+            const auto          doc  = document::createFromString(html, &container);
+            doc->render(800);
+            const auto f2  = doc->root()->select_one("#f2");
+            const auto f3  = doc->root()->select_one("#f3");
+            ok            &= check(f2 && f3, label + " (floats missing)");
+            if(f2 && f3)
+            {
+                const auto p2  = f2->get_placement();
+                const auto p3  = f3->get_placement();
+                ok            &= check(p2.x == 0_px && p2.y == 20_px, label + " (second float placement)");
+                ok            &= check(p3.x == expected_x && p3.y == 20_px,
+                                       label + " (third float must not be above the second float)");
+            }
+        };
+        check_third_float("float:left;", 120_px, "left third float");
+        check_third_float("float:right;", 160_px, "right third float");
     }
 
     // CSS 2.1 9.5: a float that follows inline content is placed on the current line box and the
