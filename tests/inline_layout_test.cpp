@@ -447,6 +447,27 @@ int main()
                          "narrower second float fits the remaining line width");
     }
 
+    // CSS 2.1 9.5: a float that follows inline content is placed on the current line box and the
+    // inline content before it is reflowed around the float. A mixed inline/block container
+    // wraps the inline run in an anonymous block, which must keep the float.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#box{width:400px;line-height:20px}"
+            "#inl{margin-left:-20px}#flt{float:left;width:50px;height:20px}"
+            "#blk{height:10px}#mark{display:inline-block;width:16px;height:10px}</style>"
+            "<div id=box><span id=inl><i id=mark></i></span>"
+            "<span id=flt></span><div id=blk></div></div>",
+            &container);
+        doc->render(800);
+        const auto flt  = doc->root()->select_one("#flt")->get_placement();
+        const auto mark = doc->root()->select_one("#mark")->get_placement();
+        const auto blk  = doc->root()->select_one("#blk")->get_placement();
+        ok &= check(flt.y == 0_px, "float after inline content must align with the line box top");
+        ok &= check(mark.x == 30_px, "inline content before the float must reflow to the right of it");
+        ok &= check(blk.y == 20_px, "following block must keep its normal-flow position");
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";
