@@ -535,6 +535,7 @@ int main()
         "padding:calc(2px + 1%);margin-left:calc(-10px + 5px);border:calc(1px + 1px) solid}"
         "#font{font-size:calc(50% + 2px);line-height:calc(100% + 3px)}"
         "#metrics{font-size:calc(1ex + 2ch + 1px)}"
+        "#ex{font-size:1ex}#ch{font-size:8ch}#lhhost{font-size:20px;line-height:30px}#lh{font-size:1lh}"
         "#number{line-height:calc(1em / 10px)}"
         "#number span{font-size:10px}"
         "#bad{width:77px;width:calc(1px + 1)}"
@@ -546,10 +547,11 @@ int main()
         "background-size:calc(50% - 10px) max(10px,20%);background-position:calc(50% + 5px) 0}"
         "#gradient{width:200px;height:20px;background:linear-gradient(to right,red calc(50% - 10px),blue 100%)}"
         "</style><div id=host><div id=box></div><div id=font>x</div><div id=metrics></div>"
+        "<div id=ex></div><div id=ch></div>"
         "<div id=number><span>x</span></div>"
         "<div id=bad></div><div id=vars></div><div id=fallback></div><div id=cycle></div><div "
         "id=invalidvar></div></div>"
-        "<div id=background></div><div id=gradient></div>",
+        "<div id=background></div><div id=gradient></div><div id=lhhost><div id=lh></div></div>",
         &container);
     const auto box = doc->root()->select_one("#box");
     doc->render(300);
@@ -566,6 +568,13 @@ int main()
     const auto font_metrics_probe = doc->root()->select_one("#metrics");
     ok &= check(font_metrics_probe && near(font_metrics_probe->css().get_font_size().value(), 21),
                 "font-size calculations use parent x-height and character metrics, not just its font size");
+    const auto ex_probe = doc->root()->select_one("#ex");
+    const auto ch_probe = doc->root()->select_one("#ch");
+    const auto lh_probe = doc->root()->select_one("#lh");
+    ok &= check(ex_probe && ch_probe && lh_probe && near(ex_probe->css().get_font_size().value(), 10) &&
+                    near(ch_probe->css().get_font_size().value(), 40) &&
+                    near(lh_probe->css().get_font_size().value(), 30),
+                "non-expression font-size ex/ch/lh use parent font metrics");
     const auto number  = doc->root()->select_one("#number span");
     ok                &= check(number && near(number->css().line_height().computed_value.value(), 20),
                                "calculated unitless line height inherits as a multiplier");
@@ -696,6 +705,9 @@ int main()
         document::createFromString("<style>html{font-size:calc(1ex + 1ch + 4px)}</style>", &container);
     ok &= check(near(initial_metrics->root()->css().get_font_size().value(), 16),
                 "root font calculations use the initial font's actual x-height and character metrics");
+    const auto plain_root = document::createFromString("<style>html{font-size:1ex}</style>", &container);
+    ok &= check(near(plain_root->root()->css().get_font_size().value(), 8),
+                "root plain ex font-size uses the initial font's x-height");
     container.viewport_width = 400;
     const auto viewport_doc  = document::createFromString(
         "<style>body{margin:0}div{width:calc(100vw / 20px * 1em)}</style><div id=viewport></div>", &container);
