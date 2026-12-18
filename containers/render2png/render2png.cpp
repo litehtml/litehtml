@@ -271,6 +271,10 @@ namespace html2png
             std::stringstream ss;
             std::ifstream(path, std::ios::binary) >> ss.rdbuf();
             text = ss.str();
+            if(!text.empty())
+            {
+                baseurl = path;
+            }
         }
 
         void get_viewport(litehtml::position& viewport) const override
@@ -294,7 +298,7 @@ namespace html2png
         {
             if(basepath && *basepath)
             {
-                out = std::filesystem::path(basepath) / url;
+                out = std::filesystem::path(basepath).parent_path() / url;
             } else if(!m_base_path.empty())
             {
                 out = std::filesystem::path(m_base_path) / url;
