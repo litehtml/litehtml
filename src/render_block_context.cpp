@@ -79,7 +79,8 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                     child_top += collapsed - last_margin - el_margin_top;
                 }
 
-                pixel_t rw = 0_px;
+                pixel_t rw                = 0_px;
+                pixel_t auto_margin_width = child_width;
 
                 // Check if we need to move block to the next line
                 if(el->src_el()->is_replaced() || el->src_el()->is_block_formatting_context() ||
@@ -100,6 +101,7 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                     el_pos.container_width = child_size.render_width;
                     el_pos.el_margins      = el->get_margins();
                     auto new_pos           = fmt_ctx->place_to_left(el_pos);
+                    auto_margin_width      = new_pos.available_width;
                     if(new_pos.found)
                     {
                         child_top   = new_pos.top;
@@ -137,7 +139,8 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                     }
                 }
 
-                pixel_t auto_margin = el->calc_auto_margins(child_width, css().get_direction() == css_direction_rtl);
+                pixel_t auto_margin =
+                    el->calc_auto_margins(auto_margin_width, css().get_direction() == css_direction_rtl);
                 if(auto_margin != 0_px)
                 {
                     el->pos().x += auto_margin;
