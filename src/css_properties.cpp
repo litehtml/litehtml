@@ -660,20 +660,21 @@ void litehtml::css_properties::compute_font(const html_tag* el, const document::
     } else
     {
         font_metrics fm;
-        fm.x_height = fm.font_size = parent_sz;
+        if(el_parent)
+        {
+            fm = el_parent->css().get_font_metrics();
+        } else
+        {
+            font_description initial;
+            initial.family = doc->container()->get_default_font_name();
+            initial.size   = doc_font_size;
+            initial.weight = 400;
+            doc->get_font(initial, &fm);
+        }
+        // em in font-size resolves against the parent's computed size, which may differ from the rounded font metrics.
+        fm.font_size = parent_sz;
         if(sz.is_expression())
         {
-            if(el_parent)
-            {
-                fm = el_parent->css().get_font_metrics();
-            } else
-            {
-                font_description initial;
-                initial.family = doc->container()->get_default_font_name();
-                initial.size   = doc_font_size;
-                initial.weight = 400;
-                doc->get_font(initial, &fm);
-            }
             sz.resolve_units([&](float value, css_units unit) {
                 return !el_parent && unit == css_units_rem
                            ? (doc_font_size * value).value()
