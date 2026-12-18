@@ -5,11 +5,12 @@
 image comparison helpers. It is not a command-line executable.
 
 The renderer starts with a white background. Images and imported CSS are
-loaded from local files, resolving relative paths against the HTML file's
-directory or the supplied base path; it does not fetch network resources.
-Image loading reserves a stable ID per resolved path and decodes the local file
-synchronously. Layout and painting retrieve the image by ID; failed images keep
-their reserved ID and report zero dimensions.
+loaded from local files; URLs in the HTML resolve against the HTML file's
+directory or the supplied base path, while relative URLs inside an imported
+stylesheet resolve against that stylesheet's path. It does not fetch network
+resources. Image loading reserves a stable ID per resolved path and decodes
+the local file synchronously. Layout and painting retrieve the image by ID;
+failed images keep their reserved ID and report zero dimensions.
 
 ## Dependencies
 

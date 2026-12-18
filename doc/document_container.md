@@ -848,7 +848,7 @@ Transform the ```text``` parameter according the ```tt``` value:
 virtual void import_css(std::string& text, const std::string& url, std::string& baseurl);
 ```
 
-litehtml calls this function to load stylesheet. You have to download CSS file referred by **url** and **baseurl** parameters and copy content into **text** parameter.
+litehtml calls this function to load stylesheet. You have to download CSS file referred by **url** and **baseurl** parameters and copy content into **text** parameter. Set **baseurl** to the resolved URL of the loaded stylesheet so relative URLs inside it resolve against the stylesheet rather than the document.
 
 ### clipping
 
