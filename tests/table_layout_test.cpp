@@ -1211,6 +1211,32 @@ int main()
                     "<center> must center a child table while resetting its inner text-align");
     }
 
+    // Cleared floats stack vertically, so they contribute only the widest float to a cell's
+    // min-content width. A nested table after them must not widen a fixed-width outer table and
+    // must slide down beside the floats where it fits.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}table{border-spacing:0}td{padding:0}</style>"
+            "<table width=300 id=outer><tr><td>"
+            "<div style='float:left;clear:left;width:120px;height:1px'></div>"
+            "<div style='float:left;clear:left;width:100px;height:1px'></div>"
+            "<div style='float:left;clear:left;width:80px;height:1px'></div>"
+            "<div style='float:left;clear:left;width:60px;height:1px'></div>"
+            "<div style='float:left;clear:left;width:40px;height:1px'></div>"
+            "<div style='float:left;clear:left;width:20px;height:1px'></div>"
+            "<table id=inner><tr><td><div style='width:230px;height:30px'></div></td></tr></table>"
+            "</td></tr></table>",
+            &container);
+        doc->render(800);
+        const auto outer = doc->root()->select_one("#outer");
+        const auto inner = doc->root()->select_one("#inner");
+        ok &= check(outer && outer->get_placement().width == 300_px,
+                    "cleared floats must not widen a fixed-width table past its specified width");
+        ok &= check(inner && inner->get_placement().x == 60_px && inner->get_placement().y == 3_px,
+                    "a table after cleared floats must slide beside the first float row where it fits");
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";

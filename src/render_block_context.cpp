@@ -245,7 +245,14 @@ void litehtml::render_item_block_context::calc_intrinsic_size()
 
         if(el->css().get_float() == float_left || (el->css().get_float() == float_right && has_float))
         {
-            float_width_min += el->get_intrinsic_min_size().width;
+            // Floats wrap when the available width is too narrow, so a run of floats needs only
+            // its widest float for the min-content width. A float with 'clear' starts a new band.
+            float_width_min = std::max(float_width_min, el->get_intrinsic_min_size().width);
+            if(has_float && el->src_el()->css().get_clear() != clear_none)
+            {
+                m_intrinsic_max_size.width = std::max(m_intrinsic_max_size.width, float_width_max);
+                float_width_max            = 0_px;
+            }
             float_width_max += el->get_intrinsic_max_size().width;
             has_float        = true;
             continue;
