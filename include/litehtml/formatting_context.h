@@ -15,6 +15,7 @@ namespace litehtml
             pixel_t top;              // element top position
             pixel_t left;             // element left position
             pixel_t width;            // maximum width available for element
+            pixel_t available_width;  // line width between floats, excluding element margins
         };
 
         struct el_position

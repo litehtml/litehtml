@@ -357,9 +357,10 @@ litehtml::formatting_context::new_position litehtml::formatting_context::place_t
                 new_position pos;
                 pos.found    = was_changed;
                 pos.new_line = next_line;
-                pos.top      = pos_el.y - m_current_top - el_pos.el_margins.top;
-                pos.left     = pos_el.x - m_current_left - el_pos.el_margins.left;
-                pos.width    = min_right - max_left;
+                pos.top             = pos_el.y - m_current_top - el_pos.el_margins.top;
+                pos.left            = pos_el.x - m_current_left - el_pos.el_margins.left;
+                pos.width           = min_right - max_left;
+                pos.available_width = pos.width;
 
                 if(left_side)
                 {
@@ -376,7 +377,8 @@ litehtml::formatting_context::new_position litehtml::formatting_context::place_t
     }
     // position not found
     new_position pos;
-    pos.found = false;
+    pos.found           = false;
+    pos.available_width = el_pos.container_width;
     return pos;
 }
 
@@ -462,9 +464,10 @@ litehtml::formatting_context::new_position litehtml::formatting_context::place_t
                 new_position pos;
                 pos.found    = was_changed;
                 pos.new_line = next_line;
-                pos.top      = pos_el.y - m_current_top - el_pos.el_margins.top;
-                pos.left     = pos_el.x - m_current_left - el_pos.el_margins.left;
-                pos.width    = min_right - max_left;
+                pos.top             = pos_el.y - m_current_top - el_pos.el_margins.top;
+                pos.left            = pos_el.x - m_current_left - el_pos.el_margins.left;
+                pos.width           = min_right - max_left;
+                pos.available_width = pos.width;
 
                 if(left_side)
                 {
@@ -481,7 +484,8 @@ litehtml::formatting_context::new_position litehtml::formatting_context::place_t
     }
     // position not found
     new_position pos;
-    pos.found = false;
+    pos.found           = false;
+    pos.available_width = el_pos.container_width;
     return pos;
 }
 
