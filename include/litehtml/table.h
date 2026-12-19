@@ -265,7 +265,8 @@ namespace litehtml
         void add_cell(const std::shared_ptr<render_item>& el);
         bool is_rowspanned(int r, int c);
         void finish(table_layout layout = table_layout_auto);
-        // Widths specified on <col>/<colgroup> elements, one entry per column starting from the first one
+        // Widths specified on <col>/<colgroup> elements, one entry per column starting from the first one.
+        // A <colgroup> width is inherited by its child columns that have no width of their own.
         void set_column_widths(std::vector<css_length> widths, std::vector<bool> from_col = {},
                                std::vector<bool> collapsed = {})
         {

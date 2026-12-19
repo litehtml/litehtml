@@ -73,6 +73,45 @@ int main()
         ok &= check(a2->get_placement().width == 634_px, "the auto column must take the remaining width");
     }
 
+    // Automatic layout: a <col> or <colgroup> width competes with the cell width; the larger wins.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            std::string(page_style) +
+                "<style>table.auto{border-spacing:0}table.auto td{padding:0}</style>"
+                "<table class=auto id=t1><col style='width:96px'>"
+                "<tr><td id=c1 style='width:48px'></td></tr></table>"
+                "<table class=auto id=t2><colgroup style='width:96px'><col></colgroup>"
+                "<tr><td id=c2 style='width:48px'></td></tr></table>"
+                "<table class=auto id=t3><col style='width:48px'>"
+                "<tr><td id=c3 style='width:96px'></td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto t1  = doc->root()->select_one("#t1");
+        const auto c1  = doc->root()->select_one("#c1");
+        const auto t2  = doc->root()->select_one("#t2");
+        const auto c2  = doc->root()->select_one("#c2");
+        const auto t3  = doc->root()->select_one("#t3");
+        const auto c3  = doc->root()->select_one("#c3");
+        ok            &= check(t1 && c1 && t2 && c2 && t3 && c3, "the automatic column-width tables should exist");
+        if(t1 && c1)
+        {
+            ok &= check(t1->get_placement().width == 96_px && c1->get_placement().width == 96_px,
+                        "a <col> width wider than the cell width sets the column");
+        }
+        if(t2 && c2)
+        {
+            ok &= check(t2->get_placement().width == 96_px && c2->get_placement().width == 96_px,
+                        "a <colgroup> width wider than the cell width sets its auto-width child column");
+        }
+        if(t3 && c3)
+        {
+            ok &= check(t3->get_placement().width == 96_px && c3->get_placement().width == 96_px,
+                        "a cell width wider than the <col> width sets the column");
+        }
+    }
+
     // Fixed layout: a specified table width is divided between the first-row cells;
     // the remaining columns share the rest equally.
     {
@@ -114,6 +153,30 @@ int main()
         ok &= check(t2->get_placement().width == 200_px, "the fixed column table width is 200px");
         ok &= check(a2->get_placement().width == 50_px, "the <col> width overrides the cell width");
         ok &= check(b2->get_placement().width == 150_px, "the second column takes the remaining width");
+    }
+
+    // Fixed layout: a <colgroup> width is ignored when the group has child <col> elements.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            std::string(page_style) +
+                "<table class=fixed style='width:200px' id=t4>"
+                "<colgroup style='width:96px'><col></colgroup><col>"
+                "<tr><td id=c4 style='width:48px'></td><td id=d4></td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto t4  = doc->root()->select_one("#t4");
+        const auto c4  = doc->root()->select_one("#c4");
+        const auto d4  = doc->root()->select_one("#d4");
+        ok            &= check(t4 && c4 && d4, "the fixed column-group table should exist");
+        if(t4 && c4 && d4)
+        {
+            ok &= check(t4->get_placement().width == 200_px, "the fixed column-group table keeps its width");
+            ok &= check(c4->get_placement().width == 48_px,
+                        "fixed layout ignores a <colgroup> width when the group has child columns");
+            ok &= check(d4->get_placement().width == 152_px, "the remaining fixed column takes the rest");
+        }
     }
 
     // Fixed layout: cells after the first row do not change the column widths.
