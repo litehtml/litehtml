@@ -315,13 +315,19 @@ std::vector<litehtml::line_box_item> litehtml::render_item_inline_context::finis
         const pixel_t line_bottom = m_line_boxes.back().bottom();
         flush_pending_floats(line_bottom, self_size, fmt_ctx);
 
-        if(m_line_boxes.back().is_empty() && end_of_render)
+        const bool line_is_empty = m_line_boxes.back().is_empty();
+        if(line_is_empty && end_of_render)
         {
             // remove the last empty line
             m_line_boxes.pop_back();
         } else
         {
-            m_max_line_width = std::max(m_max_line_width, m_line_boxes.back().min_width());
+            pixel_t line_width = m_line_boxes.back().min_width();
+            if(!line_is_empty)
+            {
+                line_width = std::max(0_px, line_width + m_line_boxes.back().first_line_indent());
+            }
+            m_max_line_width = std::max(m_max_line_width, line_width);
         }
     }
     return ret;
@@ -372,6 +378,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
 
     pixel_t first_line_margin = 0_px;
     pixel_t text_indent       = 0_px;
+    pixel_t line_width_indent = 0_px;
     if(m_line_boxes.empty())
     {
         if(src_el()->css().get_list_style_type() != list_style_type_none &&
@@ -384,6 +391,10 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
         {
             text_indent = src_el()->css().get_text_indent().calc_percent(
                 src_el()->tag() == _button_ ? self_size.render_width : self_size.width);
+            if(!src_el()->css().get_text_indent().has_percentage())
+            {
+                line_width_indent = text_indent;
+            }
         }
     }
 
@@ -416,6 +427,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
     }
 
     // Add items returned by finish_last_box function into the new line
+    m_line_boxes.back().set_first_line_indent(line_width_indent);
     m_line_boxes.back().items().reserve(items.size() + 1);
     for(auto& it : items)
     {

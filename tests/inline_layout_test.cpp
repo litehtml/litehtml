@@ -599,6 +599,55 @@ int main()
         }
     }
 
+    // The width returned by document::render() drives render2png's best-fit second pass. It must
+    // include absolute first-line text-indent, but not percentage values, and must clamp negative
+    // indents at zero. Re-rendering at that width must keep the float's first-line indent.
+    {
+        struct render_width_case
+        {
+            const char* indent;
+            pixel_t     width;
+        };
+        const render_width_case cases[] = {
+            {"100px", 150_px},
+            {"-20px", 30_px},
+            {"-100px", 0_px},
+            {"50%", 50_px},
+        };
+        for(const auto& test_case : cases)
+        {
+            grid_test_container container;
+            const std::string    html =
+                "<!doctype html><style>body{margin:0}#f{float:left;text-indent:" +
+                std::string(test_case.indent) +
+                "}#b{display:inline-block;width:50px;height:20px}</style>"
+                "<div id=f><span id=b></span></div>";
+            const auto doc   = document::createFromString(html, &container);
+            const auto width = doc->render(800);
+            ok &= check(width == test_case.width,
+                        std::string("rendered width for text-indent ") + test_case.indent + " is wrong");
+            if(width > 0_px)
+            {
+                doc->render(width);
+                const auto f = doc->root()->select_one("#f");
+                const auto b = doc->root()->select_one("#b");
+                ok &= check(f && b, "rendered width text-indent test elements missing");
+                if(f && b)
+                {
+                    ok &= check(f->get_placement().width == test_case.width,
+                                std::string("re-rendering at the returned width changes text-indent ") +
+                                    test_case.indent);
+                    if(test_case.width == 150_px)
+                    {
+                        ok &= check(b->get_placement().x == 100_px,
+                                    "the first inline child must keep the positive text-indent after "
+                                    "best-fit re-render");
+                    }
+                }
+            }
+        }
+    }
+
     // text-indent applies to the first formatted line only; a forced break starts an unindented line.
     {
         grid_test_container container;
