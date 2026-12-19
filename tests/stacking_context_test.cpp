@@ -1203,5 +1203,104 @@ int main()
                     "without transforms every clip region keeps depth 0");
     }
 
+    // CSS 2.1 11.2: a descendant of a hidden element restores visibility and is painted and hit-tested.
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#hidden{width:60px;height:60px;background:#ff0000;visibility:hidden}"
+            "#shown{width:20px;height:20px;background:#0000ff;visibility:visible}</style>"
+            "<div id=hidden><div id=shown></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills == std::vector<web_color>{web_color(0, 0, 255)},
+                    "only the visible descendant of a hidden block may paint");
+        ok &= check(hover_id(doc, 5, 5) == "shown", "a visible descendant of a hidden block must be hit-testable");
+        ok &= check(hover_id(doc, 50, 50) != "hidden", "a hidden block must not be hit-tested itself");
+    }
+
+    // The visibility override also works inside an inline formatting context.
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#hidden{background:#ff0000;visibility:hidden}"
+            "#shown{background:#00ff00;visibility:visible}</style>"
+            "<div id=hidden><span id=shown>X</span></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills == std::vector<web_color>{web_color(0, 255, 0)},
+                    "a visible inline descendant of a hidden inline parent may paint its background");
+        ok &= check(hover_id(doc, 2, 2) == "shown",
+                    "a visible inline descendant of a hidden inline parent must be hit-testable");
+    }
+
+    // A hidden stacking context still paints visible descendants inside its opacity layer.
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#page{position:relative;width:100px;height:100px}"
+            "#hidden{position:absolute;left:10px;top:10px;width:50px;height:50px;background:#ff0000;"
+            "visibility:hidden;opacity:0.5}"
+            "#shown{width:20px;height:20px;background:#0000ff;visibility:visible}</style>"
+            "<div id=page><div id=hidden><div id=shown></div></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills == std::vector<web_color>{web_color(0, 0, 255)} &&
+                        container.opacity_pushes == std::vector<float>{0.5f} &&
+                        container.fill_depths == std::vector<int>{1},
+                    "a visible descendant of a hidden opacity element paints inside the element's layer");
+        ok &= check(hover_id(doc, 15, 15) == "shown",
+                    "a visible descendant of a hidden positioned element must be hit-testable");
+        ok &= check(hover_id(doc, 55, 55) != "hidden",
+                    "a hidden positioned element must not be hit-tested itself");
+    }
+
+    // visibility:collapse removes table columns from painting (CSS 2.1 17.5.5).
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#table{display:table;table-layout:fixed;border-spacing:0}"
+            "#col{display:table-column;visibility:collapse}"
+            "#row{display:table-row}"
+            "#cell{display:table-cell;width:50px;height:40px;background:#ff0000}</style>"
+            "<div id=table><div id=col></div><div id=row><div id=cell></div></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills.empty(), "a cell in a collapsed column must not be painted");
+        const auto cell = doc->root()->select_one("#cell");
+        ok &= check(cell && cell->get_placement().width == 0_px && cell->get_placement().height == 40_px,
+                    "a collapsed column takes no width while the row keeps the cell's height");
+        ok &= check(hover_id(doc, 5, 5) != "cell", "a cell in a collapsed column must not be hit-tested");
+    }
+
+    // A hidden row or cell still paints its visibility:visible descendants.
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}table{border-spacing:0}"
+            "td{padding:0;width:20px;height:20px}"
+            "tr.hidden{visibility:hidden}"
+            "td.visible{visibility:visible;background:#00ff00}"
+            "td.hidden{visibility:hidden;background:#ff0000}"
+            "span.mark{display:inline-block;width:10px;height:10px;background:#0000ff;visibility:visible}</style>"
+            "<table><tr class=hidden><td class=visible id=v></td>"
+            "<td class=hidden id=h><span class=mark id=s></span></td></tr></table>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills == std::vector<web_color>{web_color(0, 255, 0), web_color(0, 0, 255)},
+                    "a hidden row and cell must paint visible-override cells and descendants");
+        ok &= check(hover_id(doc, 5, 5) == "v", "a visible cell in a hidden row must be hit-testable");
+        ok &= check(hover_id(doc, 25, 12) == "s",
+                    "a visible descendant of a hidden cell must be hit-testable");
+        ok &= check(hover_id(doc, 35, 15) != "h", "a hidden cell must not be hit-tested itself");
+    }
+
     return ok ? 0 : 1;
 }
