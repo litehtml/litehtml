@@ -6,6 +6,8 @@
 #include "internal.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <set>
 #include "html_tag.h"
 #include "document.h"
@@ -206,6 +208,53 @@ namespace litehtml
             default:
                 return std::nullopt;
             }
+        }
+
+        int parse_css_integer_clamped(const css_token& token)
+        {
+            if(token.repr.empty())
+            {
+                const auto value = static_cast<double>(token.n.number);
+                if(!std::isfinite(value))
+                {
+                    return value < 0 ? std::numeric_limits<int>::min() : std::numeric_limits<int>::max();
+                }
+                if(value <= static_cast<double>(std::numeric_limits<int>::min()))
+                {
+                    return std::numeric_limits<int>::min();
+                }
+                if(value >= static_cast<double>(std::numeric_limits<int>::max()))
+                {
+                    return std::numeric_limits<int>::max();
+                }
+                return static_cast<int>(value);
+            }
+
+            const auto& repr     = token.repr;
+            size_t      pos      = 0;
+            const bool  negative = repr[pos] == '-';
+            if(repr[pos] == '+' || repr[pos] == '-')
+            {
+                ++pos;
+            }
+            const auto limit =
+                negative ? static_cast<std::uint64_t>(std::numeric_limits<int>::max()) + 1
+                         : static_cast<std::uint64_t>(std::numeric_limits<int>::max());
+            std::uint64_t value = 0;
+            for(; pos < repr.size(); ++pos)
+            {
+                const auto digit = static_cast<unsigned>(repr[pos] - '0');
+                if(value > (limit - digit) / 10)
+                {
+                    return negative ? std::numeric_limits<int>::min() : std::numeric_limits<int>::max();
+                }
+                value = value * 10 + digit;
+            }
+            if(negative)
+            {
+                return value == limit ? std::numeric_limits<int>::min() : -static_cast<int>(value);
+            }
+            return static_cast<int>(value);
         }
     } // namespace
 
@@ -924,10 +973,15 @@ namespace litehtml
 
         // auto | <integer>  https://developer.mozilla.org/en-US/docs/Web/CSS/z-index#formal_syntax
         case _z_index_:
+            if(ident == "auto")
             {
-                constexpr auto auto_val = split_css_values<1>("auto");
-                return add_length_property(name, val, auto_val, f_integer, important);
+                add_parsed_property(name, property_value(std::optional<int>{}, important));
+            } else if(val.type == NUMBER && val.n.number_type == css_number_integer)
+            {
+                add_parsed_property(name,
+                                    property_value(std::optional<int>{parse_css_integer_clamped(val)}, important));
             }
+            break;
 
         // <opacity-value> = <number> | <percentage>
         // https://drafts.csswg.org/css-color-4/#propdef-opacity
