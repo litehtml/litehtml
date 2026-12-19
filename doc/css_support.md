@@ -1028,6 +1028,11 @@ together exceed the available space. Content that does not fit a fixed column
 overflows or wraps according to the cell's own `overflow`/`white-space`.
 An auto-width table falls back to the automatic layout algorithm.
 
+In automatic layout, non-`auto` widths on `<col>` and `<colgroup>` elements contribute to
+the column width alongside a cell's specified width; the larger width wins. A `<colgroup>`
+width applies to its child columns that do not define a width of their own. Fixed layout
+ignores column-group widths.
+
 Tests: [css21/fixed-table-layout-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/fixed-table-layout-001.htm),
 [css21/fixed-table-layout-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/fixed-table-layout-004.htm),
 [css21/fixed-table-layout-006.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/fixed-table-layout-006.htm),

@@ -918,20 +918,25 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
             add_columns(el, el->src_el()->css().get_width(), true);
         } else if(el->src_el()->css().get_display() == display_table_column_group)
         {
-            const int group_first_column = column_index;
-            bool      has_columns        = false;
+            const int  group_first_column = column_index;
+            bool       has_columns        = false;
+            const auto group_width        = el->src_el()->css().get_width();
             for(const auto& col : el->children())
             {
                 if(col->src_el()->css().get_display() == display_table_column)
                 {
                     has_columns = true;
-                    add_columns(col, col->src_el()->css().get_width(), true);
+                    // A column-group width applies to child columns without their own width. It is
+                    // not a column width in fixed layout, so only a <col> width sets from_col.
+                    const auto& col_width = col->src_el()->css().get_width();
+                    const bool  from_col  = !col_width.is_predefined();
+                    add_columns(col, from_col ? col_width : group_width, from_col);
                 }
             }
             if(!has_columns)
             {
                 // A column-group width is not a column width in fixed layout.
-                add_columns(el, el->src_el()->css().get_width(), false);
+                add_columns(el, group_width, false);
             }
             if(column_index > group_first_column)
             {

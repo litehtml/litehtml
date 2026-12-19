@@ -49,6 +49,31 @@ namespace
                                          litehtml::display_table_header_group, litehtml::display_table_footer_group);
     }
 
+    // A <col>/<colgroup> width competes with a cell width in automatic layout. The larger
+    // comparable width wins; mixed units and expressions keep the cell's existing precedence.
+    bool width_exceeds(const litehtml::css_length& candidate, litehtml::pixel_t candidate_offset,
+                       const litehtml::css_length& current, litehtml::pixel_t current_offset)
+    {
+        if(candidate.is_predefined())
+        {
+            return false;
+        }
+        if(current.is_predefined())
+        {
+            return true;
+        }
+        if(candidate.is_expression() || current.is_expression() ||
+           candidate.has_percentage() != current.has_percentage())
+        {
+            return false;
+        }
+        if(candidate.has_percentage())
+        {
+            return candidate.val() > current.val();
+        }
+        return candidate.val() + candidate_offset.value() > current.val() + current_offset.value();
+    }
+
     // One side of a collapsed border, won by the widest border of the meeting table parts.
     struct collapsed_border
     {
@@ -344,16 +369,19 @@ void litehtml::table_grid::finish(table_layout layout)
             }
         }
 
-        // The width of a <col> is used when none of the cells in its column specifies one
+        // CSS 2.1 17.5.2.2: a column's width contributes to its minimum width, so a <col> or
+        // <colgroup> width that is wider than a cell's specified width still applies.
         for(int col = 0; col < m_cols_count && col < static_cast<int>(m_column_widths.size()); col++)
         {
             if(column_collapsed(col))
             {
                 continue;
             }
-            if(m_columns[col].css_width.is_predefined())
+            if(width_exceeds(m_column_widths[col], 0_px, m_columns[col].css_width, m_columns[col].css_width_offset))
             {
-                m_columns[col].css_width = m_column_widths[col];
+                m_columns[col].css_width        = m_column_widths[col];
+                m_columns[col].width_from_cell  = false;
+                m_columns[col].css_width_offset = 0_px;
             }
         }
     }
