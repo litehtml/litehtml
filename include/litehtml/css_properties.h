@@ -51,7 +51,7 @@ namespace litehtml
         visibility       m_visibility  = visibility_visible;
         appearance       m_appearance  = appearance_none;
         box_sizing       m_box_sizing  = box_sizing_content_box;
-        css_length       m_z_index     = 0;
+        std::optional<int> m_z_index; // nullopt means auto
         float            m_opacity     = 1.0f;
         // 2D CSS transform operations; an empty list is transform:none.
         transform_vector        m_transform;
@@ -229,7 +229,7 @@ namespace litehtml
 
         bool z_index_is_auto() const
         {
-            return m_z_index.is_predefined();
+            return !m_z_index.has_value();
         }
 
         float get_opacity() const;
@@ -609,12 +609,12 @@ namespace litehtml
 
     inline int css_properties::get_z_index() const
     {
-        return static_cast<int>(m_z_index.val());
+        return m_z_index.value_or(0);
     }
 
     inline void css_properties::set_z_index(int mZIndex)
     {
-        m_z_index.set_value(static_cast<float>(mZIndex), css_units_none);
+        m_z_index = mZIndex;
     }
 
     inline float css_properties::get_opacity() const

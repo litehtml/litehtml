@@ -403,7 +403,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     doc->cvt_units(m_css_offsets.top, m_font_metrics, 0_px);
     doc->cvt_units(m_css_offsets.bottom, m_font_metrics, 0_px);
 
-    m_z_index = el->get_property<css_length>(_z_index_, false, _auto, offset(m_z_index));
+    m_z_index =
+        el->get_property<std::optional<int>>(_z_index_, false, std::optional<int>{}, offset(m_z_index));
     // The computed value of opacity is clamped to [0, 1]. https://drafts.csswg.org/css-color-4/#propdef-opacity
     m_opacity   = std::clamp(el->get_property<float>(_opacity_, false, 1.0f, offset(m_opacity)), 0.0f, 1.0f);
     m_transform = el->get_property<transform_vector>(_transform_, false, {}, offset(m_transform));
@@ -1135,7 +1136,7 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("box_decoration_break",
                      css_values(box_decoration_break_strings).value_by_index(m_box_decoration_break));
     ret.emplace_back("container_type", css_values(container_type_strings).value_by_index(m_container_type));
-    ret.emplace_back("z_index", m_z_index.to_string());
+    ret.emplace_back("z_index", m_z_index ? std::to_string(*m_z_index) : "auto");
     ret.emplace_back("opacity", std::to_string(m_opacity));
     ret.emplace_back("fill", m_fill.to_string());
     ret.emplace_back("vertical_align", css_values(vertical_align_strings).value_by_index(m_vertical_align));
@@ -1204,7 +1205,7 @@ std::string litehtml::css_properties::layout_signature() const
     add_int("overflow_x", static_cast<int>(m_overflow_x));
     add_int("overflow_y", static_cast<int>(m_overflow_y));
     add_int("container_type", static_cast<int>(m_container_type));
-    add("z_index", m_z_index.to_string());
+    add("z_index", m_z_index ? std::to_string(*m_z_index) : "auto");
     add_int("transform_count", static_cast<int>(m_transform.size()));
     for(const auto& op : m_transform)
     {

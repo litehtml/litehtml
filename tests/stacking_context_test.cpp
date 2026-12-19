@@ -5,6 +5,7 @@
 #include <cmath>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -132,6 +133,62 @@ int main()
                         "positioned paint order follows z-index and tree order across repeated layouts");
             ok &= check(hover_id(doc, 10, 10) == "last", "later equal-z positioned sibling wins hit-testing");
         }
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}.page{position:relative;width:80px;height:80px}"
+            ".box{position:absolute;left:0;top:0;width:80px;height:80px}</style>"
+            "<div class=page>"
+            "<div id=max class=box style='background:#00ff00;z-index:2147483647'></div>"
+            "<div id=below class=box style='background:#ff0000;z-index:2147483646'></div>"
+            "<div id=low class=box style='background:#0000ff;z-index:100'></div>"
+            "<div id=clamped class=box style='z-index:2147483648'></div>"
+            "<div id=plus class=box style='z-index:+2147483647'></div>"
+            "<div id=neg class=box style='z-index:-2147483646'></div>"
+            "<div id=floor class=box style='z-index:-2147483648'></div>"
+            "<div id=underflow class=box style='z-index:-2147483649'></div>"
+            "<div id=auto class=box style='z-index:auto'></div>"
+            "<div id=zero class=box style='z-index:0'></div>"
+            "</div>",
+            &container);
+        doc->render(800);
+        container.fills.clear();
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills ==
+                        std::vector<web_color>{web_color(0, 0, 255), web_color(255, 0, 0), web_color(0, 255, 0)},
+                    "32-bit z-index values preserve exact order above lower z-index boxes");
+
+        const auto max_el       = doc->root()->select_one("#max");
+        const auto below_el     = doc->root()->select_one("#below");
+        const auto clamped_el   = doc->root()->select_one("#clamped");
+        const auto plus_el      = doc->root()->select_one("#plus");
+        const auto neg_el       = doc->root()->select_one("#neg");
+        const auto floor_el     = doc->root()->select_one("#floor");
+        const auto underflow_el = doc->root()->select_one("#underflow");
+        const auto auto_el      = doc->root()->select_one("#auto");
+        const auto zero_el      = doc->root()->select_one("#zero");
+        const auto max_int      = std::numeric_limits<int>::max();
+        const auto min_int      = std::numeric_limits<int>::min();
+        ok &= check(max_el && max_el->css().get_z_index() == max_int && !max_el->css().z_index_is_auto(),
+                    "z-index maximum integer is preserved");
+        ok &= check(below_el && below_el->css().get_z_index() == max_int - 1,
+                    "z-index maximum integer minus one is preserved");
+        ok &= check(clamped_el && clamped_el->css().get_z_index() == max_int,
+                    "z-index above the signed 32-bit range clamps to the maximum");
+        ok &= check(plus_el && plus_el->css().get_z_index() == max_int,
+                    "z-index maximum integer with a plus sign is preserved");
+        ok &= check(neg_el && neg_el->css().get_z_index() == -2147483646,
+                    "negative z-index near the minimum is preserved");
+        ok &= check(floor_el && floor_el->css().get_z_index() == min_int,
+                    "z-index minimum integer is preserved");
+        ok &= check(underflow_el && underflow_el->css().get_z_index() == min_int,
+                    "z-index below the signed 32-bit range clamps to the minimum");
+        ok &= check(auto_el && auto_el->css().z_index_is_auto() && auto_el->css().get_z_index() == 0,
+                    "z-index auto remains distinct from zero");
+        ok &= check(zero_el && !zero_el->css().z_index_is_auto() && zero_el->css().get_z_index() == 0,
+                    "z-index zero remains an explicit stacking value");
     }
 
     for(const auto* layout : {"flex", "grid"})
