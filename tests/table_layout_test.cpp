@@ -1237,6 +1237,49 @@ int main()
                     "a table after cleared floats must slide beside the first float row where it fits");
     }
 
+    // An absolutely positioned auto-sized box inside a table cell gets its initial layout.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}table{border-spacing:0}td{padding:0}"
+            "#abs{position:absolute;top:0;left:0}#inner{width:50px;height:30px}</style>"
+            "<table><tr><td><div id=abs><div id=inner></div></div></td></tr></table>",
+            &container);
+        doc->render(800);
+        const auto abs   = doc->root()->select_one("#abs");
+        const auto inner = doc->root()->select_one("#inner");
+        ok &= check(abs && inner, "the positioned cell descendants should exist");
+        if(abs && inner)
+        {
+            ok &= check(abs->get_placement().width == 50_px && abs->get_placement().height == 30_px,
+                        "an auto-sized positioned child of a table cell must be laid out");
+            ok &= check(inner->get_placement().width == 50_px && inner->get_placement().height == 30_px,
+                        "the content of a positioned child of a table cell must be laid out");
+        }
+    }
+
+    // CSS 2.1 9.7 / 17.2.1: an absolutely positioned table-internal display is blockified and
+    // wrapped by the table fixup, but its nested table content must still be laid out.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#table{display:table;table-layout:fixed}"
+            "#test{display:table-row-group;position:absolute;top:0}"
+            "#row{display:table-row}#cell{display:table-cell;width:96px;height:96px}</style>"
+            "<div id=table><div id=test><div id=row><div id=cell></div></div></div></div>",
+            &container);
+        doc->render(800);
+        const auto cell = doc->root()->select_one("#cell");
+        ok &= check(cell != nullptr, "the nested table cell should exist");
+        if(cell)
+        {
+            ok &= check(cell->get_placement().width == 96_px && cell->get_placement().height == 96_px,
+                        "a positioned table-row-group's nested cell must be laid out");
+            ok &= check(cell->get_placement().y == 0_px,
+                        "the positioned table-row-group must stay at the top of the page");
+        }
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";
