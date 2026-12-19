@@ -365,8 +365,10 @@ litehtml::pixel_t litehtml::line_box_item::get_rendered_min_width() const
 
 void litehtml::line_box_item::y_shift(pixel_t shift)
 {
-    // An inline element is moved by its start and continuation boxes; the end box follows them.
-    if(is_inline_part() && m_state.get<inline_box>().type == type_inline_end)
+    // Inline elements record one box per line fragment; line_box::y_shift moves those fragment
+    // boxes directly. Shifting the element would move the boxes of every line once per line box,
+    // making wrapped inline backgrounds drift (seen in table cells with baseline alignment).
+    if(is_inline_part())
     {
         return;
     }
@@ -1230,6 +1232,13 @@ void litehtml::line_box::y_shift(pixel_t shift)
     for(auto& el : m_items)
     {
         el.y_shift(shift);
+    }
+    for(auto& box : m_inline_boxes)
+    {
+        if(position* inline_box = box.element->inline_box_at(box.index))
+        {
+            inline_box->y += shift;
+        }
     }
 }
 
