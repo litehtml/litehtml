@@ -759,7 +759,8 @@ Tests: [css-1-line-height.htm](https://github.com/litehtml/litehtml-tests/blob/m
 Tests: [css21/text-align-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-align-001.htm).
 
 #### `text-indent`
-✅ Supported — `<length-percentage>`.
+✅ Supported — `<length-percentage>`. Applies to the first formatted line only; the first line of
+an anonymous block is affected only when that block is the first child of its parent element.
 
 Tests: [css21/text-indent-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-indent-004.htm).
 

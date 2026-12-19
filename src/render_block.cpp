@@ -156,6 +156,20 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
         new_children.reserve(m_children.size());
         inlines.reserve(m_children.size());
         bool not_ws_added = false;
+        // CSS 2.1 16.1: an anonymous block's first line gets text-indent only when the block is
+        // its parent's first child, so later wrappers must not inherit the parent's indent.
+        const auto make_anonymous_block = [&](bool first_child) {
+            auto anon_el =
+                std::make_shared<html_tag>(src_el(), first_child ? "display: block" : "display: block; text-indent: 0");
+            auto anon_ri = std::make_shared<render_item_block>(anon_el);
+            anon_ri->children().reserve(inlines.size());
+            for(const auto& inl : inlines)
+            {
+                anon_ri->add_child(inl);
+            }
+            anon_ri->parent(ret);
+            return anon_ri;
+        };
         for(auto& el : m_children)
         {
             if(el->src_el()->is_inline())
@@ -174,17 +188,8 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
             {
                 if(not_ws_added)
                 {
-                    auto anon_el = std::make_shared<html_tag>(src_el());
-                    auto anon_ri = std::make_shared<render_item_block>(anon_el);
-                    anon_ri->children().reserve(inlines.size());
-                    for(const auto& inl : inlines)
-                    {
-                        anon_ri->add_child(inl);
-                    }
-
+                    new_children.push_back(make_anonymous_block(new_children.empty()));
                     not_ws_added = false;
-                    new_children.push_back(anon_ri);
-                    anon_ri->parent(ret);
                 }
                 el->parent(ret);
                 new_children.push_back(std::move(el));
@@ -193,16 +198,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
         }
         if(!inlines.empty() && not_ws_added)
         {
-            auto anon_el = std::make_shared<html_tag>(src_el());
-            auto anon_ri = std::make_shared<render_item_block>(anon_el);
-            anon_ri->children().reserve(inlines.size());
-            for(const auto& inl : inlines)
-            {
-                anon_ri->add_child(inl);
-            }
-
-            new_children.push_back(anon_ri);
-            anon_ri->parent(ret);
+            new_children.push_back(make_anonymous_block(new_children.empty()));
         }
         ret->children() = std::move(new_children);
     }
