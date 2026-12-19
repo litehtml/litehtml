@@ -898,13 +898,16 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
 
     std::vector<css_length> column_widths;
     std::vector<bool>       column_widths_from_col;
+    std::vector<bool>       column_collapsed;
     m_column_group_areas.clear();
     m_column_areas.clear();
     int  column_index = 0;
     auto add_columns  = [&](const std::shared_ptr<render_item>& el, const css_length& width, bool from_col) {
-        const int span = std::max(1, atoi(el->src_el()->get_attr("span", "1")));
+        const int  span      = std::max(1, atoi(el->src_el()->get_attr("span", "1")));
+        const bool collapsed = el->src_el()->css().get_visibility() == visibility_collapse;
         column_widths.insert(column_widths.end(), span, width);
         column_widths_from_col.insert(column_widths_from_col.end(), span, from_col);
+        column_collapsed.insert(column_collapsed.end(), span, collapsed);
         m_column_areas.push_back({std::static_pointer_cast<render_item_table_part>(el), 0, 0, column_index, span});
         column_index += span;
     };
@@ -937,7 +940,8 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
             }
         }
     }
-    m_grid->set_column_widths(std::move(column_widths), std::move(column_widths_from_col));
+    m_grid->set_column_widths(std::move(column_widths), std::move(column_widths_from_col),
+                              std::move(column_collapsed));
 
     m_grid->finish(src_el()->css().get_table_layout());
 
@@ -996,14 +1000,11 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
 
     for(auto& caption : m_grid->captions())
     {
-        if(!caption->is_visible())
-        {
-            continue;
-        }
-        if(flag == draw_block)
+        if(flag == draw_block && caption->is_visible())
         {
             caption->src_el()->draw(hdc, pos.x, pos.y, clip, parent_clipping, caption);
         }
+        // A hidden caption still has its subtree walked for descendants that restore visibility.
         caption->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, parent_clipping, abs_clipping,
                                child_fixed_clipping);
     }
@@ -1039,19 +1040,22 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
 
     for(int row = 0; row < m_grid->rows_count(); row++)
     {
-        const bool row_visible = m_grid->row(row).el_row->is_visible();
+        const auto& row_el        = m_grid->row(row).el_row;
+        const bool  row_collapsed = row_el && row_el->src_el()->css().get_visibility() == visibility_collapse;
         for(int col = 0; col < m_grid->cols_count(); col++)
         {
             table_cell* cell = m_grid->cell(col, row);
-            if(cell->el && row_visible && cell->el->is_visible())
+            if(!cell->el || row_collapsed || cell_in_collapsed_columns(col, cell->colspan))
             {
-                if(flag == draw_block && !cell_is_transparent(*cell))
-                {
-                    cell->el->src_el()->draw(hdc, pos.x, pos.y, clip, child_clipping, cell->el);
-                }
-                cell->el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_clipping,
-                                        child_abs_clipping, child_fixed_clipping);
+                continue;
             }
+            if(flag == draw_block && cell->el->is_visible() && !cell_is_transparent(*cell))
+            {
+                cell->el->src_el()->draw(hdc, pos.x, pos.y, clip, child_clipping, cell->el);
+            }
+            // A hidden cell still paints descendants that restore visibility (CSS 2.1 11.2).
+            cell->el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_clipping,
+                                    child_abs_clipping, child_fixed_clipping);
         }
     }
 }
@@ -1079,6 +1083,27 @@ bool litehtml::render_item_table::cell_is_transparent(const table_cell& cell) co
     }
     // A cell with visibility:hidden is considered to have no visible content.
     return !cell.el->is_visible() || is_empty_cell(*cell.el);
+}
+
+bool litehtml::render_item_table::cell_in_collapsed_columns(int col, int colspan) const
+{
+    if(!m_grid || colspan <= 0)
+    {
+        return false;
+    }
+    const int last_col = std::min(col + colspan, m_grid->cols_count());
+    if(col >= last_col)
+    {
+        return false;
+    }
+    for(int c = col; c < last_col; c++)
+    {
+        if(!m_grid->column_collapsed(c))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void litehtml::render_item_table::fill_part_paint_boxes(const part_paint_area& area, pixel_t top_offset)
@@ -1113,7 +1138,7 @@ void litehtml::render_item_table::fill_part_paint_boxes(const part_paint_area& a
         for(int col = first_column; col < last_column; col++)
         {
             const table_cell* cell = m_grid->cell(col, row);
-            if(!cell->el || cell_is_transparent(*cell))
+            if(!cell->el || cell_in_collapsed_columns(col, cell->colspan) || cell_is_transparent(*cell))
             {
                 continue;
             }
@@ -1173,7 +1198,7 @@ std::shared_ptr<litehtml::element> litehtml::render_item_table::get_child_by_poi
                 });
             }
         }
-        if(!ret && flag == draw_block && child->is_point_inside(child_x, child_y))
+        if(!ret && flag == draw_block && child->is_visible() && child->is_point_inside(child_x, child_y))
         {
             if(!check || check(child))
             {
@@ -1188,11 +1213,12 @@ std::shared_ptr<litehtml::element> litehtml::render_item_table::get_child_by_poi
     {
         for(int row = m_grid->rows_count() - 1; row >= 0 && !ret; row--)
         {
-            const bool row_visible = m_grid->row(row).el_row->is_visible();
+            const auto& row_el        = m_grid->row(row).el_row;
+            const bool  row_collapsed = row_el && row_el->src_el()->css().get_visibility() == visibility_collapse;
             for(int col = m_grid->cols_count() - 1; col >= 0 && !ret; col--)
             {
                 table_cell* cell = m_grid->cell(col, row);
-                if(cell->el && row_visible && cell->el->is_visible())
+                if(cell->el && !row_collapsed && !cell_in_collapsed_columns(col, cell->colspan))
                 {
                     try_child(cell->el, local_x + get_scroll_left(), local_y + get_scroll_top());
                 }
@@ -1202,10 +1228,7 @@ std::shared_ptr<litehtml::element> litehtml::render_item_table::get_child_by_poi
 
     for(auto caption = m_grid->captions().rbegin(); caption != m_grid->captions().rend() && !ret; ++caption)
     {
-        if((*caption)->is_visible())
-        {
-            try_child(*caption, local_x, local_y);
-        }
+        try_child(*caption, local_x, local_y);
     }
 
     return ret;

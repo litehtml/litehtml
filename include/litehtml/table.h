@@ -254,6 +254,8 @@ namespace litehtml
         // True when the matching m_column_widths entry comes from a <col> element
         // rather than a <colgroup>. Fixed layout gives <col> widths priority.
         std::vector<bool> m_column_widths_from_col;
+        // True when the corresponding column has visibility: collapse (CSS 2.1 17.5.5).
+        std::vector<bool> m_collapsed_columns;
         // The first row of the row group that the next begin_row() call belongs to
         int m_row_group_start = 0;
 
@@ -264,10 +266,18 @@ namespace litehtml
         bool is_rowspanned(int r, int c);
         void finish(table_layout layout = table_layout_auto);
         // Widths specified on <col>/<colgroup> elements, one entry per column starting from the first one
-        void set_column_widths(std::vector<css_length> widths, std::vector<bool> from_col = {})
+        void set_column_widths(std::vector<css_length> widths, std::vector<bool> from_col = {},
+                               std::vector<bool> collapsed = {})
         {
             m_column_widths          = std::move(widths);
             m_column_widths_from_col = std::move(from_col);
+            m_collapsed_columns      = std::move(collapsed);
+        }
+
+        // CSS 2.1 17.5.5: a collapsed column takes no width and the contents of its cells are clipped.
+        bool column_collapsed(int c) const
+        {
+            return c >= 0 && c < static_cast<int>(m_collapsed_columns.size()) && m_collapsed_columns[c];
         }
 
         table_cell*   cell(int t_col, int t_row);

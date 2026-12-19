@@ -1280,6 +1280,75 @@ int main()
         }
     }
 
+    // CSS 2.1 17.5.5: a visibility:collapse column takes no width; auto-width tables shrink and
+    // fixed-width tables give the freed space to the remaining columns.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}"
+            ".t{display:table;border-spacing:0}"
+            ".fixed{display:table;table-layout:fixed;width:300px;border-spacing:0}"
+            ".col{display:table-column;visibility:collapse;width:100px}"
+            ".cg{display:table-column-group;visibility:collapse;width:100px}"
+            ".r{display:table-row}"
+            ".c{display:table-cell;width:50px;height:40px}</style>"
+            "<div class=t id=t1><div class=col></div>"
+            "<div class=r><div class=c id=a1></div><div class=c id=a2></div></div></div>"
+            "<div class=t id=t2><div class=cg></div>"
+            "<div class=r><div class=c id=b1></div></div></div>"
+            "<div class=fixed id=t3><div class=col></div>"
+            "<div class=r><div class=c style='width:100px' id=d1></div>"
+            "<div class=c style='width:100px' id=d2></div></div></div>"
+            "<div class=fixed id=t4><div class=col></div>"
+            "<div class=r><div class=c id=e1></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto t1 = doc->root()->select_one("#t1");
+        const auto a1 = doc->root()->select_one("#a1");
+        const auto a2 = doc->root()->select_one("#a2");
+        ok           &= check(t1 && a1 && a2, "the collapsed-column table should exist");
+        if(t1 && a1 && a2)
+        {
+            ok &= check(t1->get_placement().width == 50_px && a1->get_placement().width == 0_px &&
+                            a2->get_placement().width == 50_px,
+                        "a collapsed table column must take no width in an auto-width table");
+            ok &= check(a1->get_placement().height == 40_px && a2->get_placement().height == 40_px,
+                        "a collapsed column keeps the row height from its cell");
+        }
+
+        const auto t2 = doc->root()->select_one("#t2");
+        const auto b1 = doc->root()->select_one("#b1");
+        ok           &= check(t2 && b1, "the collapsed-column-group table should exist");
+        if(t2 && b1)
+        {
+            ok &= check(t2->get_placement().width == 0_px && b1->get_placement().width == 0_px &&
+                            b1->get_placement().height == 40_px,
+                        "a collapsed column group must remove the width of the column it generates");
+        }
+
+        const auto t3 = doc->root()->select_one("#t3");
+        const auto d1 = doc->root()->select_one("#d1");
+        const auto d2 = doc->root()->select_one("#d2");
+        ok           &= check(t3 && d1 && d2, "the fixed collapsed-column table should exist");
+        if(t3 && d1 && d2)
+        {
+            ok &= check(t3->get_placement().width == 300_px && d1->get_placement().width == 0_px &&
+                            d2->get_placement().width == 300_px,
+                        "a fixed table gives a collapsed column's width to the remaining columns");
+        }
+
+        const auto t4 = doc->root()->select_one("#t4");
+        const auto e1 = doc->root()->select_one("#e1");
+        ok           &= check(t4 && e1, "the all-collapsed fixed table should exist");
+        if(t4 && e1)
+        {
+            ok &= check(t4->get_placement().width == 0_px && e1->get_placement().width == 0_px &&
+                            e1->get_placement().height == 40_px,
+                        "a fixed table with only collapsed columns takes no width");
+        }
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";

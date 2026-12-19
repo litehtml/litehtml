@@ -84,6 +84,8 @@ namespace litehtml
         // background are drawn and its area is transparent down to the table background
         // (CSS 2.1 17.5.1 point 6, 17.6.1.1).
         bool cell_is_transparent(const table_cell& cell) const;
+        // True when every grid column the cell covers is collapsed (visibility: collapse).
+        bool cell_in_collapsed_columns(int col, int colspan) const;
         void draw_part_background(uint_ptr hdc, const part_paint_area& area, const position& pos, const position* clip,
                                   const clipping* cur_clipping);
         // The borders of the columns and their groups, one entry per column.

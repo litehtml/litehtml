@@ -37,15 +37,17 @@ namespace
     }
 
     // Items inside positioned, stacked, or stacking-context inline boxes are painted by the
-    // positioned/stacking pass instead of the inline pass.
+    // positioned/stacking pass instead of the inline pass. A hidden ancestor does not exclude a
+    // descendant: visibility is inherited but a descendant can restore it (CSS 2.1 11.2), and
+    // each line-box item gates its own box on visibility.
     bool inline_item_paintable(const std::shared_ptr<litehtml::render_item>& el,
                                const litehtml::render_item*                  context)
     {
         for(auto cur = el; cur && cur.get() != context; cur = cur->parent())
         {
             const auto& style = cur->src_el()->css();
-            if(!cur->is_visible() || style.get_float() != litehtml::float_none ||
-               cur->src_el()->is_positioned() || cur->is_stacked_member() || cur->creates_stacking_context())
+            if(style.get_float() != litehtml::float_none || cur->src_el()->is_positioned() ||
+               cur->is_stacked_member() || cur->creates_stacking_context())
             {
                 return false;
             }
@@ -1043,17 +1045,21 @@ void litehtml::render_item_inline_context::draw_children(uint_ptr hdc, pixel_t x
             {
             case line_box_item::type_inline_start:
             case line_box_item::type_inline_continue:
-                el->src_el()->draw_inline_box_background(hdc, item.get_inline_box_index(), pos.x, pos.y, clip,
-                                                          child_cur_clipping, el);
+                if(el->is_visible())
+                {
+                    el->src_el()->draw_inline_box_background(hdc, item.get_inline_box_index(), pos.x, pos.y, clip,
+                                                              child_cur_clipping, el);
+                }
                 break;
             case line_box_item::type_inline_end:
                 break;
             case line_box_item::type_text_part:
                 if(el->src_el()->is_inline_box())
                 {
+                    // The layer skips the hidden box's own draw but still paints its descendants.
                     draw_element_layer(el, hdc, pos.x, pos.y, clip, child_cur_clipping, child_cur_clipping,
                                        child_abs_clipping, child_fixed_clipping);
-                } else
+                } else if(el->is_visible())
                 {
                     el->src_el()->draw(hdc, pos.x, pos.y, clip, child_cur_clipping, el);
                 }
