@@ -40,6 +40,7 @@
 #include "types.h"
 #include <algorithm>
 #include <map>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -114,6 +115,62 @@ namespace litehtml
             return tab_index && *tab_index > 0 ? *tab_index : 0;
         }
 
+        bool contains_ci(const std::string& haystack, const char* needle)
+        {
+            const size_t nlen = strlen(needle);
+            if(nlen == 0 || haystack.size() < nlen)
+            {
+                return false;
+            }
+            for(size_t i = 0; i + nlen <= haystack.size(); i++)
+            {
+                size_t j = 0;
+                while(j < nlen && lowcase(static_cast<unsigned char>(haystack[i + j])) == needle[j])
+                {
+                    j++;
+                }
+                if(j == nlen)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // A master stylesheet without @media/@import/@supports/url() and without container-provided
+        // system colors parses identically for every document in the same quirks mode and is never
+        // mutated after sort_selectors(), so sharing a cached immutable css avoids re-parsing the
+        // UA stylesheet on every document open.
+        bool can_cache_master_css(const std::string& master_styles, document_container* container)
+        {
+            if(contains_ci(master_styles, "@media") || contains_ci(master_styles, "@import") ||
+               contains_ci(master_styles, "@supports") || contains_ci(master_styles, "url("))
+            {
+                return false;
+            }
+            if(container &&
+               (!container->resolve_color("Highlight").empty() || !container->resolve_color("Canvas").empty() ||
+                !container->resolve_color("Window").empty()))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        struct cached_master_entry
+        {
+            std::string                styles;
+            document_mode              mode = no_quirks_mode;
+            std::shared_ptr<const css> sheet;
+        };
+
+        std::pair<std::mutex&, std::vector<cached_master_entry>&> master_css_cache()
+        {
+            static std::mutex                       cache_mu;
+            static std::vector<cached_master_entry> cache;
+            return {cache_mu, cache};
+        }
+
         // Returns the exact source text of an element, including its end tag. Gumbo keeps offsets into
         // the parsed buffer, so the SVG markup can be replayed to the container without reserializing
         // the element tree.
@@ -144,7 +201,12 @@ namespace litehtml
     {
         m_container = container;
         // Cascade scopes keep origins apart; see style.h. Layers are local to the stylesheet tree of one origin.
-        m_master_css.set_cascade_scope(cascade_scope_user_agent);
+        static const auto empty_master_css = [] {
+            auto s = std::make_shared<css>();
+            s->set_cascade_scope(cascade_scope_user_agent);
+            return std::shared_ptr<const css>(std::move(s));
+        }();
+        m_master_css = empty_master_css;
         m_styles.set_cascade_scope(cascade_scope_author);
         m_user_css.set_cascade_scope(cascade_scope_user);
     }
@@ -232,17 +294,65 @@ namespace litehtml
 
         m_root = root;
 
-        if(master_styles != "")
+        if(!master_styles.empty() || m_mode == quirks_mode)
         {
-            LITEHTML_PERF_SCOPE("parse: parse_master_styles");
-            m_master_css.parse_css_stylesheet(master_styles, "", shared_from_this());
-            m_master_css.sort_selectors();
-        }
-        if(m_mode == quirks_mode)
-        {
-            LITEHTML_PERF_SCOPE("parse: parse_quirks_css");
-            m_master_css.parse_css_stylesheet(std::string(quirks_css), "", shared_from_this());
-            m_master_css.sort_selectors();
+            const bool cacheable = can_cache_master_css(master_styles, m_container);
+            std::shared_ptr<const css> cached;
+            if(cacheable)
+            {
+                auto [mu, entries] = master_css_cache();
+                std::lock_guard<std::mutex> lk(mu);
+                for(const auto& e : entries)
+                {
+                    if(e.mode == m_mode && e.styles == master_styles)
+                    {
+                        cached = e.sheet;
+                        break;
+                    }
+                }
+            }
+            if(cached)
+            {
+                m_master_css = std::move(cached);
+            } else
+            {
+                auto built = std::make_shared<css>();
+                built->set_cascade_scope(cascade_scope_user_agent);
+                if(!master_styles.empty())
+                {
+                    LITEHTML_PERF_SCOPE("parse: parse_master_styles");
+                    built->parse_css_stylesheet(master_styles, "", shared_from_this());
+                }
+                if(m_mode == quirks_mode)
+                {
+                    LITEHTML_PERF_SCOPE("parse: parse_quirks_css");
+                    built->parse_css_stylesheet(std::string(quirks_css), "", shared_from_this());
+                }
+                built->sort_selectors();
+                m_master_css = built;
+                if(cacheable)
+                {
+                    auto [mu, entries] = master_css_cache();
+                    std::lock_guard<std::mutex> lk(mu);
+                    bool                        present = false;
+                    for(const auto& e : entries)
+                    {
+                        if(e.mode == m_mode && e.styles == master_styles)
+                        {
+                            present = true;
+                            break;
+                        }
+                    }
+                    if(!present)
+                    {
+                        if(entries.size() >= 8)
+                        {
+                            entries.erase(entries.begin());
+                        }
+                        entries.push_back({master_styles, m_mode, built});
+                    }
+                }
+            }
         }
         if(user_styles != "")
         {
@@ -261,7 +371,7 @@ namespace litehtml
             // apply master CSS
             {
                 LITEHTML_PERF_SCOPE("parse: apply_master_stylesheet");
-                m_root->apply_stylesheet(m_master_css);
+                m_root->apply_stylesheet(*m_master_css);
             }
 
             // parse elements attributes
@@ -307,7 +417,7 @@ namespace litehtml
             // style object for every element.
             {
                 LITEHTML_PERF_SCOPE("parse: collect_selection_styles");
-                collect_selection_styles(m_master_css);
+                collect_selection_styles(*m_master_css);
                 collect_selection_styles(m_styles);
                 collect_selection_styles(m_user_css);
                 rebuild_selection_style();
@@ -3129,6 +3239,62 @@ namespace litehtml
         {
             return is_table_box(display) || is_row_group_box(display) || display == display_table_row;
         }
+
+        bool is_any_table_box(style_display display)
+        {
+            return is_tabular_container(display) || is_internal_table_box(display);
+        }
+
+        // Collects only tabular boxes in post-order (children before parent, siblings in forward order
+        // when iterated in reverse), skipping non-tabular leaf nodes (e.g. text runs) and avoiding
+        // shared_ptr refcount churn on the traversal stack.
+        template <class Fn>
+        bool walk_table_boxes(const std::shared_ptr<render_item>&              root,
+                              std::vector<const std::shared_ptr<render_item>*>& stack,
+                              std::vector<std::shared_ptr<render_item>>&        order,
+                              bool&                                             any_table_box,
+                              Fn&&                                              process)
+        {
+            stack.clear();
+            order.clear();
+            any_table_box = false;
+            if(!root)
+            {
+                return false;
+            }
+            if(!root->children().empty() || is_any_table_box(root->src_el()->css().get_display()))
+            {
+                stack.push_back(&root);
+            }
+            while(!stack.empty())
+            {
+                const std::shared_ptr<render_item>* cur_ptr = stack.back();
+                stack.pop_back();
+                const render_item* cur = cur_ptr->get();
+                if(is_any_table_box(cur->src_el()->css().get_display()))
+                {
+                    order.push_back(*cur_ptr);
+                    any_table_box = true;
+                }
+                for(const auto& child : cur->children())
+                {
+                    if(!child->children().empty() || is_any_table_box(child->src_el()->css().get_display()))
+                    {
+                        stack.push_back(&child);
+                    }
+                }
+            }
+
+            bool changed = false;
+            for(auto it = order.rbegin(); it != order.rend(); ++it)
+            {
+                if(process(*it))
+                {
+                    changed = true;
+                }
+            }
+            return changed;
+        }
     } // namespace
 
     void document::fix_tables_layout()
@@ -3137,22 +3303,35 @@ namespace litehtml
         {
             return;
         }
+        std::vector<const std::shared_ptr<render_item>*> stack;
+        std::vector<std::shared_ptr<render_item>>        order;
         // The stages of CSS 2.1 17.2.1 run in order and are repeated until the tree stops changing:
         // a box generated by one stage can make another one necessary (a row around cells still
         // needs a table, a table row needs its cell wrappers). The stages must not short-circuit
-        // each other, so every one of them always runs.
+        // each other, so every one of them always runs when any tabular box exists.
         for(int round = 0; round < 100; round++)
         {
-            bool changed  = walk_render_tree(m_root_render, [this](const std::shared_ptr<render_item>& box) {
-                return drop_irrelevant_table_boxes(box);
-            });
-            changed      |= walk_render_tree(m_root_render, [this](const std::shared_ptr<render_item>& box) {
-                return fix_table_child_wrappers(box);
-            });
-            changed      |= walk_render_tree(
-                m_root_render, [this](const std::shared_ptr<render_item>& box) { return fix_table_cell_rows(box); });
-            changed |= walk_render_tree(
-                m_root_render, [this](const std::shared_ptr<render_item>& box) { return fix_table_parents(box); });
+            bool any_table = false;
+            bool changed   = walk_table_boxes(m_root_render, stack, order, any_table,
+                                              [this](const std::shared_ptr<render_item>& box) {
+                                                  return drop_irrelevant_table_boxes(box);
+                                              });
+            if(!any_table)
+            {
+                break;
+            }
+            changed |= walk_table_boxes(m_root_render, stack, order, any_table,
+                                        [this](const std::shared_ptr<render_item>& box) {
+                                            return fix_table_child_wrappers(box);
+                                        });
+            changed |= walk_table_boxes(m_root_render, stack, order, any_table,
+                                        [this](const std::shared_ptr<render_item>& box) {
+                                            return fix_table_cell_rows(box);
+                                        });
+            changed |= walk_table_boxes(m_root_render, stack, order, any_table,
+                                        [this](const std::shared_ptr<render_item>& box) {
+                                            return fix_table_parents(box);
+                                        });
             if(!changed)
             {
                 break;
@@ -3545,7 +3724,7 @@ namespace litehtml
             parent.appendChild(child);
 
             // apply master CSS
-            child->apply_stylesheet(m_master_css);
+            child->apply_stylesheet(*m_master_css);
 
             // parse elements attributes
             child->parse_attributes();

@@ -67,7 +67,7 @@ namespace litehtml
         css_text::vector              m_css;
         litehtml::css                 m_styles;
         litehtml::web_color           m_def_color;
-        litehtml::css                 m_master_css;
+        std::shared_ptr<const litehtml::css> m_master_css;
         litehtml::css                 m_user_css;
         litehtml::size                m_size;
         std::optional<pixel_t>        m_render_width;

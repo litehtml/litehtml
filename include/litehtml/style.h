@@ -13,9 +13,11 @@
 #include "gradient.h"
 #include "svg_paint.h"
 #include "web_color.h"
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <stdexcept>
 #include <unordered_map>
 
 namespace litehtml
@@ -67,7 +69,106 @@ namespace litehtml
     };
 
     class html_tag;
-    using props_map = std::unordered_map<string_id, property_value>;
+
+    // Compact sorted flat map for CSS properties on a style block. Most rules and elements hold
+    // 1-16 properties; a contiguous sorted vector avoids per-node hash-table allocations and
+    // keeps find_property() and ~style() L1-cache-friendly.
+    class props_map
+    {
+      public:
+        using value_type     = std::pair<string_id, property_value>;
+        using container_type = std::vector<value_type>;
+        using iterator       = container_type::iterator;
+        using const_iterator = container_type::const_iterator;
+
+        iterator begin() noexcept { return m_entries.begin(); }
+        iterator end() noexcept { return m_entries.end(); }
+        const_iterator begin() const noexcept { return m_entries.begin(); }
+        const_iterator end() const noexcept { return m_entries.end(); }
+        bool empty() const noexcept { return m_entries.empty(); }
+        std::size_t size() const noexcept { return m_entries.size(); }
+        void clear() noexcept { m_entries.clear(); }
+        void reserve(std::size_t n) { m_entries.reserve(n); }
+
+        iterator find(string_id key) noexcept
+        {
+            auto it = lower_bound_key(m_entries.begin(), m_entries.end(), key);
+            return (it != m_entries.end() && it->first == key) ? it : m_entries.end();
+        }
+
+        const_iterator find(string_id key) const noexcept
+        {
+            auto it = lower_bound_key(m_entries.begin(), m_entries.end(), key);
+            return (it != m_entries.end() && it->first == key) ? it : m_entries.end();
+        }
+
+        std::size_t count(string_id key) const noexcept
+        {
+            return find(key) != m_entries.end() ? 1 : 0;
+        }
+
+        property_value& at(string_id key)
+        {
+            auto it = find(key);
+            if(it == m_entries.end())
+            {
+                throw std::out_of_range("props_map::at");
+            }
+            return it->second;
+        }
+
+        const property_value& at(string_id key) const
+        {
+            auto it = find(key);
+            if(it == m_entries.end())
+            {
+                throw std::out_of_range("props_map::at");
+            }
+            return it->second;
+        }
+
+        property_value& operator[](string_id key)
+        {
+            auto it = lower_bound_key(m_entries.begin(), m_entries.end(), key);
+            if(it != m_entries.end() && it->first == key)
+            {
+                return it->second;
+            }
+            return m_entries.emplace(it, key, property_value{})->second;
+        }
+
+        iterator erase(iterator pos) { return m_entries.erase(pos); }
+
+        std::size_t erase(string_id key)
+        {
+            auto it = find(key);
+            if(it == m_entries.end())
+            {
+                return 0;
+            }
+            m_entries.erase(it);
+            return 1;
+        }
+
+      private:
+        template <class Iter>
+        static Iter lower_bound_key(Iter first, Iter last, string_id key) noexcept
+        {
+            const auto n = last - first;
+            if(n <= 8)
+            {
+                while(first != last && first->first < key)
+                {
+                    ++first;
+                }
+                return first;
+            }
+            return std::lower_bound(first, last, key,
+                                    [](const value_type& a, string_id k) { return a.first < k; });
+        }
+
+        container_type m_entries;
+    };
 
     // Parsed value of one <mask-layer> in the mask shorthand.
     struct mask_layer_value
