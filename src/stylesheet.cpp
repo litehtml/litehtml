@@ -257,7 +257,7 @@ namespace litehtml
                         break;
                     }
                     auto condition = normalize(rule->prelude, f_componentize);
-                    if(eval_supports_condition(condition, doc->container()))
+                    if(eval_supports_condition(condition, doc ? doc->container() : nullptr))
                     {
                         parse_raw_rules(css_parser::parse_stylesheet(std::move(rule->block.value), false), baseurl, doc,
                                         media, false, layer);
@@ -464,7 +464,11 @@ namespace litehtml
             import_layer = find_or_create_layer(layer, name);
         }
 
-        document_container* container = doc->container();
+        document_container* container = doc ? doc->container() : nullptr;
+        if(!container)
+        {
+            return false;
+        }
         std::string         css_text;
         std::string         css_baseurl = baseurl;
         container->import_css(css_text, url, css_baseurl);
@@ -488,7 +492,7 @@ namespace litehtml
     {
         // The prelude of the qualified rule is parsed as a <selector-list>. If this returns failure, the entire style
         // rule is invalid.
-        auto list = parse_selector_list(rule->prelude, strict_mode, doc->mode());
+        auto list = parse_selector_list(rule->prelude, strict_mode, doc ? doc->mode() : no_quirks_mode);
         if(list.empty())
         {
             css_parse_error("invalid selector");
@@ -497,7 +501,7 @@ namespace litehtml
 
         style::ptr style = std::make_shared<litehtml::style>(); // style block
         // The content of the qualified rule's block is parsed as a style block's contents.
-        style->add(rule->block.value, baseurl, doc->container());
+        style->add(rule->block.value, baseurl, doc ? doc->container() : nullptr);
 
         for(const auto& sel : list)
         {
