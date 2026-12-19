@@ -1456,6 +1456,16 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         need_render      = true;
     }
 
+    // The static layout pass measures an 'auto' width against the immediate parent's content width,
+    // while shrink-to-fit resolves against the containing block (CSS 2.1 10.3.7).  A zero-width
+    // anonymous table cell would otherwise collapse an auto-width positioned child to zero.
+    const auto shrink_to_fit_width = [&](pixel_t available_width) -> pixel_t {
+        containing_block_context measure = containing_block_size;
+        measure.width.value              = available_width;
+        const containing_block_context used = el->calculate_containing_block_context(measure);
+        return used.render_width.value + el->content_offset_width();
+    };
+
     // Calculate horizontal position
     pixel_t right = 0_px;
     pixel_t left  = 0_px;
@@ -1474,8 +1484,8 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         {
             el->m_margins.right = 0;
         }
-        width = el->width();
         right = css_right.calc_percent(containing_block_size.width);
+        width = shrink_to_fit_width(containing_block_size.width.value - right);
         left  = containing_block_size.width.value - width - right;
     } else if(css_left.is_predefined() && css_right.is_predefined() && !el_width.is_predefined())
     {
@@ -1505,8 +1515,8 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         {
             el->m_margins.right = 0;
         }
-        width = el->width();
         left  = css_left.calc_percent(containing_block_size.width);
+        width = shrink_to_fit_width(containing_block_size.width.value - left);
     } else if(css_left.is_predefined() && !css_right.is_predefined() && !el_width.is_predefined())
     {
         // 4. 'left' is 'auto', 'width' and 'right' are not 'auto', then solve for 'left'
@@ -1633,8 +1643,8 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         {
             el->m_margins.right = 0;
         }
-        width = el->width();
         left  = el_static_x;
+        width = shrink_to_fit_width(containing_block_size.width.value - left);
     } else
     {
         // If none of the three is 'auto':
@@ -1719,6 +1729,20 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             context.size_mode |= containing_block_context::size_mode_exact_height;
         }
         el->render(el->left(), el->top(), context, nullptr, true);
+        // An auto height is the content height at the resolved width. The static layout pass may
+        // have been skipped (positioned children of table cells), leaving it zero.
+        if(el_height.is_predefined() && pos.height == 0_px &&
+           (css_top.is_predefined() || css_bottom.is_predefined()))
+        {
+            const pixel_t rendered_height = el->m_pos.height;
+            pos.height                    = rendered_height;
+            if(css_top.is_predefined() && !css_bottom.is_predefined())
+            {
+                const pixel_t height_with_offsets = rendered_height + el->content_offset_height();
+                const pixel_t resolved_top        = containing_block_size.height.value - height_with_offsets - bottom;
+                pos.y                             = resolved_top + el->content_offset_top();
+            }
+        }
         el->m_pos = pos;
     }
 
