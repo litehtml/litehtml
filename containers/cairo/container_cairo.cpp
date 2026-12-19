@@ -675,8 +675,8 @@ void container_cairo::blur_a8_surface(cairo_surface_t* surface, int radius)
     }
     const int stride = cairo_image_surface_get_stride(surface);
 
-    const size_t               w    = static_cast<size_t>(width);
-    const size_t               h    = static_cast<size_t>(height);
+    const auto                 w    = static_cast<size_t>(width);
+    const auto                 h    = static_cast<size_t>(height);
     const size_t               size = w * h;
     std::vector<unsigned char> a(size);
     std::vector<unsigned char> b(size);
