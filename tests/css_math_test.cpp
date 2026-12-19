@@ -1004,11 +1004,14 @@ int main()
                             automatic->css().get_direction() == css_direction_rtl &&
                             image->css().get_direction() == css_direction_rtl,
                         "direction inherits, resets, and respects HTML attributes and CSS precedence");
-            ok &= check(inherited->get_placement().x == 80_px && initial->get_placement().x == 0_px &&
-                            unset->get_placement().x == 80_px && attr->get_placement().x == 0_px &&
-                            override->get_placement().x == 0_px && invalid->get_placement().x == 0_px &&
-                            variable->get_placement().x == 80_px && invalid_variable->get_placement().x == 80_px &&
-                            automatic->get_placement().x == 80_px,
+            const auto relative_x = [](const element::ptr& item) {
+                return item->get_placement().x - item->parent()->get_placement().x;
+            };
+            ok &= check(relative_x(inherited) == 80_px && relative_x(initial) == 0_px &&
+                            relative_x(unset) == 80_px && relative_x(attr) == 0_px &&
+                            relative_x(override) == 0_px && relative_x(invalid) == 0_px &&
+                            relative_x(variable) == 80_px && relative_x(invalid_variable) == 80_px &&
+                            relative_x(automatic) == 80_px,
                         "inherited and overridden direction controls flex item placement");
         }
 
