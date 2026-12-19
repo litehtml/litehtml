@@ -621,6 +621,45 @@ int main()
         }
     }
 
+    // CSS 2.1 16.1: an anonymous block's first line is indented only when the anonymous block is
+    // its parent's first child. The first inline run keeps the inherited indent; runs after a
+    // block-level sibling must start at the content edge, while explicit descendants still inherit
+    // the parent's text-indent for their own first lines.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#box{position:absolute;left:0;top:0;width:120px;"
+            "line-height:20px;text-indent:60px}span{display:inline-block;height:20px;width:20px;"
+            "vertical-align:top}</style>"
+            "<div id=box><span id=first></span><div id=block><span id=inblock></span></div>"
+            "<span id=middle></span><div id=unindented style='text-indent:0'>"
+            "<span id=inunindented></span></div><span id=last></span></div>",
+            &container);
+        doc->render(800);
+        const auto first         = doc->root()->select_one("#first");
+        const auto inblock       = doc->root()->select_one("#inblock");
+        const auto middle        = doc->root()->select_one("#middle");
+        const auto inunindented  = doc->root()->select_one("#inunindented");
+        const auto last          = doc->root()->select_one("#last");
+        ok                      &= check(first && inblock && middle && inunindented && last,
+                                         "anonymous block text-indent test elements missing");
+        if(first && inblock && middle && inunindented && last)
+        {
+            const auto p1 = first->get_placement();
+            const auto p2 = inblock->get_placement();
+            const auto p3 = middle->get_placement();
+            const auto p4 = inunindented->get_placement();
+            const auto p5 = last->get_placement();
+            ok &= check(p1.x == 60_px && p1.y == 0_px, "text-indent must apply to the first anonymous block");
+            ok &= check(p2.x == 60_px && p2.y == 20_px,
+                        "an explicit block child must keep inherited text-indent on its first line");
+            ok &= check(p3.x == 0_px && p3.y == 40_px, "an anonymous block after a block child must not be indented");
+            ok &= check(p4.x == 0_px && p4.y == 60_px, "text-indent: 0 must clear the indent");
+            ok &= check(p5.x == 0_px && p5.y == 80_px,
+                        "a final anonymous block must not inherit text-indent after a block child");
+        }
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";
