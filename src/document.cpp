@@ -40,7 +40,6 @@
 #include "types.h"
 #include <algorithm>
 #include <map>
-#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -115,60 +114,18 @@ namespace litehtml
             return tab_index && *tab_index > 0 ? *tab_index : 0;
         }
 
-        bool contains_ci(const std::string& haystack, const char* needle)
+        // Pre-parse the static UA quirks stylesheet once; it has no @media/@import/url() rules
+        // and is never mutated after sort_selectors().
+        const css& pre_parsed_quirks_css()
         {
-            const size_t nlen = strlen(needle);
-            if(nlen == 0 || haystack.size() < nlen)
-            {
-                return false;
-            }
-            for(size_t i = 0; i + nlen <= haystack.size(); i++)
-            {
-                size_t j = 0;
-                while(j < nlen && lowcase(static_cast<unsigned char>(haystack[i + j])) == needle[j])
-                {
-                    j++;
-                }
-                if(j == nlen)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        // A master stylesheet without @media/@import/@supports/url() and without container-provided
-        // system colors parses identically for every document in the same quirks mode and is never
-        // mutated after sort_selectors(), so sharing a cached immutable css avoids re-parsing the
-        // UA stylesheet on every document open.
-        bool can_cache_master_css(const std::string& master_styles, document_container* container)
-        {
-            if(contains_ci(master_styles, "@media") || contains_ci(master_styles, "@import") ||
-               contains_ci(master_styles, "@supports") || contains_ci(master_styles, "url("))
-            {
-                return false;
-            }
-            if(container &&
-               (!container->resolve_color("Highlight").empty() || !container->resolve_color("Canvas").empty() ||
-                !container->resolve_color("Window").empty()))
-            {
-                return false;
-            }
-            return true;
-        }
-
-        struct cached_master_entry
-        {
-            std::string                styles;
-            document_mode              mode = no_quirks_mode;
-            std::shared_ptr<const css> sheet;
-        };
-
-        std::pair<std::mutex&, std::vector<cached_master_entry>&> master_css_cache()
-        {
-            static std::mutex                       cache_mu;
-            static std::vector<cached_master_entry> cache;
-            return {cache_mu, cache};
+            static const css sheet = [] {
+                css s;
+                s.set_cascade_scope(cascade_scope_user_agent);
+                s.parse_css_stylesheet(std::string(quirks_css), "", nullptr);
+                s.sort_selectors();
+                return s;
+            }();
+            return sheet;
         }
 
         // Returns the exact source text of an element, including its end tag. Gumbo keeps offsets into
@@ -201,14 +158,7 @@ namespace litehtml
     {
         m_container = container;
         // Cascade scopes keep origins apart; see style.h. Layers are local to the stylesheet tree of one origin.
-        static const auto empty_master_css = [] {
-            auto s = std::make_shared<css>();
-            s->set_cascade_scope(cascade_scope_user_agent);
-            return std::shared_ptr<const css>(std::move(s));
-        }();
-        m_master_css = empty_master_css;
         m_styles.set_cascade_scope(cascade_scope_author);
-        m_user_css.set_cascade_scope(cascade_scope_user);
     }
 
     document::~document()
@@ -223,8 +173,8 @@ namespace litehtml
         }
     }
 
-    document::ptr document::createFromString(const estring& str, document_container* container,
-                                             const std::string& master_styles, const std::string& user_styles)
+    std::pair<document::ptr, std::shared_ptr<element>> document::parse_document_from_string(
+        const estring& str, document_container* container)
     {
         // Create litehtml::document
         document::ptr doc = std::make_shared<document>(container);
@@ -266,9 +216,31 @@ namespace litehtml
         // Destroy GumboOutput
         gumbo_destroy_output(&kGumboDefaultOptions, output);
 
+        return {std::move(doc), std::move(root)};
+    }
+
+    document::ptr document::createFromString(const estring& str, document_container* container,
+                                             const std::string& master_styles, const std::string& user_styles)
+    {
+        auto [doc, root] = parse_document_from_string(str, container);
+
         {
             LITEHTML_PERF_SCOPE("parse: document::finalize_from_external_root");
             doc->finalize_from_external_root(root, master_styles, user_styles);
+        }
+
+        return doc;
+    }
+
+    document::ptr document::createFromString(const estring& str, document_container* container,
+                                             const std::shared_ptr<css>& master_css,
+                                             const std::shared_ptr<css>& user_css)
+    {
+        auto [doc, root] = parse_document_from_string(str, container);
+
+        {
+            LITEHTML_PERF_SCOPE("parse: document::finalize_from_external_root");
+            doc->finalize_from_external_root(root, master_css, user_css);
         }
 
         return doc;
@@ -282,6 +254,38 @@ namespace litehtml
     void document::finalize_from_external_root(const std::shared_ptr<element>& root, const std::string& master_styles,
                                                const std::string& user_styles)
     {
+        if(m_finalized)
+        {
+            return;
+        }
+
+        std::shared_ptr<css> parsed_master;
+        if(!master_styles.empty())
+        {
+            LITEHTML_PERF_SCOPE("parse: parse_master_styles");
+            parsed_master = std::make_shared<css>();
+            parsed_master->set_cascade_scope(cascade_scope_user_agent);
+            parsed_master->parse_css_stylesheet(master_styles, "", shared_from_this());
+            parsed_master->sort_selectors();
+        }
+
+        std::shared_ptr<css> parsed_user;
+        if(!user_styles.empty())
+        {
+            LITEHTML_PERF_SCOPE("parse: parse_user_styles");
+            parsed_user = std::make_shared<css>();
+            parsed_user->set_cascade_scope(cascade_scope_user);
+            parsed_user->parse_css_stylesheet(user_styles, "", shared_from_this());
+            parsed_user->sort_selectors();
+        }
+
+        finalize_from_external_root(root, parsed_master, parsed_user);
+    }
+
+    void document::finalize_from_external_root(const std::shared_ptr<element>& root,
+                                               const std::shared_ptr<css>&     master_css,
+                                               const std::shared_ptr<css>&     user_css)
+    {
         // Finalization accumulates state that is never rolled back: the parsed stylesheets, the media
         // lists, the tabular elements, the render tree, and the used selectors of every element. A
         // second run would duplicate all of it, so a document is finalized once, exactly like a parsed
@@ -292,74 +296,9 @@ namespace litehtml
         }
         m_finalized = true;
 
-        m_root = root;
-
-        if(!master_styles.empty() || m_mode == quirks_mode)
-        {
-            const bool cacheable = can_cache_master_css(master_styles, m_container);
-            std::shared_ptr<const css> cached;
-            if(cacheable)
-            {
-                auto [mu, entries] = master_css_cache();
-                std::lock_guard<std::mutex> lk(mu);
-                for(const auto& e : entries)
-                {
-                    if(e.mode == m_mode && e.styles == master_styles)
-                    {
-                        cached = e.sheet;
-                        break;
-                    }
-                }
-            }
-            if(cached)
-            {
-                m_master_css = std::move(cached);
-            } else
-            {
-                auto built = std::make_shared<css>();
-                built->set_cascade_scope(cascade_scope_user_agent);
-                if(!master_styles.empty())
-                {
-                    LITEHTML_PERF_SCOPE("parse: parse_master_styles");
-                    built->parse_css_stylesheet(master_styles, "", shared_from_this());
-                }
-                if(m_mode == quirks_mode)
-                {
-                    LITEHTML_PERF_SCOPE("parse: parse_quirks_css");
-                    built->parse_css_stylesheet(std::string(quirks_css), "", shared_from_this());
-                }
-                built->sort_selectors();
-                m_master_css = built;
-                if(cacheable)
-                {
-                    auto [mu, entries] = master_css_cache();
-                    std::lock_guard<std::mutex> lk(mu);
-                    bool                        present = false;
-                    for(const auto& e : entries)
-                    {
-                        if(e.mode == m_mode && e.styles == master_styles)
-                        {
-                            present = true;
-                            break;
-                        }
-                    }
-                    if(!present)
-                    {
-                        if(entries.size() >= 8)
-                        {
-                            entries.erase(entries.begin());
-                        }
-                        entries.push_back({master_styles, m_mode, built});
-                    }
-                }
-            }
-        }
-        if(user_styles != "")
-        {
-            LITEHTML_PERF_SCOPE("parse: parse_user_styles");
-            m_user_css.parse_css_stylesheet(user_styles, "", shared_from_this());
-            m_user_css.sort_selectors();
-        }
+        m_root       = root;
+        m_master_css = master_css;
+        m_user_css   = user_css;
 
         // Let's process created elements tree
         if(m_root)
@@ -368,10 +307,17 @@ namespace litehtml
 
             m_root->set_pseudo_class(_root_, true);
 
-            // apply master CSS
+            // apply master CSS (and UA quirks stylesheet in quirks mode)
             {
                 LITEHTML_PERF_SCOPE("parse: apply_master_stylesheet");
-                m_root->apply_stylesheet(*m_master_css);
+                if(m_master_css)
+                {
+                    m_root->apply_stylesheet(*m_master_css);
+                }
+                if(m_mode == quirks_mode)
+                {
+                    m_root->apply_stylesheet(pre_parsed_quirks_css());
+                }
             }
 
             // parse elements attributes
@@ -417,9 +363,15 @@ namespace litehtml
             // style object for every element.
             {
                 LITEHTML_PERF_SCOPE("parse: collect_selection_styles");
-                collect_selection_styles(*m_master_css);
+                if(m_master_css)
+                {
+                    collect_selection_styles(*m_master_css);
+                }
                 collect_selection_styles(m_styles);
-                collect_selection_styles(m_user_css);
+                if(m_user_css)
+                {
+                    collect_selection_styles(*m_user_css);
+                }
                 rebuild_selection_style();
             }
 
@@ -429,10 +381,11 @@ namespace litehtml
                 m_root->apply_stylesheet(m_styles);
             }
 
+            if(m_user_css)
             {
                 LITEHTML_PERF_SCOPE("parse: apply_user_styles");
                 // Apply user styles if any
-                m_root->apply_stylesheet(m_user_css);
+                m_root->apply_stylesheet(*m_user_css);
             }
 
             {
@@ -3724,7 +3677,14 @@ namespace litehtml
             parent.appendChild(child);
 
             // apply master CSS
-            child->apply_stylesheet(*m_master_css);
+            if(m_master_css)
+            {
+                child->apply_stylesheet(*m_master_css);
+            }
+            if(m_mode == quirks_mode)
+            {
+                child->apply_stylesheet(pre_parsed_quirks_css());
+            }
 
             // parse elements attributes
             child->parse_attributes();
@@ -3733,7 +3693,10 @@ namespace litehtml
             child->apply_stylesheet(m_styles);
 
             // Apply user styles if any
-            child->apply_stylesheet(m_user_css);
+            if(m_user_css)
+            {
+                child->apply_stylesheet(*m_user_css);
+            }
 
             // Initialize m_css
             child->compute_styles();

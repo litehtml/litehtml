@@ -242,6 +242,44 @@ namespace
         }
         return ok;
     }
+
+    bool check_preparsed_stylesheets(grid_test_container& container)
+    {
+        auto master = std::make_shared<litehtml::css>();
+        master->set_cascade_scope(litehtml::cascade_scope_user_agent);
+        master->parse_css_stylesheet(std::string(litehtml::master_css), "", nullptr);
+        master->sort_selectors();
+        const size_t master_count = master->selectors().size();
+
+        auto user = std::make_shared<litehtml::css>();
+        user->set_cascade_scope(litehtml::cascade_scope_user);
+        user->parse_css_stylesheet(std::string("p.u { color: #123456; }"), "", nullptr);
+        user->sort_selectors();
+
+        // Reuse the same pre-parsed master and user stylesheets across standards mode and quirks mode.
+        const auto doc_std = litehtml::document::createFromString(
+            "<!DOCTYPE html><html><body style='font-size:32px'><table><tr><td id=c>x</td></tr></table>"
+            "<p class=u id=u>y</p></body></html>",
+            &container, master, user);
+        const auto doc_quirks = litehtml::document::createFromString(
+            "<html><body style='font-size:32px'><table><tr><td id=c>x</td></tr></table>"
+            "<p class=u id=u>y</p></body></html>",
+            &container, master, user);
+
+        bool ok = true;
+        ok &= check(master->selectors().size() == master_count,
+                    "pre-parsed master_css is not mutated by quirks-mode documents");
+        ok &= check_color(doc_std, "#u", 0x123456, "pre-parsed user_css applies in standards mode");
+        ok &= check_color(doc_quirks, "#u", 0x123456, "pre-parsed user_css applies in quirks mode");
+
+        const auto td_std    = doc_std->root()->select_one("#c");
+        const auto td_quirks = doc_quirks->root()->select_one("#c");
+        ok &= check(td_std && td_std->css().get_font_size() == litehtml::pixel_t{32},
+                    "standards mode table inherits 32px font-size with pre-parsed master_css");
+        ok &= check(td_quirks && td_quirks->css().get_font_size() == litehtml::pixel_t{16},
+                    "quirks mode table resets font-size to medium (16px) via pre-parsed quirks_css");
+        return ok;
+    }
 } // namespace
 
 int main()
@@ -256,6 +294,7 @@ int main()
     ok &= check_dynamic_pseudo_class(container);
     ok &= check_attribute_matchers(container);
     ok &= check_generated_content(container);
+    ok &= check_preparsed_stylesheets(container);
 
     if(!ok)
     {

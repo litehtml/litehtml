@@ -559,6 +559,10 @@ namespace litehtml
                 {
                     return false;
                 }
+                if(!doc || !doc->container())
+                {
+                    return false;
+                }
                 font_metrics fm;
                 fm.x_height = fm.font_size = doc->container()->get_default_font_size();
                 if(length.units() == css_units_rem)

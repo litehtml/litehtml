@@ -68,7 +68,7 @@ namespace litehtml
         litehtml::css                 m_styles;
         litehtml::web_color           m_def_color;
         std::shared_ptr<const litehtml::css> m_master_css;
-        litehtml::css                 m_user_css;
+        std::shared_ptr<const litehtml::css> m_user_css;
         litehtml::size                m_size;
         std::optional<pixel_t>        m_render_width;
         position::vector              m_fixed_boxes;
@@ -321,6 +321,9 @@ namespace litehtml
         static document::ptr createFromString(const estring& str, document_container* container,
                                               const std::string& master_styles = litehtml::master_css,
                                               const std::string& user_styles   = {});
+        static document::ptr createFromString(const estring& str, document_container* container,
+                                              const std::shared_ptr<css>& master_css,
+                                              const std::shared_ptr<css>& user_css = nullptr);
 
         // The mode must be set before any element is created, because it is used in html_tag::set_attr.
         void set_document_mode(document_mode mode);
@@ -331,8 +334,13 @@ namespace litehtml
         void finalize_from_external_root(const std::shared_ptr<element>& root,
                                          const std::string&              master_styles = litehtml::master_css,
                                          const std::string&              user_styles   = {});
+        void finalize_from_external_root(const std::shared_ptr<element>& root,
+                                         const std::shared_ptr<css>&     master_css,
+                                         const std::shared_ptr<css>&     user_css = nullptr);
 
       private:
+        static std::pair<document::ptr, std::shared_ptr<element>> parse_document_from_string(const estring&      str,
+                                                                                             document_container* container);
         uint_ptr add_font(const font_description& descr, font_metrics* fm);
 
         GumboOutput* parse_html(estring str);
