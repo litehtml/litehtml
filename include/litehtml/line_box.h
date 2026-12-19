@@ -183,6 +183,8 @@ namespace litehtml
         css_direction     m_direction;
         document_mode     m_mode;
         pixel_t           m_min_width;
+        // First-line text-indent contribution for rendered-width reporting (absolute values only).
+        pixel_t           m_first_line_indent = 0_px;
         bool              m_has_cloned_inlines = false;
 
         std::vector<line_box_item>     m_items;
@@ -204,7 +206,8 @@ namespace litehtml
             m_text_align(align),
             m_direction(dir),
             m_mode(mode),
-            m_min_width(0)
+            m_min_width(0),
+            m_first_line_indent(0)
         {
         }
 
@@ -225,6 +228,7 @@ namespace litehtml
             m_direction           = dir;
             m_mode                = mode;
             m_min_width           = 0_px;
+            m_first_line_indent   = 0_px;
             m_has_cloned_inlines  = false;
             m_items.clear();
             m_inline_boxes.clear();
@@ -261,6 +265,14 @@ namespace litehtml
         pixel_t min_width() const
         {
             return m_min_width;
+        }
+        pixel_t first_line_indent() const
+        {
+            return m_first_line_indent;
+        }
+        void set_first_line_indent(pixel_t indent)
+        {
+            m_first_line_indent = indent;
         }
         pixel_t available_width() const
         {
