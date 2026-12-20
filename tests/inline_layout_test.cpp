@@ -741,6 +741,95 @@ int main()
         }
     }
 
+    // CSS 2.1 10.1: a positioned inline element is the containing block for absolute descendants,
+    // using the padding edges of its generated inline boxes. Out-of-flow children must not split
+    // the inline box and lose that containing block.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:20px;line-height:20px}"
+            "#rel{position:relative;padding:10px;border:5px solid}"
+            ".abs{position:absolute;width:10px;height:10px}#tl{left:0;top:0}#br{right:0;bottom:0}"
+            "</style><div id=host><span id=rel>x<span id=tl class=abs></span>"
+            "<span id=br class=abs></span></span></div>",
+            &container);
+        doc->render(800);
+        const auto rel  = doc->root()->select_one("#rel");
+        const auto tl   = doc->root()->select_one("#tl");
+        const auto br   = doc->root()->select_one("#br");
+        ok             &= check(rel && tl && br, "single-line inline containing-block elements missing");
+        if(rel && tl && br)
+        {
+            const auto ri = rel->get_render_item();
+            position   first_box;
+            position   last_box;
+            int        box_count = 0;
+            const bool exposed   = ri && ri->for_inline_boxes([&](const position& box, bool first, bool last) {
+                if(first)
+                {
+                    first_box = box;
+                }
+                if(last)
+                {
+                    last_box = box;
+                }
+                ++box_count;
+                return true;
+            });
+            ok                &= check(exposed && box_count == 1, "the positioned inline should expose one inline box");
+            const auto tl_pos  = tl->get_placement();
+            const auto br_pos  = br->get_placement();
+            ok                &= check(tl_pos.x == first_box.x + 5_px && tl_pos.y == first_box.y + 5_px,
+                                       "top-left absolute child must start at the first inline padding edge");
+            ok                &= check(br_pos.x + 10_px == last_box.x + last_box.width - 5_px &&
+                                           br_pos.y + 10_px == last_box.y + last_box.height - 5_px,
+                                       "bottom-right absolute child must end at the last inline padding edge");
+        }
+    }
+
+    // A wrapped positioned inline containing block uses the first fragment's top/left padding
+    // edge and the last fragment's bottom/right padding edge.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:20px;line-height:20px}"
+            "#host{width:96px}#rel{position:relative;padding:6px 10px;border:3px solid}"
+            ".abs{position:absolute;width:8px;height:8px}#tl{left:0;top:0}#br{right:0;bottom:0}"
+            "</style><div id=host><span id=rel>aaaa bbbb cccc dddd eeee"
+            "<span id=tl class=abs></span><span id=br class=abs></span></span></div>",
+            &container);
+        doc->render(800);
+        const auto rel  = doc->root()->select_one("#rel");
+        const auto tl   = doc->root()->select_one("#tl");
+        const auto br   = doc->root()->select_one("#br");
+        ok             &= check(rel && tl && br, "wrapped inline containing-block elements missing");
+        if(rel && tl && br)
+        {
+            const auto            ri = rel->get_render_item();
+            std::vector<position> boxes;
+            if(ri)
+            {
+                ri->for_inline_boxes([&](const position& box, bool, bool) {
+                    boxes.push_back(box);
+                    return true;
+                });
+            }
+            ok &= check(boxes.size() > 1, "the positioned inline should have multiple line fragments");
+            if(boxes.size() > 1)
+            {
+                const auto& first_box = boxes.front();
+                const auto& last_box  = boxes.back();
+                const auto  tl_pos    = tl->get_placement();
+                const auto  br_pos    = br->get_placement();
+                ok &= check(tl_pos.x == first_box.x + 3_px && tl_pos.y == first_box.y + 3_px,
+                            "wrapped inline containing block must start at the first fragment padding edge");
+                ok &= check(br_pos.x + 8_px == last_box.x + last_box.width - 3_px &&
+                                br_pos.y + 8_px == last_box.y + last_box.height - 3_px,
+                            "wrapped inline containing block must end at the last fragment padding edge");
+            }
+        }
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";

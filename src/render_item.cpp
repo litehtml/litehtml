@@ -797,10 +797,24 @@ litehtml::position litehtml::render_item::relative_shift(const containing_block_
 
 litehtml::split_inlines_result litehtml::render_item::split_inlines()
 {
+    // An out-of-flow box is not part of the inline formatting context. Keep it under a positioned
+    // inline ancestor, whose padding box is its containing block (CSS 2.1 9.2.1.1, 10.1), rather
+    // than hoisting it out and losing that inline containing block.
+    bool positioned_inline_ancestor = false;
+    for(auto el = src_el(); el; el = el->parent())
+    {
+        if(el->is_positioned())
+        {
+            positioned_inline_ancestor = el->css().get_display() == display_inline;
+            break;
+        }
+    }
+
     split_inlines_result ret;
     for(const auto& child : m_children)
     {
-        if(child->src_el()->is_block_box() && child->src_el()->css().get_float() == float_none)
+        if(child->src_el()->is_block_box() && child->src_el()->css().get_float() == float_none &&
+           (child->src_el()->in_normal_flow() || !positioned_inline_ancestor))
         {
             std::get<0>(ret) = clone();
             std::get<1>(ret) = child;
@@ -1139,6 +1153,44 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
     {
         containing_block.width  = view_port.width;
         containing_block.height = view_port.height;
+    } else if(src_el()->css().get_display() == display_inline)
+    {
+        position first_box;
+        position last_box;
+        bool     has_boxes = false;
+        for_inline_boxes([&](const position& box, bool first, bool last) {
+            if(first)
+            {
+                first_box = box;
+                has_boxes = true;
+            }
+            if(last)
+            {
+                last_box = box;
+            }
+            return true;
+        });
+        if(has_boxes)
+        {
+            const pixel_t first_padding_left  = first_box.x + m_borders.left;
+            const pixel_t first_padding_top   = first_box.y + m_borders.top;
+            const pixel_t last_padding_right  = last_box.x + last_box.width - m_borders.right;
+            const pixel_t last_padding_bottom = last_box.y + last_box.height - m_borders.bottom;
+            const bool    rtl                 = css().get_direction() == css_direction_rtl;
+            const pixel_t cb_left             = rtl ? last_box.x + m_borders.left : first_padding_left;
+            const pixel_t cb_right  = rtl ? first_box.x + first_box.width - m_borders.right : last_padding_right;
+            const pixel_t cb_top    = first_padding_top;
+            const pixel_t cb_bottom = last_padding_bottom;
+            containing_block        = {cb_left, cb_top, std::max(0_px, cb_right - cb_left),
+                                       std::max(0_px, cb_bottom - cb_top)};
+            // Absolute coordinates are expressed relative to the parent block's content box, like
+            // element_static_offset() expects; account for the inline fragments and relative shift.
+            containing_block.x = cb_left - m_pos.x + m_padding.left;
+            containing_block.y = cb_top - m_pos.y + m_padding.top;
+        } else
+        {
+            containing_block = {0_px, 0_px, m_pos.width + m_padding.width(), m_pos.height + m_padding.height()};
+        }
     } else
     {
         containing_block = {0_px, 0_px, m_pos.width + m_padding.width(), m_pos.height + m_padding.height()};
@@ -2992,6 +3044,18 @@ litehtml::containing_block_context litehtml::render_item::content_box_for_childr
         if(src_el()->get_document()->mode() == quirks_mode)
         {
             ret.quirks_height = ret.height;
+        }
+    } else if(src_el()->css().get_display() == display_table_cell)
+    {
+        // A cell's height is applied as a row minimum by the table algorithm rather than replacing
+        // its content height, but an explicit height is the percentage base for its children.
+        const auto& height = css().get_height();
+        if(!height.is_predefined() && !height.has_percentage())
+        {
+            const pixel_t content_height =
+                std::max(0_px, src_el()->get_document()->to_pixels(height, css().get_font_metrics(), 0_px) -
+                                   box_sizing_height());
+            ret.height = {content_height, containing_block_context::cbc_value_type_absolute};
         }
     }
     return ret;

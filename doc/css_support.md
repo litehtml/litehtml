@@ -216,13 +216,17 @@ sticky offsets and clamping are not implemented.
 
 Absolutely and fixed positioned children are out of flow: they do not make a block container with
 inline content establish a block formatting context or wrap its inline siblings in anonymous blocks.
+They also do not split a positioned inline ancestor; that inline establishes the containing block with
+the padding edges of its first and last inline fragments (CSS 2.1 §10.1).
 
 Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-descendant-pr485.htm),
 [fixed-scroll-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-scroll-pr485.htm),
 [flex/abspos-autopos-htb-ltr.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/abspos-autopos-htb-ltr.htm),
 [sticky-containing-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/sticky-containing-block.htm),
 [sticky-stacking-context.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/sticky-stacking-context.htm),
-[inline-out-of-flow-percentage-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/inline-out-of-flow-percentage-height.htm).
+[inline-out-of-flow-percentage-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/inline-out-of-flow-percentage-height.htm),
+[css21/containing-block-017.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-017.htm),
+[css21/containing-block-031.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-031.htm).
 
 #### `transform`
 
@@ -329,11 +333,14 @@ contexts, descendant percentage heights resolve against the containing block's c
 
 On a table cell, `height` is a minimum row height: the row grows to the declared height but never
 shrinks below the cell's content. This also applies to empty cells (their backgrounds and borders
-are only drawn when `empty-cells` computes to `show`).
+are only drawn when `empty-cells` computes to `show`). A definite cell height is also the
+percentage-height base for its content.
 
 Tests: [table-1-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-1-width.htm),
 [table-2-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-2-width.htm),
 [css21/width-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/width-001.htm),
+[css21/containing-block-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-002.htm),
+[css21/containing-block-005.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-005.htm),
 [flex/percentage-heights-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/percentage-heights-004.htm),
 [intrinsic-sizing-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/intrinsic-sizing-width.htm),
 [intrinsic-sizing-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/intrinsic-sizing-height.htm),
