@@ -488,11 +488,17 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
                 render_width =
                     std::max(render_width, item->el->get_intrinsic_min_size().width - item->el->render_offset_width());
             }
+            uint32_t size_mode = containing_block_context::size_mode_exact_width |
+                                 containing_block_context::size_mode_exact_height;
+            if(!item->main_size_definite)
+            {
+                size_mode |= containing_block_context::size_mode_indefinite_height;
+            }
             item->render(
                 0_px, 0_px,
                 self_size.new_width_height(
                     render_width, item->main_size - item->el->content_offset_height() + item->el->box_sizing_height(),
-                    containing_block_context::size_mode_exact_width | containing_block_context::size_mode_exact_height),
+                    size_mode),
                 fmt_ctx);
             main_size += item->el->height();
             // The item's used main size, including a table wrapper's content minimum, is what

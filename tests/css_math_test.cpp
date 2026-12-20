@@ -786,38 +786,66 @@ int main()
         "<!doctype html><style>body{margin:0}.row{display:flex;width:300px}"
         ".item{flex:1}.peer{width:20px;height:80px}.percent{height:50%}"
         ".column{display:flex;flex-direction:column;width:150px}"
+        ".definite-column{display:flex;flex-direction:column;width:150px;height:100px}"
         ".natural{height:30px}.relative{position:relative;top:3px}"
         "#bounded{display:flex;flex-direction:column;min-height:100px}"
         "#growing{flex-grow:1;height:10px}"
         "</style><div class=row><div class=item id=stretched><div class=percent id=percent></div></div>"
         "<div class=peer></div></div><div class=column><div id=column-item>"
         "<div class=natural></div><div class=percent id=column-percent></div></div></div>"
+        "<div class=definite-column><div id=definite-column-item>"
+        "<div class=natural></div><div class=percent id=definite-column-percent></div></div></div>"
         "<div class=row><div id=bounded><div id=growing></div></div></div>"
         "<div style='width:120px;line-height:20px'><span class=relative id=relative>"
         "one <span style='vertical-align:top'>two three four five</span> six seven eight</span></div>",
         &container);
     stretch->render(800);
-    const auto stretched          = stretch->root()->select_one("#stretched");
-    const auto percent            = stretch->root()->select_one("#percent");
-    const auto column_percent     = stretch->root()->select_one("#column-percent");
-    const auto relative           = stretch->root()->select_one("#relative");
-    const auto growing            = stretch->root()->select_one("#growing");
-    ok                           &= check(stretched && percent && near(stretched->get_placement().height.value(), 80) &&
-                                              near(percent->get_placement().height.value(), 40),
-                                          "stretch still establishes a definite percentage height");
-    ok                           &= check(column_percent && near(column_percent->get_placement().height.value(), 15),
-                                          "column final layout still resolves percentage descendants");
-    ok                           &= check(growing && near(growing->get_placement().height.value(), 100),
-                                          "stretch still redistributes space inside a min-height-clamped column");
+    const auto stretched               = stretch->root()->select_one("#stretched");
+    const auto percent                 = stretch->root()->select_one("#percent");
+    const auto column_percent          = stretch->root()->select_one("#column-percent");
+    const auto definite_column_percent = stretch->root()->select_one("#definite-column-percent");
+    const auto relative                = stretch->root()->select_one("#relative");
+    const auto growing                 = stretch->root()->select_one("#growing");
+    ok &= check(stretched && percent && near(stretched->get_placement().height.value(), 80) &&
+                    near(percent->get_placement().height.value(), 40),
+                "stretch still establishes a definite percentage height");
+    ok &= check(column_percent && near(column_percent->get_placement().height.value(), 0),
+                "auto-height column flex item resolves percentage descendants against an indefinite main size");
+    ok &= check(definite_column_percent && near(definite_column_percent->get_placement().height.value(), 15),
+                "column final layout still resolves percentage descendants");
+    ok &= check(growing && near(growing->get_placement().height.value(), 100),
+                "stretch still redistributes space inside a min-height-clamped column");
     const auto relative_position  = relative->get_placement();
     stretch->render(400);
     stretch->render(800);
     ok &= check(near(percent->get_placement().height.value(), 40) &&
-                    near(column_percent->get_placement().height.value(), 15) &&
+                    near(column_percent->get_placement().height.value(), 0) &&
+                    near(definite_column_percent->get_placement().height.value(), 15) &&
                     near(relative->get_placement().x.value(), relative_position.x.value()) &&
                     near(relative->get_placement().y.value(), relative_position.y.value()) &&
                     near(relative->get_placement().height.value(), relative_position.height.value()),
                 "repeated layout and resizing preserve percentage heights and relative inline positions");
+
+    // A nested column flex item whose flex basis is content-based has an indefinite main size even
+    // when the outer column flex container auto-sizes to its content (WPT percentage-heights-008).
+    const auto nested_column = document::createFromString(
+        "<!doctype html><style>body{margin:0}.column{display:flex;flex-direction:column;width:200px}"
+        ".fixed{width:100px;height:100px}.half{height:50%}"
+        "</style><div class=column id=outer><div class=column id=inner>"
+        "<div class=fixed id=fixed></div><div class=half id=half></div>"
+        "</div></div>",
+        &container);
+    nested_column->render(800);
+    const auto nested_outer = nested_column->root()->select_one("#outer");
+    const auto nested_inner = nested_column->root()->select_one("#inner");
+    const auto nested_fixed = nested_column->root()->select_one("#fixed");
+    const auto nested_half  = nested_column->root()->select_one("#half");
+    ok &= check(nested_outer && nested_inner && nested_fixed && nested_half &&
+                    near(nested_outer->get_placement().height.value(), 100) &&
+                    near(nested_inner->get_placement().height.value(), 100) &&
+                    near(nested_fixed->get_placement().height.value(), 100) &&
+                    near(nested_half->get_placement().height.value(), 0),
+                "nested column flex items resolve percentage heights against an indefinite main size");
 
     // Flex measures items several times; descendants of reused layouts must end up at the final layout.
     const auto reused = document::createFromString(
