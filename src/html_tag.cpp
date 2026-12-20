@@ -454,7 +454,7 @@ namespace litehtml
             // !important declarations of cascade layers.
             litehtml::style inline_style;
             inline_style.m_cascade_scope = cascade_scope_inline;
-            inline_style.add(style, "", doc->container());
+            inline_style.add(style, "", doc->container(), doc->mode());
             m_style.combine(inline_style);
         }
 
