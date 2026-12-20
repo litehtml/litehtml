@@ -428,6 +428,74 @@ int main()
         ok &= check(container.clicked == "/g1", "z-index grid item should activate on click");
     }
 
+    for(const auto* layout : {"flex", "grid"})
+    {
+        const std::string layout_name = layout;
+        const bool        is_flex     = layout_name == "flex";
+        // CSS Flexbox 5.4.5 / CSS Grid 5.4: items paint and hit-test in order-modified document
+        // order. Negative margins make the two items overlap regardless of their layout order.
+        for(const auto* stacking : {"", "z-index:0;", "z-index:-1;"})
+        {
+            const std::string z = stacking;
+            std::string       html = "<!doctype html><style>body{margin:0}";
+            if(is_flex)
+            {
+                html += ".layout{display:flex;width:40px;height:20px;margin-left:40px}"
+                        ".item{flex:none;width:40px;height:20px;margin-left:-40px}";
+            } else
+            {
+                html += ".layout{display:grid;width:40px;height:20px;margin-left:40px;grid-template:20px/40px}"
+                        ".item{grid-area:1/1;width:40px;height:20px;margin-left:-40px}";
+            }
+            html += "#a{background:#ff0000;";
+            html += z;
+            html += "}#b{background:#0000ff;order:-1;";
+            html += z;
+            html += "}</style><div class=layout><div id=a class=item></div><div id=b class=item></div></div>";
+
+            click_container container;
+            auto            doc = document::createFromString(html, &container);
+            doc->render(800);
+            container.fills.clear();
+            doc->draw(0, 0, 0, nullptr);
+            std::string paint_message = layout_name + " items paint in order-modified document order";
+            if(stacking[0])
+            {
+                paint_message += " with ";
+                paint_message += stacking;
+            }
+            ok &= check(container.fills == std::vector<web_color>{web_color(0, 0, 255), web_color(255, 0, 0)},
+                        paint_message);
+            if(z != "z-index:-1;")
+            {
+                // Negative z-index items paint behind the in-flow body, so the body wins hit-testing.
+                std::string hit_message = layout_name + " hit-testing follows order-modified document order";
+                if(stacking[0])
+                {
+                    hit_message += " with ";
+                    hit_message += stacking;
+                }
+                ok &= check(hover_id(doc, 20, 10) == "a", hit_message);
+            }
+        }
+
+        // Absolutely positioned children are not flex/grid items; order must not reorder them.
+        std::string html = "<!doctype html><style>body{margin:0}";
+        html += is_flex ? ".layout{display:flex;width:40px;height:20px}"
+                        : ".layout{display:grid;width:40px;height:20px;grid-template:20px/40px}";
+        html += ".layout{position:relative}"
+                ".abs{position:absolute;left:0;top:0;width:40px;height:20px}"
+                "#a{background:#ff0000;order:2}#b{background:#0000ff;order:-1}</style>"
+                "<div class=layout><div id=a class=abs></div><div id=b class=abs></div></div>";
+        click_container container;
+        auto            doc = document::createFromString(html, &container);
+        doc->render(800);
+        container.fills.clear();
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills == std::vector<web_color>{web_color(255, 0, 0), web_color(0, 0, 255)},
+                    layout_name + " out-of-flow children ignore order when painting");
+    }
+
     {
         // A table caption shifts the cells; hit-testing must follow the table grid
         // (like draw_children does) instead of the render-tree child positions.

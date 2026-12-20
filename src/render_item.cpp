@@ -2188,6 +2188,65 @@ const litehtml::clipping* litehtml::render_item::children_abs_clipping(const cli
                                                                                         : abs_clipping;
 }
 
+const std::vector<std::shared_ptr<litehtml::render_item>>& litehtml::render_item::children_in_paint_order(
+    std::vector<std::shared_ptr<render_item>>& storage) const
+{
+    if(m_children.size() < 2 ||
+       !is_one_of(css().get_display(), display_flex, display_inline_flex, display_grid, display_inline_grid))
+    {
+        return m_children;
+    }
+
+    bool sort_required  = false;
+    int  previous_order = 0;
+    bool has_previous   = false;
+    for(const auto& child : m_children)
+    {
+        if(is_one_of(child->css().get_position(), element_position_absolute, element_position_fixed))
+        {
+            continue;
+        }
+        const int order = child->css().get_order();
+        if(has_previous && order < previous_order)
+        {
+            sort_required = true;
+            break;
+        }
+        previous_order = order;
+        has_previous   = true;
+    }
+    if(!sort_required)
+    {
+        return m_children;
+    }
+
+    std::vector<size_t>                       slots;
+    std::vector<std::shared_ptr<render_item>> flow;
+    slots.reserve(m_children.size());
+    flow.reserve(m_children.size());
+    for(size_t index = 0; index < m_children.size(); ++index)
+    {
+        const auto& child = m_children[index];
+        if(is_one_of(child->css().get_position(), element_position_absolute, element_position_fixed))
+        {
+            continue;
+        }
+        slots.push_back(index);
+        flow.push_back(child);
+    }
+    std::stable_sort(flow.begin(), flow.end(),
+                     [](const std::shared_ptr<render_item>& first, const std::shared_ptr<render_item>& second) {
+                         return first->css().get_order() < second->css().get_order();
+                     });
+    // Out-of-flow children are not flex/grid items, so they keep their tree-order positions.
+    storage = m_children;
+    for(size_t i = 0; i < slots.size(); ++i)
+    {
+        storage[slots[i]] = std::move(flow[i]);
+    }
+    return storage;
+}
+
 void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, draw_flag flag,
                                           int zindex, const render_item* stacking_context, const clipping* cur_clipping,
                                           const clipping* abs_clipping, const clipping* fixed_clipping)
@@ -2219,7 +2278,9 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
     const clipping* child_abs_clipping   = children_abs_clipping(child_cur_clipping, abs_clipping);
     const clipping* child_fixed_clipping = has_transform() ? child_cur_clipping : fixed_clipping;
 
-    for(const auto& el : m_children)
+    std::vector<std::shared_ptr<render_item>> ordered_children;
+    const auto&                               children = children_in_paint_order(ordered_children);
+    for(const auto& el : children)
     {
         if(flag == draw_positioned && !el->is_stacked_member() && !el->m_has_stacked_descendants)
         {
@@ -2380,7 +2441,9 @@ std::shared_ptr<litehtml::element> litehtml::render_item::get_child_by_point(
     el_pos.x        = x - el_pos.x + get_scroll_left();
     el_pos.y        = y - el_pos.y + get_scroll_top();
 
-    for(auto i = m_children.crbegin(); i != m_children.crend() && !ret; std::advance(i, 1))
+    std::vector<std::shared_ptr<render_item>> ordered_children;
+    const auto&                               children = children_in_paint_order(ordered_children);
+    for(auto i = children.crbegin(); i != children.crend() && !ret; std::advance(i, 1))
     {
         const auto& el         = *i;
         const bool  el_visible = el->is_visible();
