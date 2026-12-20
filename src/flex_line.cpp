@@ -514,12 +514,66 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
     }
 }
 
+void litehtml::flex_line::calc_baseline_positions()
+{
+    // In a column flex container the cross axis is horizontal. Baseline-aligned items
+    // share a common left border edge; the group is flushed to the line's cross-start
+    // (first baseline) or cross-end (last baseline) edge.
+    first_baseline_left = 0_px;
+    last_baseline_left  = 0_px;
+
+    pixel_t first_extent = 0_px;
+    pixel_t last_extent  = 0_px;
+    bool    first_found  = false;
+    bool    last_found   = false;
+    for(const auto& item : items)
+    {
+        if((item->align & 0xFF) != flex_align_items_baseline || item->auto_margin_cross_start ||
+           item->auto_margin_cross_end)
+        {
+            continue;
+        }
+        const bool    last         = (item->align & flex_align_items_last) != 0;
+        const bool    flush_right  = reverse_cross != last;
+        const auto&   item_margins = item->el->get_margins();
+        const pixel_t extent       = flush_right ? item->el->content_width() + item_margins.right : item_margins.left;
+        if(last)
+        {
+            if(!last_found || extent > last_extent)
+            {
+                last_extent = extent;
+            }
+            last_found = true;
+        } else
+        {
+            if(!first_found || extent > first_extent)
+            {
+                first_extent = extent;
+            }
+            first_found = true;
+        }
+    }
+    if(first_found)
+    {
+        first_baseline_left = reverse_cross ? cross_start + cross_size - first_extent : cross_start + first_extent;
+    }
+    if(last_found)
+    {
+        last_baseline_left = reverse_cross ? cross_start + last_extent : cross_start + cross_size - last_extent;
+    }
+}
+
 litehtml::pixel_t litehtml::flex_line::calculate_items_position(pixel_t                         container_main_size,
                                                                 flex_justify_content            justify_content,
                                                                 bool                            is_row_direction,
                                                                 const containing_block_context& self_size,
                                                                 formatting_context*             fmt_ctx)
 {
+    if(!is_row_direction)
+    {
+        calc_baseline_positions();
+    }
+
     /// Distribute main axis free space for auto-margins
     pixel_t free_main_size = container_main_size - main_size - gap_size();
     distribute_main_auto_margins(free_main_size);
