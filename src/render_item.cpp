@@ -460,8 +460,8 @@ namespace
                a.unclamped_render_width == b.unclamped_render_width && same(a.min_width, b.min_width) &&
                same(a.max_width, b.max_width) && same(a.height, b.height) && same(a.min_height, b.min_height) &&
                same(a.max_height, b.max_height) && same(a.quirks_height, b.quirks_height) &&
-               a.context_idx == b.context_idx && a.size_mode == b.size_mode &&
-               a.outline_percentage_width == b.outline_percentage_width;
+               a.height_indefinite == b.height_indefinite && a.context_idx == b.context_idx &&
+               a.size_mode == b.size_mode && a.outline_percentage_width == b.outline_percentage_width;
     }
 } // namespace
 
@@ -671,7 +671,8 @@ bool litehtml::render_item::has_definite_size() const
                (value.type == containing_block_context::cbc_value_type_percentage &&
                 base.type == containing_block_context::cbc_value_type_absolute);
     };
-    return definite(self_size.width, m_cb_context.width) && definite(self_size.height, m_cb_context.height);
+    return !self_size.height_indefinite && definite(self_size.width, m_cb_context.width) &&
+           definite(self_size.height, m_cb_context.height);
 }
 
 void litehtml::render_item::calc_outlines(pixel_t parent_width)
@@ -3106,7 +3107,10 @@ litehtml::containing_block_context litehtml::render_item::content_box_for_childr
         ret.height.value = std::max(0_px, ret.height.value - box_sizing_height());
         if(src_el()->get_document()->mode() == quirks_mode)
         {
-            ret.quirks_height = ret.height;
+            ret.quirks_height =
+                ret.height_indefinite
+                    ? containing_block_context::typed_pixel(0_px, containing_block_context::cbc_value_type_auto)
+                    : ret.height;
         }
     } else if(src_el()->css().get_display() == display_table_cell)
     {
@@ -3131,6 +3135,10 @@ litehtml::containing_block_context litehtml::render_item::calculate_containing_b
     const auto               doc_mode = src_el()->get_document()->mode();
     ret.context_idx                   = cb_context.context_idx + 1;
     ret.quirks_height                 = cb_context.quirks_height;
+    if(cb_context.height_indefinite)
+    {
+        ret.quirks_height = {0_px, containing_block_context::cbc_value_type_auto};
+    }
     ret.width.value = ret.max_width.value = cb_context.width.value;
     if(!is_one_of(src_el()->css().get_position(), element_position_absolute, element_position_fixed))
     {
@@ -3186,6 +3194,8 @@ litehtml::containing_block_context litehtml::render_item::calculate_containing_b
         {
             ret.height.value = cb_context.height;
             ret.height.type  = containing_block_context::cbc_value_type_absolute;
+            ret.height_indefinite =
+                (cb_context.size_mode & containing_block_context::size_mode_indefinite_height) != 0;
         } else if((cb_context.size_mode & containing_block_context::size_mode_ignore_css_height) == 0)
         {
             const auto& height     = css().get_height();
@@ -3224,7 +3234,8 @@ litehtml::containing_block_context litehtml::render_item::calculate_containing_b
 
     // In standards mode, an available height is not a definite percentage base.
     const bool unresolved_height_base =
-        doc_mode != quirks_mode && cb_context.height.type == containing_block_context::cbc_value_type_auto &&
+        (cb_context.height_indefinite ||
+         (doc_mode != quirks_mode && cb_context.height.type == containing_block_context::cbc_value_type_auto)) &&
         !is_one_of(css().get_position(), element_position_absolute, element_position_fixed);
     if(!unresolved_height_base || !css().get_min_height().has_percentage())
     {
@@ -3331,6 +3342,10 @@ litehtml::containing_block_context litehtml::render_item::calculate_containing_b
             {
                 ret.quirks_height.type = containing_block_context::cbc_value_type_auto;
             }
+        }
+        if(ret.height_indefinite)
+        {
+            ret.quirks_height = {0_px, containing_block_context::cbc_value_type_auto};
         }
     }
 

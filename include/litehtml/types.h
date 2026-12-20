@@ -426,6 +426,9 @@ namespace litehtml
             size_mode_content           = 0x04,
             size_mode_ignore_css_height = 0x08,
             size_mode_measure_height    = 0x10,
+            // The exact height supplied by the parent is a used size, but is not a definite
+            // percentage base for descendants (e.g. a flex item with an indefinite flex basis).
+            size_mode_indefinite_height = 0x20,
         };
 
         struct typed_pixel
@@ -466,6 +469,8 @@ namespace litehtml
         typed_pixel max_height = {0_px, cbc_value_type_none};
         // Percentage-height base after skipping eligible auto-height ancestors in quirks mode.
         typed_pixel quirks_height = {0_px, cbc_value_type_auto};
+        // The height has a used value, but is indefinite as a percentage base for descendants.
+        bool height_indefinite = false;
 
         int                    context_idx = 0;
         uint32_t               size_mode   = size_mode_normal;
@@ -476,8 +481,12 @@ namespace litehtml
             return outline_percentage_width.value_or(width.value);
         }
 
-        const typed_pixel& height_for_percentages(document_mode mode) const
+        typed_pixel height_for_percentages(document_mode mode) const
         {
+            if(height_indefinite)
+            {
+                return {0_px, cbc_value_type_auto};
+            }
             return height.type == cbc_value_type_auto && mode == quirks_mode ? quirks_height : height;
         }
 

@@ -35,6 +35,8 @@ namespace litehtml
         def_value<pixel_t> max_size  = 0_px;
         pixel_t main_size = 0_px; // Holds the outer hypothetical main size before distribute_free_space, and the used
                                   // outer main size after.
+        // Whether the post-flexing main size is a definite percentage base (CSS Flexbox 9.8).
+        bool main_size_definite = false;
 
         int     grow                      = 0;
         int     shrink                    = 0;
