@@ -1085,6 +1085,41 @@ int main()
                         reverse->get_placement().x == 0_px && line1->get_placement().x == 140_px &&
                         line2->get_placement().x == 40_px,
                     "RTL column flex cross-axis auto margins handle fitting and overflowing items");
+        {
+            const auto baseline_doc = document::createFromString(
+                "<style>body{margin:0}.flex{display:flex;flex-direction:column;width:100px}"
+                ".flex i{display:block;flex:none;height:10px;align-self:baseline}"
+                "#rtl{direction:rtl}#rtl #a{width:20px}#rtl #b{width:50px}"
+                "#rtl-margin{direction:rtl}#rtl-margin i{width:20px;margin:0 2px 0 4px;"
+                "border:1px solid;padding:0 3px}#rtl-margin #m2{width:50px}"
+                "#ltr #c{width:20px;margin-left:30px}#ltr #d{width:50px;margin-left:2px}"
+                "#narrow{direction:rtl;width:4px}#narrow #e{width:20px}#narrow #f{width:50px}"
+                "#ltr-last i{align-self:last baseline}#ltr-last #g{width:20px}#ltr-last #h{width:50px}</style>"
+                "<div class=flex id=rtl><i id=a></i><i id=b></i></div>"
+                "<div class=flex id=rtl-margin><i id=m1></i><i id=m2></i></div>"
+                "<div class=flex id=ltr><i id=c></i><i id=d></i></div>"
+                "<div class=flex id=narrow><i id=e></i><i id=f></i></div>"
+                "<div class=flex id=ltr-last><i id=g></i><i id=h></i></div>",
+                &direction_container);
+            baseline_doc->render(800);
+            const auto a  = baseline_doc->root()->select_one("#a");
+            const auto b  = baseline_doc->root()->select_one("#b");
+            const auto m1 = baseline_doc->root()->select_one("#m1");
+            const auto m2 = baseline_doc->root()->select_one("#m2");
+            const auto c  = baseline_doc->root()->select_one("#c");
+            const auto d  = baseline_doc->root()->select_one("#d");
+            const auto e  = baseline_doc->root()->select_one("#e");
+            const auto f  = baseline_doc->root()->select_one("#f");
+            const auto g  = baseline_doc->root()->select_one("#g");
+            const auto h  = baseline_doc->root()->select_one("#h");
+            ok &= check(a && b && m1 && m2 && c && d && e && f && g && h && a->get_placement().x == 50_px &&
+                            b->get_placement().x == 50_px && m1->get_placement().x == 44_px &&
+                            m2->get_placement().x == 44_px && c->get_placement().x == 30_px &&
+                            d->get_placement().x == 30_px && e->get_placement().x == -46_px &&
+                            f->get_placement().x == -46_px && g->get_placement().x == 50_px &&
+                            h->get_placement().x == 50_px,
+                        "column flex baseline items share the group's left border edge");
+        }
     }
     {
         const auto lh_doc =

@@ -721,26 +721,8 @@ void litehtml::flex_item_column_direction::align_baseline(litehtml::flex_line& l
                                                           const containing_block_context& /*self_size*/,
                                                           formatting_context* /*fmt_ctx*/)
 {
-    // The fallback alignment for first baseline is start, the one for last baseline is end.
-    if(align & flex_align_items_last)
-    {
-        if(ln.reverse_cross)
-        {
-            set_cross_position(ln.cross_start);
-        } else
-        {
-            set_cross_position(ln.cross_start + ln.cross_size - get_el_cross_size());
-        }
-    } else
-    {
-        if(!ln.reverse_cross)
-        {
-            set_cross_position(ln.cross_start);
-        } else
-        {
-            set_cross_position(ln.cross_start + ln.cross_size - get_el_cross_size());
-        }
-    }
+    const pixel_t group_border_left = (align & flex_align_items_last) ? ln.last_baseline_left : ln.first_baseline_left;
+    set_cross_position(group_border_left - el->get_margins().left);
 }
 
 litehtml::pixel_t litehtml::flex_item_column_direction::get_el_main_size()
