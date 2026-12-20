@@ -1412,6 +1412,36 @@ int main()
         }
     }
 
+    // A definite table-cell height is the percentage-height base for its children, while the
+    // cell still uses its content to grow the row beyond that minimum.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            std::string(page_style) +
+                "<table class=fixed style='width:100px' id=t40>"
+                "<tr><td style='height:60px' id=a40><div style='height:100%' id=b40></div></td></tr>"
+                "</table>"
+                "<table class=fixed style='width:100px' id=t41>"
+                "<tr><td style='height:10px' id=a41><div style='height:100%' id=b41>"
+                "<div style='height:50px'></div></div></td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto t40  = doc->root()->select_one("#t40");
+        const auto a40  = doc->root()->select_one("#a40");
+        const auto b40  = doc->root()->select_one("#b40");
+        const auto a41  = doc->root()->select_one("#a41");
+        const auto b41  = doc->root()->select_one("#b41");
+        ok             &= check(t40 && a40 && b40 && a41 && b41, "the percentage-height cell tables should exist");
+        if(t40 && a40 && b40 && a41 && b41)
+        {
+            ok &= check(a40->get_placement().height == 60_px && b40->get_placement().height == 60_px,
+                        "a percentage-height child must fill an explicitly sized table cell");
+            ok &= check(b41->get_placement().height == 10_px,
+                        "percentage height resolves against the cell's specified height");
+        }
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";
