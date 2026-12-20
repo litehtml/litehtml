@@ -654,7 +654,10 @@ Other border tests: [table-border-0.htm](https://github.com/litehtml/litehtml-te
 defaults to `currentColor`, and `invert`/`auto` fall back to `currentColor`. `outline-offset`
 accepts a `<length>` (including negative values) and is not part of the shorthand. The outline is
 painted outside the border box (offset by `outline-offset`) and follows `border-radius`. It is ink
-overflow: it does not affect layout, sibling positions, or the scrollable document size.
+overflow: it does not affect layout, sibling positions, or the scrollable document size. In-flow
+block outlines paint after in-flow block, float and inline content and before positioned
+descendants (CSS 2.1 E.2 step 7.3); inline boxes paint each line fragment's outline in the inline
+pass.
 
 The UA stylesheet mimics Chrome's focus ring: `:focus-visible` gets
 `outline: auto 1px #E59700` (Chrome's Linux/Windows focus-ring color), with

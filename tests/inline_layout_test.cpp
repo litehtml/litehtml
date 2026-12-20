@@ -670,6 +670,38 @@ int main()
         }
     }
 
+    // vertical-align: bottom aligns the margin box bottom with the line box bottom. Negative bottom
+    // margins and asymmetric vertical padding must not shift the box relative to the line top.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}div{font-size:0;line-height:0}"
+            "#before{width:110px;height:85px;margin:0 20px -80px}"
+            "#box{display:inline-block;width:80px;height:80px;padding:10px;margin-left:50px;"
+            "margin-bottom:-75px;vertical-align:bottom}"
+            "#pad{display:inline-block;width:20px;height:20px;padding:10px 0 0;vertical-align:bottom}</style>"
+            "<div id=before></div><div id=line><div id=box></div></div>"
+            "<div id=padline><div id=pad></div></div>",
+            &container);
+        doc->render(800);
+        const auto before  = doc->root()->select_one("#before");
+        const auto line    = doc->root()->select_one("#line");
+        const auto box     = doc->root()->select_one("#box");
+        const auto padline = doc->root()->select_one("#padline");
+        const auto pad     = doc->root()->select_one("#pad");
+        ok &= check(before && line && box && padline && pad,
+                    "vertical-align:bottom margin test elements missing");
+        if(before && line && box && padline && pad)
+        {
+            ok &= check(line->get_placement().y == 5_px,
+                        "the negative bottom margin starts the line 5px below the previous block");
+            ok &= check(box->get_placement().y == line->get_placement().y + 10_px,
+                        "vertical-align:bottom keeps a negative-margin inline-block at the line top");
+            ok &= check(pad->get_placement().y == padline->get_placement().y + 10_px,
+                        "vertical-align:bottom accounts for asymmetric vertical padding");
+        }
+    }
+
     // CSS 2.1 16.1: an anonymous block's first line is indented only when the anonymous block is
     // its parent's first child. The first inline run keeps the inherited indent; runs after a
     // block-level sibling must start at the content edge, while explicit descendants still inherit

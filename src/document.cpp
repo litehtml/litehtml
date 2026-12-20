@@ -1013,6 +1013,7 @@ namespace litehtml
             m_container->push_mask(hdc, layers);
         }
         m_root->draw(hdc, x, y, clip, nullptr, m_root_render);
+        m_root->draw_outline(hdc, x, y, clip, nullptr, m_root_render);
         m_root_render->draw_stacking_context(hdc, x, y, clip, true, nullptr, nullptr);
         draw_scrollbars(hdc, x, y, clip);
         if(masked)
