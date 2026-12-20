@@ -404,6 +404,15 @@ void litehtml::line_box::add_item(line_box_item item)
     }
     if(add)
     {
+        if(item.get_type() == line_box_item::type_text_part && !m_items.empty())
+        {
+            const auto last_text = get_last_text_part();
+            if(last_text && !item.get_el()->src_el()->is_space() && !item.get_el()->src_el()->is_white_space() &&
+               !item.get_el()->src_el()->is_break() && can_break_before(item))
+            {
+                m_last_break = m_items.size();
+            }
+        }
         if(item.get_type() != line_box_item::type_text_part &&
            item.get_el()->css().get_box_decoration_break() == box_decoration_break_clone)
         {
@@ -1288,6 +1297,28 @@ std::vector<litehtml::line_box_item> litehtml::line_box::new_width(pixel_t left,
         ret_items.insert(ret_items.end(), std::make_move_iterator(m_items.begin() + first),
                          std::make_move_iterator(m_items.end()));
         m_items.erase(m_items.begin() + first, m_items.end());
+        if(m_last_break && *m_last_break >= first)
+        {
+            m_last_break.reset();
+        }
     }
+    return ret_items;
+}
+
+std::vector<litehtml::line_box_item> litehtml::line_box::take_items_from(size_t index)
+{
+    std::vector<line_box_item> ret_items;
+    if(index >= m_items.size())
+    {
+        return ret_items;
+    }
+    for(size_t i = index; i < m_items.size(); ++i)
+    {
+        m_width -= m_items[i].width();
+    }
+    ret_items.insert(ret_items.end(), std::make_move_iterator(m_items.begin() + index),
+                     std::make_move_iterator(m_items.end()));
+    m_items.erase(m_items.begin() + index, m_items.end());
+    m_last_break.reset();
     return ret_items;
 }

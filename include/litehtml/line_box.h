@@ -186,6 +186,8 @@ namespace litehtml
         // First-line text-indent contribution for rendered-width reporting (absolute values only).
         pixel_t           m_first_line_indent = 0_px;
         bool              m_has_cloned_inlines = false;
+        // Index of the first item of the last unbreakable run that can move to a new line.
+        std::optional<size_t> m_last_break;
 
         std::vector<line_box_item>     m_items;
         std::vector<inline_box_record> m_inline_boxes;
@@ -230,6 +232,7 @@ namespace litehtml
             m_min_width           = 0_px;
             m_first_line_indent   = 0_px;
             m_has_cloned_inlines  = false;
+            m_last_break.reset();
             m_items.clear();
             m_inline_boxes.clear();
         }
@@ -294,6 +297,11 @@ namespace litehtml
 
         std::vector<line_box_item>   finish(bool last_box, const containing_block_context& containing_block_size);
         std::vector<line_box_item>   new_width(pixel_t left, pixel_t right);
+        std::vector<line_box_item>   take_items_from(size_t index);
+        std::optional<size_t>        last_break_opportunity() const
+        {
+            return m_last_break;
+        }
         std::shared_ptr<render_item> get_last_text_part() const;
         std::shared_ptr<render_item> get_first_text_part() const;
         std::vector<line_box_item>&  items()
