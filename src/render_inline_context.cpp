@@ -1062,6 +1062,7 @@ void litehtml::render_item_inline_context::draw_children(uint_ptr hdc, pixel_t x
                 } else if(el->is_visible())
                 {
                     el->src_el()->draw(hdc, pos.x, pos.y, clip, child_cur_clipping, el);
+                    el->src_el()->draw_outline(hdc, pos.x, pos.y, clip, child_cur_clipping, el);
                 }
                 break;
             }

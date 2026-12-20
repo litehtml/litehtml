@@ -91,6 +91,7 @@ void litehtml::draw_element_layer(const std::shared_ptr<litehtml::render_item>& 
     if(el->is_visible())
     {
         el->src_el()->draw(hdc, x, y, draw_clip, draw_clipping, el);
+        el->src_el()->draw_outline(hdc, x, y, draw_clip, draw_clipping, el);
     }
     // A hidden box still paints descendants that restore visibility, inside the same layer.
     el->draw_stacking_context(hdc, x, y, draw_clip, el->creates_stacking_context(), cur_clipping, abs_clipping,
@@ -2072,6 +2073,7 @@ void litehtml::render_item::draw_stacking_context(uint_ptr hdc, pixel_t x, pixel
         draw_children(hdc, x, y, clip, draw_block, 0, this, cur_clipping, abs_clipping, fixed_clipping);
         draw_children(hdc, x, y, clip, draw_floats, 0, this, cur_clipping, abs_clipping, fixed_clipping);
         draw_children(hdc, x, y, clip, draw_inlines, 0, this, cur_clipping, abs_clipping, fixed_clipping);
+        draw_children(hdc, x, y, clip, draw_outline, 0, this, cur_clipping, abs_clipping, fixed_clipping);
     }
 
     if(with_positioned)
@@ -2233,6 +2235,16 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                 }
             }
             break;
+        case draw_outline:
+            if(!el->src_el()->is_inline() && el->src_el()->css().get_float() == float_none &&
+               !el->src_el()->is_positioned() && !el->is_stacked_member() && !el->creates_stacking_context())
+            {
+                if(el_visible)
+                {
+                    el->src_el()->draw_outline(hdc, pos.x, pos.y, clip, draw_clipping, el);
+                }
+            }
+            break;
         case draw_floats:
             if(el->src_el()->css().get_float() != float_none && !el->src_el()->is_positioned() &&
                !el->is_stacked_member())
@@ -2256,6 +2268,7 @@ void litehtml::render_item::draw_children(uint_ptr hdc, pixel_t x, pixel_t y, co
                 } else if(el_visible)
                 {
                     el->src_el()->draw(hdc, pos.x, pos.y, clip, draw_clipping, el);
+                    el->src_el()->draw_outline(hdc, pos.x, pos.y, clip, draw_clipping, el);
                 }
             }
             break;

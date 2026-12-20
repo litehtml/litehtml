@@ -90,6 +90,8 @@ namespace litehtml
         void compute_styles(bool recursive = true) override;
         void draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                   const std::shared_ptr<render_item>& ri) override;
+        void draw_outline(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
+                          const std::shared_ptr<render_item>& ri) override;
         void draw_background(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                              const std::shared_ptr<render_item>& ri) override;
         void draw_inline_box_background(uint_ptr hdc, size_t box_index, pixel_t x, pixel_t y, const position* clip,
@@ -152,9 +154,10 @@ namespace litehtml
       protected:
         void draw_list_marker(uint_ptr hdc, const position& pos, const clipping* clip_chain,
                               const std::shared_ptr<render_item>& ri);
-        // Draws the background, borders and outline of one box of the element. `border_box` is in
-        // document coordinates. A box split across columns is drawn once per fragment, where the
-        // top border belongs to the first fragment and the bottom border to the last one.
+        // Draws the background and borders of one box of the element (and the outline of an
+        // inline box fragment). `border_box` is in document coordinates. A box split across
+        // columns is drawn once per fragment, where the top border belongs to the first fragment
+        // and the bottom border to the last one.
         void draw_background_box(uint_ptr hdc, const position& border_box, bool first, bool last, bool inline_box,
                                  const position* clip, const clipping* clip_chain,
                                  const std::shared_ptr<render_item>& ri, const margins& border_widths,

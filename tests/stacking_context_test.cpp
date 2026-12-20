@@ -36,6 +36,8 @@ namespace
         int                                          transform_depth = 0;
         // Layer and fill calls in order: "blend", "/blend", "opacity", "/opacity", "fill"
         std::vector<std::string> layer_events;
+        // Background fill and border/outline draw calls in paint order.
+        std::vector<std::string> paint_events;
 
         void on_anchor_click(const char* url, const litehtml::element::ptr&) override
         {
@@ -47,12 +49,18 @@ namespace
             fills.push_back(color);
             fill_depths.push_back(opacity_depth);
             layer_events.emplace_back("fill");
+            paint_events.emplace_back("fill");
             fill_clips.emplace_back();
             fill_clip_depths.emplace_back();
             litehtml::clipping::apply(clip, [this](const litehtml::clipping& region) {
                 fill_clips.back().push_back(region.pos());
                 fill_clip_depths.back().push_back(region.transform_depth());
             });
+        }
+        void draw_borders(litehtml::uint_ptr, const litehtml::borders&, const litehtml::position&, bool,
+                          const litehtml::clipping*) override
+        {
+            paint_events.emplace_back("border");
         }
         void push_transform(litehtml::uint_ptr, const litehtml::transform_matrix& matrix) override
         {
@@ -1258,6 +1266,28 @@ int main()
                         container.fill_clip_depths.front().size() == 1 &&
                         container.fill_clip_depths.front().front() == 0,
                     "without transforms every clip region keeps depth 0");
+    }
+
+    // CSS 2.1 E.2 step 7.3: an in-flow block outline paints after in-flow blocks, floats and inline
+    // content, but before positioned descendants.
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#page{position:relative;width:120px;height:120px}"
+            "#under{position:absolute;left:0;top:0;width:120px;height:120px;background:#0000ff;z-index:-1}"
+            "#box{outline:5px solid #ff0000;width:60px;height:60px;background:#00aa00}"
+            "#flt{float:left;width:60px;height:60px;background:#00ffff}"
+            "#pos{position:absolute;left:30px;top:30px;width:60px;height:60px;background:#ffff00}</style>"
+            "<div id=page><div id=under></div><div id=box></div><div id=flt></div><div id=pos></div></div>",
+            &container);
+        doc->render(800);
+        container.paint_events.clear();
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.paint_events ==
+                        std::vector<std::string>{"fill", "fill", "fill", "border", "fill"},
+                    "an in-flow block outline paints above floats and in-flow content before positioned "
+                    "descendants");
     }
 
     // CSS 2.1 11.2: a descendant of a hidden element restores visibility and is painted and hit-tested.

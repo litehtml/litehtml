@@ -1492,8 +1492,83 @@ namespace litehtml
             box.round();
             get_document()->container()->draw_borders(hdc, b, box, false, clip_chain);
         }
-        draw_outline(hdc, box, bdr.radius.calc_percents(box.width, box.height), inline_box ? first : true,
-                     inline_box ? last : true, clip_chain);
+        if(inline_box)
+        {
+            draw_outline(hdc, box, bdr.radius.calc_percents(box.width, box.height), first, last, clip_chain);
+        }
+    }
+
+    void litehtml::html_tag::draw_outline(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
+                                          const clipping* clip_chain, const std::shared_ptr<render_item>& ri)
+    {
+        const css_border& outline = m_css->get_outline();
+        if(outline.style <= border_style_hidden || outline.width.val() <= 0 || outline.color.alpha == 0)
+        {
+            return;
+        }
+        // Inline boxes paint their outline with each line fragment in draw_background/draw_inline_box_background.
+        if(ri->for_inline_boxes([](const position&, bool, bool) { return false; }))
+        {
+            return;
+        }
+
+        const margins border_widths = ri->paint_border_widths();
+        position      border_box    = ri->pos();
+        border_box.x += x;
+        border_box.y += y;
+        const pixel_t v_offset = ri->get_draw_vertical_offset();
+        border_box.y += v_offset;
+        border_box.height -= v_offset;
+        border_box.height -= ri->get_draw_vertical_bottom_offset();
+        border_box += ri->get_paddings();
+        border_box += border_widths;
+
+        if(clip)
+        {
+            const pixel_t extent = m_css->outline_extent();
+            position      reach  = border_box;
+            reach.x -= extent;
+            reach.y -= extent;
+            reach.width += extent * 2_px;
+            reach.height += extent * 2_px;
+            if(!reach.does_intersect(clip))
+            {
+                return;
+            }
+        }
+
+        const auto&             radius_src = m_css->get_borders().radius;
+        const position::vector& fragments  = ri->fragment_boxes();
+        if(fragments.empty())
+        {
+            draw_outline(hdc, border_box, radius_src.calc_percents(border_box.width, border_box.height), true, true,
+                         clip_chain);
+            return;
+        }
+        const pixel_t origin_x = ri->pos().x + x;
+        const pixel_t origin_y = ri->pos().y + y;
+        for(size_t i = 0; i < fragments.size(); i++)
+        {
+            position box = fragments[i];
+            box.x += origin_x;
+            box.y += origin_y;
+            css_border_radius radius;
+            if(i == 0)
+            {
+                radius.top_left_x  = radius_src.top_left_x;
+                radius.top_left_y  = radius_src.top_left_y;
+                radius.top_right_x = radius_src.top_right_x;
+                radius.top_right_y = radius_src.top_right_y;
+            }
+            if(i + 1 == fragments.size())
+            {
+                radius.bottom_left_x  = radius_src.bottom_left_x;
+                radius.bottom_left_y  = radius_src.bottom_left_y;
+                radius.bottom_right_x = radius_src.bottom_right_x;
+                radius.bottom_right_y = radius_src.bottom_right_y;
+            }
+            draw_outline(hdc, box, radius.calc_percents(box.width, box.height), true, true, clip_chain);
+        }
     }
 
     void litehtml::html_tag::draw_background(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,

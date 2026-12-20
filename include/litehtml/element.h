@@ -215,6 +215,8 @@ namespace litehtml
         virtual void compute_styles(bool recursive = true);
         virtual void draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                           const std::shared_ptr<render_item>& ri);
+        virtual void draw_outline(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
+                                  const clipping* clip_chain, const std::shared_ptr<render_item>& ri);
         virtual void draw_background(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
                                      const clipping* clip_chain, const std::shared_ptr<render_item>& ri);
         virtual void draw_inline_box_background(uint_ptr hdc, size_t box_index, pixel_t x, pixel_t y,

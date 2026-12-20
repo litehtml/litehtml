@@ -1009,6 +1009,10 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
         {
             caption->src_el()->draw(hdc, pos.x, pos.y, clip, parent_clipping, caption);
         }
+        if(flag == draw_outline && caption->is_visible())
+        {
+            caption->src_el()->draw_outline(hdc, pos.x, pos.y, clip, parent_clipping, caption);
+        }
         // A hidden caption still has its subtree walked for descendants that restore visibility.
         caption->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, parent_clipping, abs_clipping,
                                child_fixed_clipping);
@@ -1057,6 +1061,10 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
             if(flag == draw_block && cell->el->is_visible() && !cell_is_transparent(*cell))
             {
                 cell->el->src_el()->draw(hdc, pos.x, pos.y, clip, child_clipping, cell->el);
+            }
+            if(flag == draw_outline && cell->el->is_visible() && !cell_is_transparent(*cell))
+            {
+                cell->el->src_el()->draw_outline(hdc, pos.x, pos.y, clip, child_clipping, cell->el);
             }
             // A hidden cell still paints descendants that restore visibility (CSS 2.1 11.2).
             cell->el->draw_children(hdc, pos.x, pos.y, clip, flag, zindex, stacking_context, child_clipping,

@@ -1441,6 +1441,11 @@ namespace litehtml
     bool    element::is_replaced() const LITEHTML_RETURN_FUNC(false);
     void element::draw(uint_ptr /*hdc*/, pixel_t /*x*/, pixel_t /*y*/, const position* /*clip*/,
                        const clipping* /*clip_chain*/, const std::shared_ptr<render_item>& /*ri*/) LITEHTML_EMPTY_FUNC;
+    void element::draw_outline(uint_ptr /*hdc*/, pixel_t /*x*/, pixel_t /*y*/, const position* /*clip*/,
+                               const clipping* /*clip_chain*/, const std::shared_ptr<render_item>& /*ri*/)
+    {
+    }
+
     void element::draw_background(uint_ptr /*hdc*/, pixel_t /*x*/, pixel_t /*y*/, const position* /*clip*/,
                                   const clipping* /*clip_chain*/,
                                   const std::shared_ptr<render_item>& /*ri*/) LITEHTML_EMPTY_FUNC;

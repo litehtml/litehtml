@@ -899,7 +899,7 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
                 lbi.pos().y = m_top + lbi.get_el()->content_offset_top();
             } else
             {
-                lbi.pos().y = m_top + m_height - (lbi.bottom() - lbi.top()) + lbi.get_el()->content_offset_bottom();
+                lbi.pos().y = m_top + m_height - (lbi.bottom() - lbi.top()) + lbi.get_el()->content_offset_top();
             }
         } else
         {
