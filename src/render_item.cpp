@@ -304,6 +304,12 @@ void litehtml::render_item::update_intrinsic_size()
                     m_intrinsic_max_size.width = m_intrinsic_min_size.width =
                         std::max(w + render_offset_width(), m_intrinsic_min_size.width);
                 }
+            } else if(is_one_of(css().get_display(), display_table, display_inline_table))
+            {
+                // The used width of a table is the greater of its 'width' and the minimum width its
+                // columns require (CSS 2.1 17.5.2.2), so its contents can widen it past 'width'.
+                m_intrinsic_max_size.width = m_intrinsic_min_size.width =
+                    std::max(std::max(w, box_sizing_width()) + render_offset_width(), m_intrinsic_min_size.width);
             } else
             {
                 // If width is defined and not percentage, then we can set the intrisict size to that value
