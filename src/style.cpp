@@ -334,13 +334,26 @@ namespace litehtml
         {_column_rule_,         {_column_rule_width_, _column_rule_style_, _column_rule_color_}                           },
     };
 
-    void style::add(const std::string& txt, const std::string& baseurl, document_container* container)
+    void style::add(const std::string& txt, const std::string& baseurl, document_container* container,
+                    document_mode mode)
     {
         auto tokens = normalize(txt, f_componentize);
-        add(tokens, baseurl, container);
+        add(tokens, baseurl, container, mode);
     }
 
-    void style::add(const css_token_vector& tokens, const std::string& baseurl, document_container* container)
+    // https://drafts.csswg.org/css-values-4/#deprecated-quirky-length
+    static bool accepts_quirky_length(string_id name)
+    {
+        return is_one_of(name, _background_position_, _border_spacing_, _border_width_, _border_top_width_,
+                         _border_right_width_, _border_bottom_width_, _border_left_width_, _bottom_, _font_size_,
+                         _height_, _left_, _margin_, _margin_top_, _margin_right_, _margin_bottom_, _margin_left_,
+                         _max_height_, _max_width_, _min_height_, _min_width_, _padding_, _padding_top_,
+                         _padding_right_, _padding_bottom_, _padding_left_, _right_, _text_indent_, _top_,
+                         _vertical_align_, _width_);
+    }
+
+    void style::add(const css_token_vector& tokens, const std::string& baseurl, document_container* container,
+                    document_mode mode)
     {
         raw_declaration::vector decls;
         raw_rule::vector        rules;
@@ -360,8 +373,22 @@ namespace litehtml
             remove_whitespace(decl.value);
             // Note: decl.value is already componentized, see consume_qualified_rule and consume_style_block_contents.
             // Note: decl.value may be empty.
-            std::string name = decl.name.substr(0, 2) == "--" ? decl.name : lowcase(decl.name);
-            add_property(_id(name), decl.value, baseurl, decl.important, container);
+            std::string     name = decl.name.substr(0, 2) == "--" ? decl.name : lowcase(decl.name);
+            const string_id id   = _id(name);
+            if(mode == quirks_mode && accepts_quirky_length(id))
+            {
+                // In quirks mode a bare number is a px length in these properties, but not inside a function.
+                for(auto& tok : decl.value)
+                {
+                    if(tok.type == NUMBER)
+                    {
+                        tok.type    = DIMENSION;
+                        tok.unit()  = "px";
+                        tok.repr   += "px";
+                    }
+                }
+            }
+            add_property(id, decl.value, baseurl, decl.important, container);
         }
     }
 

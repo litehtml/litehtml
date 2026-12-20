@@ -501,7 +501,7 @@ namespace litehtml
 
         style::ptr style = std::make_shared<litehtml::style>(); // style block
         // The content of the qualified rule's block is parsed as a style block's contents.
-        style->add(rule->block.value, baseurl, doc ? doc->container() : nullptr);
+        style->add(rule->block.value, baseurl, doc ? doc->container() : nullptr, doc ? doc->mode() : no_quirks_mode);
 
         for(const auto& sel : list)
         {

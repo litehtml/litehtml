@@ -214,8 +214,9 @@ namespace litehtml
         std::uint32_t m_cascade_rank  = 0;
 
         void add(const css_token_vector& tokens, const std::string& baseurl = "",
-                 document_container* container = nullptr);
-        void add(const std::string& txt, const std::string& baseurl = "", document_container* container = nullptr);
+                 document_container* container = nullptr, document_mode mode = no_quirks_mode);
+        void add(const std::string& txt, const std::string& baseurl = "", document_container* container = nullptr,
+                 document_mode mode = no_quirks_mode);
 
         void add_property(string_id name, const css_token_vector& tokens, const std::string& baseurl = "",
                           bool important = false, document_container* container = nullptr);
