@@ -57,6 +57,18 @@ namespace
         }
     };
 
+    // Images report a fixed intrinsic size so aspect-ratio flex sizing can be exercised.
+    class image_reflow_container : public reflow_container
+    {
+      public:
+        litehtml::size image_size = {16, 16};
+
+        void get_image_size(litehtml::uint_ptr, litehtml::size& size) override
+        {
+            size = image_size;
+        }
+    };
+
     // Every reported box must stay inside the given rectangle.
     bool redraws_within(const litehtml::position::vector& boxes, const litehtml::position& area)
     {
@@ -445,6 +457,40 @@ int main()
         const auto after = doc->root()->select_one("#after");
         ok &= check(grid && after && grid->get_placement().y == 0_px && after->get_placement().y == 100_px,
                     "an inline grid uses its first row item's baseline");
+    }
+
+    // CSS Flexbox 4.5: a replaced item's automatic minimum size follows its aspect ratio and
+    // the definite cross-axis constraints even when width is specified.
+    {
+        image_reflow_container container;
+        container.image_size  = {20, 40};
+        const auto doc        = document::createFromString(
+            "<!doctype html><style>body{margin:0}.box{display:flex;width:1px}"
+            ".box img{border:2px solid #000}</style>"
+            "<div class=box><img id=height src=x style='width:100px;height:60px'></div>"
+            "<div class=box><img id=min-height src=x style='width:100px;min-height:60px'></div>"
+            "<div class=box><img id=max-height src=x style='width:100px;height:120px;max-height:60px'></div>"
+            "<div class=box><img id=natural src=x></div>"
+            "<div class=box><img id=capped src=x style='width:10px;height:60px'></div>",
+            &container);
+        doc->render(800);
+        const auto height     = doc->root()->select_one("#height");
+        const auto min_height = doc->root()->select_one("#min-height");
+        const auto max_height = doc->root()->select_one("#max-height");
+        const auto natural    = doc->root()->select_one("#natural");
+        const auto capped     = doc->root()->select_one("#capped");
+        ok &= check(height && height->get_placement().width == 30_px && height->get_placement().height == 60_px,
+                    "a definite height transfers through the aspect ratio to the automatic minimum width");
+        ok &= check(min_height && min_height->get_placement().width == 30_px &&
+                        min_height->get_placement().height == 60_px,
+                    "a min-height transfers through the aspect ratio to the automatic minimum width");
+        ok &= check(max_height && max_height->get_placement().width == 30_px &&
+                        max_height->get_placement().height == 60_px,
+                    "a max-height clamping a definite height transfers to the automatic minimum width");
+        ok &= check(natural && natural->get_placement().width == 20_px && natural->get_placement().height == 40_px,
+                    "an unconstrained image keeps its intrinsic size");
+        ok &= check(capped && capped->get_placement().width == 10_px && capped->get_placement().height == 60_px,
+                    "the specified width caps the automatic minimum size");
     }
 
     return ok ? 0 : 1;
