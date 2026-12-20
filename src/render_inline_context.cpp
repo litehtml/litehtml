@@ -629,19 +629,36 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
         }
     }
 
-    bool add_box = true;
+    bool                       add_box = true;
+    std::vector<line_box_item> moved_items;
 
     if(!m_line_boxes.empty())
     {
-        if(m_line_boxes.back().can_hold(item, src_el()->css().get_white_space()) ||
-           !m_line_boxes.back().can_break_before(item))
+        auto&      line      = m_line_boxes.back();
+        const bool can_hold  = line.can_hold(item, src_el()->css().get_white_space());
+        const bool can_break = line.can_break_before(item);
+        if(can_hold)
         {
             add_box = false;
+        } else if(!can_break)
+        {
+            const auto break_index = line.last_break_opportunity();
+            if(break_index && *break_index > 0 && *break_index < line.items().size())
+            {
+                moved_items = line.take_items_from(*break_index);
+            } else
+            {
+                add_box = false;
+            }
         }
     }
     if(add_box)
     {
         new_box(item, self_size, fmt_ctx);
+        for(auto& moved : moved_items)
+        {
+            m_line_boxes.back().add_item(std::move(moved));
+        }
     }
 
     if(!item.get_el()->src_el()->is_inline())

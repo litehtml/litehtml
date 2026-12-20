@@ -545,6 +545,142 @@ int main()
                     "an explicit space between inline spans remains a break opportunity");
     }
 
+    // A soft wrap opportunity before an unbreakable inline run must move the whole run to the next
+    // line when later items in the run overflow (the Wikipedia $2.6 million pattern).
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroll{width:100px;overflow:auto}</style>"
+            "<div id=scroll>to $<span>2.6</span><span style='white-space:nowrap'>&nbsp;</span>million</div>",
+            &container);
+        doc->render(800);
+        const auto scroll = doc->root()->select_one("#scroll");
+        ok &= check(scroll && scroll->get_placement().height == 40_px,
+                    "an unbreakable inline run must wrap before the run, not overflow the line");
+        ok &= check(scroll && scroll->get_render_item() &&
+                        scroll->get_render_item()->get_max_h_scroll() == 0_px,
+                    "wrapping the run must not create a horizontal scroll range");
+
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+        pixel_t first_y    = -1_px;
+        pixel_t million_y  = -1_px;
+        bool    all_inside = true;
+        for(const auto& run : container.runs)
+        {
+            if(run.text == " " || run.text == "\xC2\xA0")
+            {
+                continue;
+            }
+            if(first_y < 0_px)
+            {
+                first_y = run.pos.y;
+            }
+            if(run.text == "million")
+            {
+                million_y = run.pos.y;
+            }
+            if(run.pos.x + run.pos.width > 100_px)
+            {
+                all_inside = false;
+            }
+        }
+        ok &= check(million_y == first_y + 20_px, "the unbreakable run must start on the second line");
+        ok &= check(all_inside, "wrapped fragments must stay inside the 100px block");
+    }
+
+    // The same backtracking applies to a run made only of adjacent inline elements.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroll{width:72px;overflow:auto}</style>"
+            "<div id=scroll>word <span>abc</span><span>def</span></div>",
+            &container);
+        doc->render(800);
+        const auto scroll = doc->root()->select_one("#scroll");
+        ok &= check(scroll && scroll->get_placement().height == 40_px,
+                    "glued inline spans after text must wrap as a run before overflowing");
+        ok &= check(scroll && scroll->get_render_item() &&
+                        scroll->get_render_item()->get_max_h_scroll() == 0_px,
+                    "the wrapped glued inline spans must not create a horizontal scroll range");
+
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+        pixel_t first_y    = -1_px;
+        pixel_t def_y      = -1_px;
+        bool    all_inside = true;
+        for(const auto& run : container.runs)
+        {
+            if(run.text == " ")
+            {
+                continue;
+            }
+            if(first_y < 0_px)
+            {
+                first_y = run.pos.y;
+            }
+            if(run.text == "def")
+            {
+                def_y = run.pos.y;
+            }
+            if(run.pos.x + run.pos.width > 72_px)
+            {
+                all_inside = false;
+            }
+        }
+        ok &= check(def_y == first_y + 20_px, "the glued inline run must start on the second line");
+        ok &= check(all_inside, "wrapped glued spans must stay inside the 72px block");
+    }
+
+    // Moving a run that starts inside an open inline box must keep the box's continuation on the new line.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroll{width:100px;overflow:auto}.outer{background:#eee}</style>"
+            "<div id=scroll><span class=outer>to $<span>2.6</span>"
+            "<span style='white-space:nowrap'>&nbsp;</span>million</span></div>",
+            &container);
+        doc->render(800);
+        const auto scroll = doc->root()->select_one("#scroll");
+        const auto outer  = doc->root()->select_one(".outer");
+        ok &= check(scroll && scroll->get_placement().height == 40_px,
+                    "a run inside an inline box must wrap without overflowing");
+        ok &= check(scroll && scroll->get_render_item() &&
+                        scroll->get_render_item()->get_max_h_scroll() == 0_px,
+                    "the wrapped inline box run must not create a horizontal scroll range");
+        ok &= check(outer && outer->get_render_item(), "the outer inline box must have a render item");
+        if(outer && outer->get_render_item())
+        {
+            size_t boxes = 0;
+            outer->get_render_item()->for_inline_boxes([&](const position&, bool, bool) {
+                ++boxes;
+                return true;
+            });
+            ok &= check(boxes == 2, "the outer inline box must have one fragment on each line");
+        }
+    }
+
+    // A run that starts at the beginning of a line has no earlier wrap opportunity and must still
+    // overflow instead of splitting between inline elements.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "#scroll{width:64px;overflow:auto}</style>"
+            "<div id=scroll><span>abcdefgh</span><span>ijkl</span></div>",
+            &container);
+        doc->render(800);
+        const auto scroll = doc->root()->select_one("#scroll");
+        ok &= check(scroll && scroll->get_placement().height == 20_px,
+                    "an unbreakable run starting at the line start must stay on one line");
+        ok &= check(scroll && scroll->get_render_item() &&
+                        scroll->get_render_item()->get_max_h_scroll() == 32_px,
+                    "the over-wide unbreakable run must keep its horizontal overflow");
+    }
+
     // CSS Text: text-indent contributes its absolute length to the first line of shrink-to-fit content.
     // Collapsed whitespace at the beginning of the line (including after a leading float) does not.
     {
