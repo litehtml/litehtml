@@ -151,6 +151,11 @@ namespace litehtml
         void apply_translations(render_type rt);
         int                     stacking_z_index() const;
         const std::vector<int>& stacking_z_order();
+        // CSS Flexbox 5.4.5 / CSS Grid 5.4: flex and grid items paint in order-modified document
+        // order. Returns m_children when no reordering is needed; otherwise fills `storage` with
+        // in-flow children sorted by `order` in the slots they originally occupied.
+        const std::vector<std::shared_ptr<render_item>>& children_in_paint_order(
+            std::vector<std::shared_ptr<render_item>>& storage) const;
 
         // Work done by finalize_layout(); nullptr when calc_document_size() is called directly.
         struct finalize_options
