@@ -1813,7 +1813,8 @@ namespace litehtml
     bool document::update_scrollbar_state(const scrollbar_hit&                        hit,
                                           const std::function<void(const position&)>& redraw_box)
     {
-        if(hit.el == m_scroll_over_el.lock() && hit.on_strip == m_scrollbar_default)
+        if(hit.el == m_scroll_over_el.lock() && hit.on_strip == m_scrollbar_default &&
+           (!hit.on_strip || hit.vertical == m_scrollbar_vertical))
         {
             return false;
         }
@@ -1821,8 +1822,9 @@ namespace litehtml
         {
             scroll_container_redraw_box(old, redraw_box);
         }
-        m_scroll_over_el    = hit.el;
-        m_scrollbar_default = hit.on_strip;
+        m_scroll_over_el     = hit.el;
+        m_scrollbar_default  = hit.on_strip;
+        m_scrollbar_vertical = hit.vertical;
         if(hit.el)
         {
             scroll_container_redraw_box(hit.el, redraw_box);
@@ -1881,11 +1883,12 @@ namespace litehtml
             }
             m_drag_grab_offset = thumb_len / 2;
         }
-        m_drag_scroll_el    = el;
-        m_drag_vertical     = hit.vertical;
-        m_thumb_dragging    = true;
-        m_scroll_over_el    = el;
-        m_scrollbar_default = true;
+        m_drag_scroll_el     = el;
+        m_drag_vertical      = hit.vertical;
+        m_thumb_dragging     = true;
+        m_scroll_over_el     = el;
+        m_scrollbar_default  = true;
+        m_scrollbar_vertical = hit.vertical;
         if(m_container)
         {
             m_container->start_thumb_drag();
@@ -1975,11 +1978,13 @@ namespace litehtml
         {
             return;
         }
-        const bool       default_bars = m_thumb_dragging || m_scrollbar_default;
-        const pixel_t    width        = default_bars ? el->css().get_scrollbar_default_width()
-                                                     : el->css().get_scrollbar_thin_width();
         const web_color& track_color  = el->css().get_scrollbar_track_color();
         const web_color& thumb_color  = el->css().get_scrollbar_thumb_color();
+
+        const auto is_default_bar = [&](bool vertical) {
+            return m_thumb_dragging ? m_drag_vertical == vertical
+                                    : m_scrollbar_default && m_scrollbar_vertical == vertical;
+        };
 
         // The document clip is in the coordinate space of hdc; wrap it into the clipping chain the
         // container expects.
@@ -1992,7 +1997,10 @@ namespace litehtml
         }
 
         const auto draw_one = [&](bool vertical) {
-            position strip, thumb;
+            const bool    default_bar = is_default_bar(vertical);
+            const pixel_t width       = default_bar ? el->css().get_scrollbar_default_width()
+                                                    : el->css().get_scrollbar_thin_width();
+            position      strip, thumb;
             if(!ri->get_scrollbar_rect(vertical, width, strip, thumb))
             {
                 return;
@@ -2005,8 +2013,8 @@ namespace litehtml
             thumb.x += dx;
             thumb.y += dy;
             const scrollbar_type type = vertical
-                                            ? (default_bars ? scrollbar_vertical : scrollbar_vertical_thin)
-                                            : (default_bars ? scrollbar_horizontal : scrollbar_horizontal_thin);
+                                            ? (default_bar ? scrollbar_vertical : scrollbar_vertical_thin)
+                                            : (default_bar ? scrollbar_horizontal : scrollbar_horizontal_thin);
             m_container->draw_scrollbar(hdc, type, strip, thumb, track_color, thumb_color, drawing_clip);
         };
         draw_one(true);
@@ -2169,8 +2177,9 @@ namespace litehtml
         {
             scroll_container_redraw_box(scroll_el, redraw_box);
             m_scroll_over_el.reset();
-            m_scrollbar_default = false;
-            changed             = true;
+            m_scrollbar_default  = false;
+            m_scrollbar_vertical = false;
+            changed              = true;
         }
         if(m_over_element)
         {

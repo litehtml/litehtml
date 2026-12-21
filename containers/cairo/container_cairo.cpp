@@ -186,8 +186,8 @@ void container_cairo::draw_scrollbar(litehtml::uint_ptr hdc, litehtml::scrollbar
     cairo_save(cr);
     apply_clip(cr, clip);
 
-    // Both the track and the thumb are drawn as pills (fully rounded rectangles), which gives the
-    // familiar overlay scrollbar look of GTK and browsers.
+    // The track is a plain bar spanning the whole strip; the thumb keeps the rounded pill shape
+    // familiar from the overlay scrollbars of GTK and browsers.
     const auto paint_pill = [this, cr](const litehtml::position& box, const litehtml::web_color& color) {
         if(box.width <= 0_px || box.height <= 0_px)
         {
@@ -207,7 +207,9 @@ void container_cairo::draw_scrollbar(litehtml::uint_ptr hdc, litehtml::scrollbar
     const bool thin = type == litehtml::scrollbar_vertical_thin || type == litehtml::scrollbar_horizontal_thin;
     if(!thin)
     {
-        paint_pill(pos, color_track);
+        set_color(cr, color_track);
+        cairo_rectangle(cr, pos.x, pos.y, pos.width, pos.height);
+        cairo_fill(cr);
     }
     paint_pill(thumb_pos, color_thumb);
 

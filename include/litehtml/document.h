@@ -80,17 +80,18 @@ namespace litehtml
         // active.
         std::shared_ptr<element>      m_tooltip_element;
         std::string                   m_tooltip_text;
-        // Overlay scrollbars: the scroll container under the pointer shows thin bars; the
-        // container whose scrollbar strip contains the pointer (or whose thumb is being dragged)
-        // shows the default bars with a track.
+        // Overlay scrollbars: the scroll container under the pointer shows thin bars; the bar
+        // whose strip contains the pointer (or whose thumb is being dragged) shows the default
+        // style with a track while the other axis stays thin.
         std::weak_ptr<element> m_scroll_over_el;
         // Scrollable overflow container that keyboard scrolling targets. Set by clicks inside a
         // scrollable element and by focus moving into one; cleared when a click or focus lands
         // outside every scrollable container.
         std::weak_ptr<element>        m_current_scroll_el;
-        bool                   m_scrollbar_default = false;
-        bool                   m_thumb_dragging    = false;
-        bool                   m_drag_vertical     = false;
+        bool                   m_scrollbar_default  = false;
+        bool                   m_scrollbar_vertical = false;
+        bool                   m_thumb_dragging     = false;
+        bool                   m_drag_vertical      = false;
         std::weak_ptr<element> m_drag_scroll_el;
         pixel_t                m_drag_grab_offset = 0_px;
         media_query_list_list::vector m_media_lists;
@@ -372,7 +373,7 @@ namespace litehtml
         struct scrollbar_hit
         {
             std::shared_ptr<element> el;                // scroll container under the pointer (thin bars)
-            bool                     on_strip = false;  // the pointer is inside a scrollbar strip (default bars)
+            bool                     on_strip = false;  // the pointer is inside a scrollbar strip (default bar)
             bool                     vertical = false;  // orientation of the strip under the pointer
         };
         scrollbar_hit scrollbar_hit_test(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;

@@ -381,6 +381,11 @@ if(LITEHTML_BUILD_UNIT_TESTS)
 	target_link_libraries(litehtml-tooltip-tests PRIVATE litehtml)
 	add_test(NAME litehtml-tooltip-tests COMMAND litehtml-tooltip-tests)
 
+	add_executable(litehtml-scrollbar-tests tests/scrollbar_test.cpp)
+	target_include_directories(litehtml-scrollbar-tests PRIVATE tests)
+	target_link_libraries(litehtml-scrollbar-tests PRIVATE litehtml)
+	add_test(NAME litehtml-scrollbar-tests COMMAND litehtml-scrollbar-tests)
+
 	add_executable(litehtml-webpage-tests tests/web_page_keyboard_test.cpp)
 	target_include_directories(litehtml-webpage-tests PRIVATE tests)
 	target_link_libraries(litehtml-webpage-tests PRIVATE litehtml_webpage)
@@ -422,7 +427,7 @@ else ()
 	ExternalProject_Add(
 			litehtml-tests
 			GIT_REPOSITORY      https://github.com/litehtml/litehtml-tests.git
-			GIT_TAG             922e14a90a522bc3f0ed13b3e3ed178afc653332
+			GIT_TAG             dbc0d7c2eef7cd9540133e47830ce2174515ebe4
 			SOURCE_DIR          "${CMAKE_BINARY_DIR}/litehtml-tests-src"
 			BINARY_DIR          "${CMAKE_BINARY_DIR}/litehtml-tests-build"
 			CMAKE_ARGS          -DLITEHTML_PATH=${CMAKE_CURRENT_SOURCE_DIR}

@@ -477,8 +477,9 @@ Tests: [css21/z-index-001.htm](https://github.com/litehtml/litehtml-tests/blob/m
   rows, and part backgrounds, but not captions.
 - `scroll` and `auto` allow wheel scrolling; `hidden` allows programmatic scrolling only.
   Element scrollports of `scroll`/`auto` elements paint overlay scrollbars: a thin thumb-only bar
-  while the pointer is over the element, and a bar with a track while the pointer is over the
-  scrollbar itself (see [scrollbar-color and the overlay-scrollbar properties](#scrollbar-color--litehtml-thin-width--litehtml-default-width)). The root is not an element scrollport.
+  on each scrollable axis while the pointer is over the element, and a bar with a track on the
+  axis whose scrollbar strip contains the pointer (or whose thumb is being dragged) while the
+  other axis stays thin (see [scrollbar-color and the overlay-scrollbar properties](#scrollbar-color--litehtml-thin-width--litehtml-default-width)). The root is not an element scrollport.
   Root/body propagation to the viewport,
   `overflow-clip-margin`, and logical overflow longhands are not implemented.
 
@@ -502,7 +503,7 @@ Tests: `overflow-axes.htm`, `overflow-axes-wheel.htm`,
   is `12px`.
 
 Tests: `scrollbar/` in the test suite (`idle`, `thin`, `default`, `drag`, `color`, `thin-width`,
-`default-width`, `axes`, `rtl`, `wheel`).
+`default-width`, `axes`, `axes-default-vertical`, `axes-default-horizontal`, `rtl`, `wheel`).
 
 #### `visibility`
 ⚠️ Partial — `visible`, `hidden`, `collapse`.

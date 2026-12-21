@@ -601,7 +601,9 @@ enum scrollbar_type
 * `color_track`, `color_thumb` - the `scrollbar-color` colors of the element.
 * `clip` - the clipping chain to honour, may be `nullptr`.
 
-The thin types must draw only `thumb_pos`; the other types draw the `pos` track with `color_track` and then `thumb_pos` with `color_thumb` on top of it.
+The thin types must draw only `thumb_pos`; the other types draw the `pos` track with `color_track` and
+then `thumb_pos` with `color_thumb` on top of it. The reference Cairo container fills `pos` as a plain
+rectangle spanning the whole strip and draws `thumb_pos` as a rounded pill.
 
 ### start_thumb_drag
 ```cpp
