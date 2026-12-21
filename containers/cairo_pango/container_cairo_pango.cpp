@@ -649,6 +649,10 @@ void container_cairo_pango::apply_text_direction(PangoLayout* layout, litehtml::
 
 void container_cairo_pango::draw_text(litehtml::uint_ptr hdc, const char* text, const litehtml::draw_text_opt& opt)
 {
+    if(!hdc || !opt.font || !text || !*text)
+    {
+        return;
+    }
     std::lock_guard<std::recursive_mutex> lock(text_mutex());
     auto* fnt = reinterpret_cast<cairo_font*>(opt.font);
     auto* cr  = reinterpret_cast<cairo_t*>(hdc);

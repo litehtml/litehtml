@@ -747,6 +747,25 @@ int main()
     const auto plain_root = document::createFromString("<style>html{font-size:1ex}</style>", &container);
     ok &= check(near(plain_root->root()->css().get_font_size().value(), 8),
                 "root plain ex font-size uses the initial font's x-height");
+    const auto plain_root_rem = document::createFromString("<style>html{font-size:1rem}</style>", &container);
+    ok &= check(near(plain_root_rem->root()->css().get_font_size().value(), 16),
+                "root plain rem font-size uses the initial font size");
+    const auto scaled_root_rem = document::createFromString("<style>html{font-size:2rem}</style>", &container);
+    ok &= check(near(scaled_root_rem->root()->css().get_font_size().value(), 32),
+                "root plain rem font-size scales the initial font size");
+    const auto var_root_rem = document::createFromString(
+        "<style>:root{--font-size-base:1rem}body,html{font-size:1rem;font-size:var(--font-size-base)}"
+        "input{font-size:1rem;font-size:var(--font-size-base)}</style><input id=email>",
+        &container);
+    const auto email = var_root_rem->root()->select_one("#email");
+    ok &= check(near(var_root_rem->root()->css().get_font_size().value(), 16) && email &&
+                    near(email->css().get_font_size().value(), 16) && email->css().get_font() != 0,
+                "root rem through custom properties gives controls a non-null font");
+    const auto descendant_rem = document::createFromString(
+        "<style>html{font-size:20px}body,div{font-size:2rem}</style><div id=child></div>", &container);
+    const auto child = descendant_rem->root()->select_one("#child");
+    ok &= check(child && near(child->css().get_font_size().value(), 40),
+                "descendant rem font-size still uses the computed root font size");
     container.viewport_width = 400;
     const auto viewport_doc  = document::createFromString(
         "<style>body{margin:0}div{width:calc(100vw / 20px * 1em)}</style><div id=viewport></div>", &container);

@@ -372,6 +372,19 @@ namespace
             return std::nullopt;
         }
     }
+
+    // Pre-parse the built-in master stylesheet once; the same css is reused across documents.
+    std::shared_ptr<litehtml::css> preparsed_master_css()
+    {
+        static const auto sheet = [] {
+            auto parsed = std::make_shared<litehtml::css>();
+            parsed->set_cascade_scope(litehtml::cascade_scope_user_agent);
+            parsed->parse_css_stylesheet(std::string(litehtml::master_css), "", nullptr);
+            parsed->sort_selectors();
+            return parsed;
+        }();
+        return sheet;
+    }
 } // namespace
 
 void litebrowser::text_file::on_data(void* data, size_t len, size_t /*downloaded*/, size_t /*total*/)
@@ -1339,7 +1352,7 @@ void litebrowser::web_page::on_page_downloaded(const std::shared_ptr<text_file>&
         m_html_source = ss.str();
     }
 
-    auto html = litehtml::document::createFromString(m_html_source, this);
+    auto html = litehtml::document::createFromString(m_html_source, this, preparsed_master_css(), nullptr);
 
     {
         std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);

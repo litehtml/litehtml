@@ -965,6 +965,29 @@ int main()
                     "a button content width must be the label width (6 chars * 8px, no extra padding)");
     }
 
+    // Zero computed font sizes are valid CSS and must not pass a null font to the container.
+    {
+        controls_container container;
+        const auto         doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px}"
+            "input,textarea,select{display:block;width:200px;height:40px;font-size:0;margin-bottom:4px}"
+            "</style>"
+            "<input id=value value='value text'>"
+            "<input id=placeholder placeholder='placeholder text'>"
+            "<input id=button type=button value='button text'>"
+            "<textarea id=notes>textarea text</textarea>"
+            "<select id=choice><option selected>select text</option></select>",
+            &container);
+        doc->render(800);
+        const auto value = doc->root()->select_one("#value");
+        ok &= check(value && value->css().get_font_size() == 0_px && value->css().get_font() == 0,
+                    "font-size:0 controls should compute a null font");
+        container.clear();
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.text_draws.empty(),
+                    "zero-font controls should skip text drawing instead of passing a null font");
+    }
+
     if(ok)
     {
         std::cout << "All controls tests passed\n";

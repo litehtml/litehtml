@@ -682,7 +682,7 @@ namespace litehtml
             }
         }
 
-        if(!text.empty())
+        if(font && !text.empty())
         {
             const auto tw = control_text::measure(*get_document(), font, text, 0, text.size());
             position   text_pos(pos.x - m_text_scroll, text_y, tw, line_h);
@@ -711,6 +711,10 @@ namespace litehtml
         }
         auto       container = get_document()->container();
         auto       font      = css().get_font();
+        if(!font)
+        {
+            return;
+        }
         auto       fm        = css().get_font_metrics();
         auto       tw        = container->text_width(text.c_str(), font);
         auto       th        = fm.height > 0_px ? fm.height : pos.height;

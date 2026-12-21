@@ -684,7 +684,14 @@ void litehtml::css_properties::compute_font(const html_tag* el, const document::
                            : doc->to_pixels(css_length(value, unit), fm, parent_sz).value();
             });
         }
-        font_size = doc->to_pixels(sz, fm, parent_sz);
+        if(!el_parent && sz.units() == css_units_rem)
+        {
+            // rem in the root element's own font-size refers to the initial font size.
+            font_size = pixel_t(doc_font_size.value() * sz.val());
+        } else
+        {
+            font_size = doc->to_pixels(sz, fm, parent_sz);
+        }
     }
 
     m_font_size = static_cast<float>(font_size);

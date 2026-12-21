@@ -676,7 +676,7 @@ namespace litehtml
 
         clipping select_clipping(pos, border_radiuses{}, clip_chain, true, true,
                                  get_document()->paint_transform_depth());
-        if(!text.empty())
+        if(font && !text.empty())
         {
             draw_text_opt opt;
             opt.font  = font;

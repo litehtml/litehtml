@@ -282,7 +282,7 @@ namespace litehtml
                     break;
                 }
                 const auto& line = placeholder_lines[i];
-                if(line.end > line.start)
+                if(font && line.end > line.start)
                 {
                     const auto text = m_placeholder.substr(line.start, line.end - line.start);
                     position   text_pos(pos.x, y, line.width, line_h);
@@ -326,7 +326,7 @@ namespace litehtml
                 }
             }
 
-            if(line.end > line.start)
+            if(font && line.end > line.start)
             {
                 const auto text = data.text.substr(line.start, line.end - line.start);
                 position   text_pos(pos.x, y, line.width, line_h);
