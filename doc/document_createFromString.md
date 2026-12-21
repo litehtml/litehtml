@@ -2,9 +2,21 @@
 static document::ptr  document::createFromString(
 	const estring&       str,
 	document_container*  container,
-	const string&        master_styles = litehtml::master_css,
-	const string&        user_styles = "");
+	const std::string&   master_styles = litehtml::master_css,
+	const std::string&   user_styles = "");
+
+static document::ptr  document::createFromString(
+	const estring&       str,
+	document_container*  container,
+	const std::shared_ptr<css>& master_css,
+	const std::shared_ptr<css>& user_css = nullptr);
 ```
+
+The first overload parses the stylesheet strings. The second takes pre-parsed
+`litehtml::css` objects: create each one with `set_cascade_scope(...)`, call
+`parse_css_stylesheet(...)`, and call `sort_selectors()`. The same objects can be reused across
+documents (quirks mode applies its own built-in quirks stylesheet without modifying the supplied
+`master_css`).
 
 ### Terminology: 
 
@@ -31,7 +43,7 @@ valid <meta> charset tag:
 ```cpp
 createFromString(string, container);
 ```
-where string is ```std::string``` or ```char*```
+where string is ```std::string``` or ```char*``` (implicitly converted to `litehtml::estring`)
 * if BOM is present, BOM encoding will be used
 * otherwise, if valid <meta> tag is present, meta encoding will be used
 * otherwise, UTF-8 will be used

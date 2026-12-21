@@ -27,6 +27,12 @@ public:
     virtual void                draw_conic_gradient(litehtml::uint_ptr hdc, const background_layer& layer, const background_layer::conic_gradient& gradient, const litehtml::clipping* clip) = 0;
     virtual void                draw_borders(litehtml::uint_ptr hdc, const litehtml::borders& borders, const litehtml::position& draw_pos, bool root, const litehtml::clipping* clip) = 0;
     virtual void                draw_box_shadow(litehtml::uint_ptr hdc, const litehtml::position& box, const litehtml::border_radiuses& radius, const litehtml::shadow_paint& shadow, const litehtml::clipping* clip) {}
+    virtual void                draw_scrollbar(litehtml::uint_ptr hdc, litehtml::scrollbar_type type,
+                                               const litehtml::position& pos, const litehtml::position& thumb_pos,
+                                               const litehtml::web_color& color_track,
+                                               const litehtml::web_color& color_thumb, const litehtml::clipping* clip) {}
+    virtual void                start_thumb_drag() {}
+    virtual void                stop_thumb_drag() {}
     virtual void                push_opacity(litehtml::uint_ptr hdc, float opacity) {}
     virtual void                pop_opacity(litehtml::uint_ptr hdc) {}
     virtual void                push_mask(litehtml::uint_ptr hdc, const std::vector<litehtml::mask_layer>& layers) {}
@@ -35,6 +41,10 @@ public:
     virtual void                pop_blend(litehtml::uint_ptr hdc) {}
     virtual void                push_transform(litehtml::uint_ptr hdc, const litehtml::transform_matrix& matrix) {}
     virtual void                pop_transform(litehtml::uint_ptr hdc) {}
+    virtual void                draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
+                                                     const litehtml::web_color& color, const litehtml::clipping* clip) = 0;
+    virtual void                draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
+                                                     const litehtml::web_color& color, const litehtml::clipping* clip) = 0;
 
     virtual void                set_caption(const char* caption) = 0;
     virtual void                set_base_url(const char* base_url) = 0;
@@ -51,7 +61,7 @@ public:
     virtual void                import_css(std::string& text, const std::string& url, std::string& baseurl) = 0;
     virtual void                get_viewport(litehtml::position& viewport) const = 0;
     virtual litehtml::element::ptr create_element( const char* tag_name,
-                                                   const std::string& attributes,
+                                                   const litehtml::string_map& attributes,
                                                    const std::shared_ptr<litehtml::document>& doc) = 0;
 
     virtual void                get_media_features(litehtml::media_features& media) const = 0;
@@ -64,13 +74,13 @@ public:
     virtual void                on_selection_end() {}
 
     virtual void                on_focus_change(const litehtml::element::ptr& el, const char* element_id,
-                                                litehtml::control_type type, const litehtml::control_data& data);
-    virtual void                get_text_data(const litehtml::element::ptr& el, litehtml::text_control_data& data);
+                                                litehtml::control_type type, const litehtml::control_data& data) {}
+    virtual void                get_text_data(const litehtml::element::ptr& el, litehtml::text_control_data& data) {}
     virtual void                on_change(const litehtml::element::ptr& el, const char* element_id,
-                                          const litehtml::control_data& data);
-    virtual void                on_submit(const litehtml::form_data& data);
+                                          const litehtml::control_data& data) {}
+    virtual void                on_submit(const litehtml::form_data& data) {}
     virtual bool                show_select_popup(const litehtml::element::ptr& el, const char* element_id,
-                                                  const litehtml::select_control_data& data);
+                                                  const litehtml::select_control_data& data) { return false; }
 
 protected:
     virtual ~document_container() = default;
@@ -78,7 +88,9 @@ protected:
 
 ```
 
-Below is the list of member functions you have to implement:
+Below is the list of member functions of the interface. Functions marked `= 0` in the class
+declaration are required; the others have default implementations and only need to be overridden
+when the container supports the corresponding feature.
 
 1. **Font Management**
   - [create_font](#create_font)
@@ -178,7 +190,7 @@ Parameters:
 struct font_description
 {
     std::string             family;
-    int                     size;
+    pixel_t                 size;
     font_style              style;
     int                     weight;
     int                     decoration_line;
@@ -195,13 +207,12 @@ struct font_description
 * ```style``` - Font style:
     * ```font_style_normal``` - normal font style.
     * ```font_style_italic``` - italic font style.
-    * ```font_style_oblique``` - oblique font style.
-* ```weight``` - Font weight. Numerical value from 100 to 900. 400 is the same as normal, and 700 is the same as bold. See [CSS specifications](https://developer.mozilla.org/en-US/docs/Web/CSS/font-weight).
+* ```weight``` - Font weight. Numerical value from 1 to 1000. 400 is the same as normal, and 700 is the same as bold. See [CSS specifications](https://developer.mozilla.org/en-US/docs/Web/CSS/font-weight).
 * ```decoration_line``` - one or more flags:
-    * ```const unsigned int font_decoration_none=0x00;```
-    * ```const unsigned int font_decoration_underline=0x01;```
-    * ```const unsigned int font_decoration_linethrough=0x02;```
-    * ```const unsigned int font_decoration_overline=0x04;```
+    * ```const unsigned int text_decoration_line_none=0x00;```
+    * ```const unsigned int text_decoration_line_underline=0x01;```
+    * ```const unsigned int text_decoration_line_line_through=0x02;```
+    * ```const unsigned int text_decoration_line_overline=0x04;```
 * ```decoration_thickness``` - the thickness of the decoration line in pixels. See predefined values in enum text_decoration_thickness.
 * ```decoration_style``` - the style of the decoration line. See enum text_decoration_style.
 * ```decoration_color``` - the color of the decoration line.
@@ -215,15 +226,16 @@ struct font_description
 ```cpp
 struct font_metrics
 {
-    int     font_size;
-    int     height;
-    int     ascent;
-    int     descent;
-    int     x_height;
-    int     ch_width;
+    pixel_t font_size;
+    pixel_t height;
+    pixel_t ascent;
+    pixel_t descent;
+    pixel_t x_height;
+    pixel_t ch_width;
+    pixel_t line_height;
     bool    draw_spaces;
-    int     sub_shift;
-    int     super_shift;
+    pixel_t sub_shift;
+    pixel_t super_shift;
 };
 ```
 * ```font_size``` - the font size in pixels. The same as size argument of the create_font function.
@@ -232,6 +244,7 @@ struct font_metrics
 * ```descent``` - the distance from the baseline to the bottom of a line of text.
 * ```x_height``` - height of the symbol x.
 * ```ch_width``` - width of the symbol 0.
+* ```line_height``` - computed line height in pixels, used by the CSS `lh` and `rlh` units.
 * ```draw_spaces``` - true to call draw text function for spaces. If false, just use space width without draw.
 * ```sub_shift``` - the baseline shift for subscripts.
 * ```super_shift``` - the baseline shift for superscripts.
@@ -298,21 +311,21 @@ A shadow may paint outside `pos`; the container must honour `clip`. Blur is appr
 
 ### pt_to_px
 ```cpp
-virtual pixel_t pt_to_px(float pt);
+virtual pixel_t pt_to_px(float pt) const;
 ```
 
 Convert **points** into **pixels**.
 
 ### get_default_font_size
 ```cpp
-virtual pixel_t get_default_font_size();
+virtual pixel_t get_default_font_size() const;
 ```
 
 Returns the default font size in pixels.
 
 ### get_default_font_name
 ```cpp
-virtual const char* get_default_font_name();
+virtual const char* get_default_font_name() const;
 ```
 
 Returns the default font face name.
@@ -530,7 +543,7 @@ public:
 
 ### draw_borders
 ```cpp
-virtual void draw_borders(uint_ptr hdc, const css_borders& borders, const litehtml::position& draw_pos, bool root, const litehtml::clipping* clip);
+virtual void draw_borders(uint_ptr hdc, const litehtml::borders& borders, const litehtml::position& draw_pos, bool root, const litehtml::clipping* clip);
 ```
 
 Draw the element borders here. The parameter ```root``` is ```true``` if you have to draw the borders for the root element (usually this is ```<html>```).
@@ -759,7 +772,7 @@ This function is used to process the ```<link>``` html tags. Note, litehtml proc
 
 ### on_anchor_click
 ```cpp
-virtual void on_anchor_click(const char* url, litehtml::element::ptr el);
+virtual void on_anchor_click(const char* url, const litehtml::element::ptr& el);
 ```
 
 litehtml calls this function on anchor element click. You can open new website or do something other here.
@@ -768,7 +781,9 @@ litehtml calls this function on anchor element click. You can open new website o
 ```cpp
 virtual bool on_element_click(const litehtml::element::ptr& el)
 ```
-litehtml calls this function on element click.
+litehtml calls this function on element click. Return `true` when the click was handled; this stops
+propagation to ancestor elements. The default implementation returns `false`, so the click
+continues to the parent element's `on_click()`.
 
 ### on_mouse_event
 ```cpp
@@ -938,14 +953,16 @@ Fill the parameter **viewport** with the viewport position and size. Usually thi
 
 ### create_element
 ```cpp
-virtual litehtml::element::ptr create_element( const char* tag_name, const std::string& attributes, const std::shared_ptr<litehtml::document>& doc);
+virtual litehtml::element::ptr create_element(const char* tag_name,
+                                              const litehtml::string_map& attributes,
+                                              const std::shared_ptr<litehtml::document>& doc);
 ```
 
-Using this function, you can process custom tags. Just make your own ```litehtml::element``` and return is from this function. Parameter ```tag_name``` is the HTML tag (a, p, table etc.).
+Using this function, you can process custom tags. Just make your own ```litehtml::element``` and return it from this function. Parameter ```tag_name``` is the HTML tag (a, p, table etc.); ```attributes``` is the map of the element's attributes, and ```doc``` is the owning document.
 
 ### get_media_features
 ```cpp
-virtual void get_media_features(litehtml::media_features& media)
+virtual void get_media_features(litehtml::media_features& media) const
 ```
 
 Fill the ```media``` with the parameters of media where you render HTML. litehtml process stylesheets using the media features. Call ```document::media_changed``` function when any media feature is changed (for example user is changed the window size).
@@ -955,18 +972,18 @@ The definition of the ```media_features``` structure:
 struct media_features
 {
     media_type    type;
-    int            width;
-    int            height;
-    int            device_width;
-    int            device_height;
-    int            color;
-    int            color_index;
-    int            monochrome;
-    int            resolution;
-    media_hover    hover;
-    media_hover    any_hover;
-    media_pointer  pointer;
-    media_pointer  any_pointer;
+    pixel_t       width;
+    pixel_t       height;
+    pixel_t       device_width;
+    pixel_t       device_height;
+    int           color;
+    int           color_index;
+    int           monochrome;
+    pixel_t       resolution;
+    media_hover   hover;
+    media_hover   any_hover;
+    media_pointer pointer;
+    media_pointer any_pointer;
 };
 ```
 * ```type``` - the type of the media. See enum ```media_type```.
@@ -1119,21 +1136,21 @@ function.
 ### draw_combobox_marker
 ```cpp
 virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
-                                  const litehtml::web_color& color);
+                                  const litehtml::web_color& color, const litehtml::clipping* clip);
 ```
 Draw the dropdown marker of a one-line select (a down-pointing chevron) inside `pos` using `color`.
 litehtml calls it after drawing the control background, borders and text. Draw the marker as a
 shape, not as a font glyph: the control font may not contain the arrow character. Keep the stroke
-inside `pos` (inset the path by half of the stroke width).
+inside `pos` (inset the path by half of the stroke width) and honour `clip`.
 
 ### draw_checkbox_marker
 ```cpp
 virtual void draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
-                                  const litehtml::web_color& color);
+                                  const litehtml::web_color& color, const litehtml::clipping* clip);
 ```
 Draw the check mark of a checked checkbox inside `pos` using `color`. litehtml calls it after
 drawing the checkbox background and borders. As with the combobox marker, draw a shape instead of a
-font glyph and keep the stroke inside `pos`.
+font glyph, keep the stroke inside `pos`, and honour `clip`.
 
 ### Updating a control from the container
 

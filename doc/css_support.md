@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [CSS math values](#css-math-values)
+- [Quirks-mode lengths](#quirks-mode-lengths)
 - [Properties](#properties)
   - [Summary](#summary)
   - [Box model & layout](#box-model--layout)
@@ -110,6 +111,19 @@ tables. The separate rendering suite remains the golden-image regression check.
 
 ---
 
+## Quirks-mode lengths
+
+In `quirks_mode`, a top-level unitless number in a supported length property is interpreted as
+pixels (CSS Values 4 "Quirky Lengths"). This applies to `width`, `height`, `min-width`,
+`min-height`, `max-width`, `max-height`, `margin` and its longhands, `padding` and its longhands,
+`top`, `right`, `bottom`, `left`, `border-width` and the side widths, `border-spacing`, `font-size`,
+`text-indent`, `vertical-align`, and `background-position`. For example, `width: 350` is treated as
+`350px` and `margin: 10 0` as `10px 0px`. Numbers inside functions such as `calc()` are unaffected,
+and shorthands not listed by the spec (`background`, `border`, `font`) are not rewritten.
+No-quirks and limited-quirks modes are unaffected.
+
+---
+
 ## Properties
 
 ### Summary
@@ -130,6 +144,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `box-sizing` | ✅ | 2 | 1 |
 | `z-index` | ✅ | `auto` + integer | ~37 |
 | `opacity` | ✅ | number / percentage, computed value clamped to `[0,1]` | opacity tests |
+| `mix-blend-mode` | ⚠️ | 18 keywords; non-normal creates a stacking context | stacking context tests |
 | `transform` | ⚠️ | 2D translate/rotate/scale/skew/matrix functions; see below | transform tests |
 | `transform-origin` | ⚠️ | 1–2 keywords / length-percentage; see below | transform-origin tests |
 | `top` / `right` / `bottom` / `left` | ✅ | `auto` + length/% | — |
@@ -138,7 +153,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `-litehtml-thin-width` | ✅ | `<length>` in `px` (thin overlay bar width) | scrollbar tests |
 | `-litehtml-default-width` | ✅ | `<length>` in `px` (overlay bar width with a track) | scrollbar tests |
 | `visibility` | ⚠️ | 3 | ~16 |
-| `vertical-align` | ✅ | 8 | ~52 |
+| `vertical-align` | ✅ | 8 keywords + `<length-percentage>` | ~52 |
 | `background` (+ longhands) | ⚠️ | see below | ~500 |
 | `object-fit` | ✅ | 5 replacing-content values | object-fit tests |
 | `object-position` | ⚠️ | 1–2-value `<position>` keywords/lengths/percentages | object-fit tests |
@@ -158,7 +173,8 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `font` (+ `font-family/-size/-style/-weight`) | ✅ | see below | ~225 |
 | `font-variant` | ❌ | 2 | — |
 | `line-height` | ✅ | `normal` + number/length/% | ~89 |
-| `text-align` | ✅ | 4 | ~19 |
+| `text-align` | ✅ | 6 (`start`/`end` resolve from `direction`) | ~19 |
+| `text-overflow` | ⚠️ | `clip`, `ellipsis` (LTR lines only; see below) | inline layout tests |
 | `text-indent` | ✅ | length/% | ~77 |
 | `text-transform` | ✅ | 4 | ~25 |
 | `white-space` | ✅ | 5 | ~97 |
@@ -169,7 +185,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `list-style` (+ longhands) | ✅ | see below | ~72 |
 | `flex` (+ longhands) | ✅ | see below | ~350 |
 | `grid` (+ longhands) | ⚠️ | partial; see [Grid](#grid) | Grid tests |
-| `gap` / `row-gap` / `column-gap` | ⚠️ | [Flexbox](#flexbox), [Grid](#grid) and [Multi-column](#multi-column) | Flex, Grid and multicol tests |
+| `gap` / `row-gap` / `column-gap` (incl. legacy `grid-*` aliases) | ⚠️ | [Flexbox](#flexbox), [Grid](#grid) and [Multi-column](#multi-column) | Flex, Grid and multicol tests |
 | `columns` (+ `column-count`, `column-width`, `column-fill`) | ⚠️ | see [Multi-column](#multi-column) | css-multicol tests |
 | `column-rule` (+ `-width`, `-style`, `-color`), `column-span` | ⚠️ | see [Multi-column](#multi-column) | css-multicol tests |
 | `caption-side` | ✅ | 2 | ~6 |
@@ -178,6 +194,7 @@ tables. The separate rendering suite remains the golden-image regression check.
 | `counter-reset` / `counter-increment` | ✅ | — | ~240 |
 | `cursor` | ⚠️ | any | ~10 |
 | `appearance` | ❌ | 16 | 0 |
+| `container-type` | ❌ | 4, parsed but unused (no container queries) | — |
 
 Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`,
 `unicode-bidi`,
@@ -461,7 +478,7 @@ Tests: [css21/z-index-001.htm](https://github.com/litehtml/litehtml-tests/blob/m
 - `scroll` and `auto` allow wheel scrolling; `hidden` allows programmatic scrolling only.
   Element scrollports of `scroll`/`auto` elements paint overlay scrollbars: a thin thumb-only bar
   while the pointer is over the element, and a bar with a track while the pointer is over the
-  scrollbar itself (see [scrollbar-color](#scrollbar-color)). The root is not an element scrollport.
+  scrollbar itself (see [scrollbar-color and the overlay-scrollbar properties](#scrollbar-color--litehtml-thin-width--litehtml-default-width)). The root is not an element scrollport.
   Root/body propagation to the viewport,
   `overflow-clip-margin`, and logical overflow longhands are not implemented.
 
@@ -499,8 +516,13 @@ Tests: [flex/flexbox_visibility-collapse.htm](https://github.com/litehtml/liteht
 [flex/flexbox_visibility-collapse-line-wrapping.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_visibility-collapse-line-wrapping.htm).
 
 #### `vertical-align`
-✅ Supported — `baseline`, `sub`, `super`, `top`, `text-top`, `middle`, `bottom`, `text-bottom`.
-(All verified to change baseline/alignment.)
+✅ Supported — `baseline`, `sub`, `super`, `top`, `text-top`, `middle`, `bottom`, `text-bottom`, and
+`<length-percentage>`.
+
+The keywords are verified to change baseline/alignment. On an inline or inline-level box a
+`<length-percentage>` raises it by the length (negative values lower it); percentages resolve
+against the element's own line-height and `em` against its font. On table cells a length still
+aligns at the baseline (CSS 2.1 17.5.3).
 
 Tests: [table-cell-valign-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/table-cell-valign-block.htm),
 [css21/vertical-align-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/vertical-align-004.htm),
@@ -764,9 +786,23 @@ Tests: [css-1-line-height.htm](https://github.com/litehtml/litehtml-tests/blob/m
 [css21/font-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/font-001.htm).
 
 #### `text-align`
-✅ Supported — `left`, `right`, `center`, `justify`.
+✅ Supported — `left`, `right`, `center`, `justify`, `start`, and `end`. `start` and `end` resolve
+to left/right according to the element's `direction`; the computed initial value is `start`.
 
 Tests: [css21/text-align-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/text-align-001.htm).
+
+#### `text-overflow`
+⚠️ Partial — `clip` (initial) and `ellipsis`; not inherited.
+
+`ellipsis` affects painting only: when inline content overflows a line and `overflow-x` is not
+`visible`, litehtml draws the widest prefix that fits together with U+2026 (`…`) and skips the
+remaining inline content; otherwise the full text is drawn and clipped by the overflow clip.
+Truncation works on UTF-8 code point boundaries, keeps nested inline decoration boxes, and falls
+back to the preceding text when an atomic inline (such as an inline-block) overflows. Layout sizes
+and positions are unchanged. Ellipsis is currently applied only to LTR lines; RTL lines keep the
+clipped rendering.
+
+Tests: `tests/inline_layout_test.cpp`.
 
 #### `text-indent`
 ✅ Supported — `<length-percentage>`. Applies to the first formatted line only; the first line of
@@ -957,6 +993,12 @@ Flexbox has the deepest test coverage (≈350 active files). Examples:
 tracks, numeric and named line placement, named grid areas, `grid-area`, sparse and dense
 row/column auto-placement, gaps, and common item and content alignment.
 
+For grid items, `justify-items` accepts `normal`, `stretch`, `start`, `end`, `self-start`,
+`self-end`, `flex-start`, `flex-end`, and `center`; `justify-self` accepts the same values plus
+`auto`, which falls back to the container's `justify-items`. The block axis uses `align-items` and
+`align-self`. Legacy `grid-gap`, `grid-row-gap`, and `grid-column-gap` are accepted as aliases for
+`gap`, `row-gap`, and `column-gap`.
+
 Track sizes include lengths, percentages, `auto`, intrinsic keywords, `fr`, `repeat()`
 (including `auto-fill` and `auto-fit`), `fit-content()` and `minmax()` for supported track
 sizes. Implicit track sizes can use repeating patterns. Intrinsic and spanning track sizing
@@ -1074,7 +1116,12 @@ Tests: [css21/caption-side-001.htm](https://github.com/litehtml/litehtml-tests/b
 
 #### HTML table attributes
 ✅ Mapped as low-specificity presentational hints, so author styles override them:
-`width`, `height`, `cellspacing`, `border` and `bgcolor`. `rules` is implemented through the
+`width`, `height`, `cellspacing`, `border`, `bgcolor`, `align`, and `valign`. `align` on rows and
+cells (and on `div`/`p`) sets `text-align`; `valign` on rows and cells sets `vertical-align`.
+The UA stylesheet also implements the HTML alignment containers:
+`img[align=left|right]` floats the image, `table[align=left|right|center]` floats or centers the
+table, and `center`/`td`/`th`/`div` alignment containers align direct child tables and divs with
+auto horizontal margins; `<center>` also centers text. `rules` is implemented through the
 collapsing border model (HTML 4.01 11.2.6, still supported by browsers):
 
 - `rules=none|groups|rows|cols|all` sets `border-collapse: collapse` and `border-style: hidden` on
@@ -1150,6 +1197,23 @@ is not applied, because the table paints those boxes itself; the table element i
 inside cells are supported.
 
 Tests: `render/opacity/` in the test suite.
+
+#### `mix-blend-mode`
+⚠️ Partial — accepts the 18 keywords `normal` (initial), `multiply`, `screen`, `overlay`, `darken`,
+`lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`,
+`hue`, `saturation`, `color`, `luminosity`, `plus-darker`, and `plus-lighter`; not inherited.
+A value other than `normal` creates a stacking context and paints the element and its subtree as
+one isolated layer blended with what is below it through
+`document_container::push_blend`/`pop_blend`. The element's own opacity and mask are applied
+before the blend. Table-internal boxes (`table-cell`, rows, row groups, columns, column groups, and
+`table-caption`) are excluded from the atomic layer, like opacity and mask. Blending affects only
+painting: layout, hit testing and focus are unchanged.
+
+`container_cairo` maps every mode to the corresponding Cairo operator, except `plus-darker`
+(no Cairo operator exists, so it is drawn normally); `plus-lighter` maps to `CAIRO_OPERATOR_ADD`.
+Other containers that keep the default no-op implementation draw blended elements normally.
+
+Tests: `tests/stacking_context_test.cpp`; `containers/cairo/container_cairo.cpp`.
 
 #### `cursor`
 ⚠️ Partial — the value is parsed and forwarded to the container. It has no visual effect in a
@@ -1380,6 +1444,7 @@ No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`,
 | `@media` | ✅ Applies its nested stylesheet when the media query list matches. See [Media queries](#media-queries) for supported media types, features, and syntax. |
 | `@supports` | ✅ Evaluates declaration conditions using litehtml's property parser and applies the nested stylesheet when the condition is true. Invalid conditions do not apply their block. |
 | `@layer` | ✅ Implements cascade layers from CSS Cascade 5: layer statements and blocks, nested and anonymous layers, dotted layer names, unlayered precedence, and the reversed order of `!important` declarations. Layers are ordered globally per origin across all of its stylesheets, and `@import ... layer` adds imported rules to a layer. `revert-layer` is not supported, and a layer declared inside a non-matching `@media` block still takes part in the layer order because media queries are evaluated after parsing. |
+| `@container` | ❌ Not implemented; ignored like other unknown at-rules. |
 
 Unknown at-rule names are ignored. Invalid `@import` rules and `@supports` conditions do not
 contribute styles. `@media`, `@supports`, and `@layer` blocks can contain nested stylesheet rules.

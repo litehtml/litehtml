@@ -43,17 +43,18 @@ consumers together; they are not binary-compatible with earlier builds.
 
 ## Loading HTML page
 
-To load HTML page you have to call **litehtml::document::createFromString** function. This function creates the litehtml::document object from the HTML string. The HTML string must be in UTF-8 encoding. The function has the following signature:
+To load HTML page you have to call **litehtml::document::createFromString** function. This function creates the litehtml::document object from the HTML text. The input is a `litehtml::estring`: it can be constructed directly from `std::string` or `const char*`, or carry an `encoding` and `confidence` so litehtml decodes BOM/meta-encoded input; UTF-8 is used when no encoding is specified. Two stylesheet overloads are available:
 
 ```cpp
-static document::ptr  document::createFromString(
-	const estring&       str,
-	document_container*  container,
-	const string&        master_styles = litehtml::master_css,
-	const string&        user_styles = "");
+static document::ptr createFromString(const estring& str, document_container* container,
+                                      const std::string& master_styles = litehtml::master_css,
+                                      const std::string& user_styles = {});
+static document::ptr createFromString(const estring& str, document_container* container,
+                                      const std::shared_ptr<css>& master_css,
+                                      const std::shared_ptr<css>& user_css = nullptr);
 ```
 
-Please refer to the [document::createFromString](document_createFromString.md) document for more details.
+The second overload accepts pre-parsed `std::shared_ptr<litehtml::css>` stylesheets. Please refer to the [document::createFromString](document_createFromString.md) document for more details.
 
 ## Building the element tree yourself
 
@@ -82,12 +83,20 @@ doc->finalize_from_external_root(html);
 **finalize_from_external_root** takes the same ```master_styles``` and ```user_styles``` arguments as
 **createFromString** and performs the same finalization: it applies the stylesheets, computes the
 styles and builds the render tree. After that the document is used exactly like a parsed one
-(```render```, ```draw```, and so on).
+(```render```, ```draw```, and so on). Both overloads of `finalize_from_external_root` mirror
+`createFromString`: the stylesheet arguments can be strings or pre-parsed
+`std::shared_ptr<litehtml::css>` objects.
 
 A document is finalized once, when its tree is complete - just like a parsed document is built once.
 Finalization accumulates state (parsed stylesheets, media lists, tabular elements, the render tree
 and the used selectors of every element), so a second call would duplicate it and is ignored. Build
 a new document if you need to rebuild.
+
+After finalization, new markup can be inserted with
+`doc->append_children_from_string(parent, html, replace_existing);`. It parses the fragment as HTML
+body content, applies the document's stylesheets to the new elements, rebuilds the render tree, and
+invalidates the cached layout; when `replace_existing` is true the parent's existing children are
+cleared first.
 
 **createFromString** returns the ```litehtml::document``` pointer. Call ```litehtml::document::render(max_width)``` to render HTML elements:
 ```cpp
@@ -193,6 +202,10 @@ changes invalidate the cache themselves. See [Images](#images) for the container
 
 ```render``` always lays the document out again, so it is also the right call when you measure or
 profile the layout itself.
+
+If you need a valid layout without forcing a full re-render, call `document::ensure_layout()`. It
+reuses the previous layout when still valid; otherwise it lays out with `render_if_needed()` at the
+width of the last render, or at the container viewport width before the first render.
 
 ## Scrolling and Clipping
 
@@ -306,7 +319,12 @@ bool litehtml::document::on_lbutton_double_click( pixel_t x,
                                                   mouse_modifiers modifiers,
                                                   const std::function<void(const litehtml::position&)>& redraw_box );
 bool litehtml::document::on_mouse_leave( const std::function<void(const litehtml::position&)>& redraw_box );
+bool litehtml::document::on_button_cancel( const std::function<void(const litehtml::position&)>& redraw_box );
 ```
+
+`on_button_cancel` cancels an active mouse press: it clears the active element, stops a scrollbar
+thumb drag, ends an in-progress text selection gesture, and otherwise behaves like
+`on_mouse_leave` (including clearing hover state and the hover tooltip).
 
 The ```mouse_modifiers``` argument is a bitmask of the keyboard modifiers held during the event
 (```mouse_modifier_none```, ```mouse_modifier_shift```, ```mouse_modifier_ctrl```). The compatibility overloads
@@ -503,6 +521,11 @@ The payload is `bool` for checkbox/radio, `text_control_data` for text-like cont
 or other state pseudo classes and calls `redraw_box` for the control. Value changes are also
 reported through [document_container::on_change](document_container.md#on_change).
 
+Some control actions that do not change styles (for example a form reset) request a full redraw
+through `document::request_redraw()`. `document::flush_redraw(redraw_box)` reports a pending
+full-area rectangle and clears the request; `update_focused()` and the mouse-release path already
+flush it.
+
 Text controls ask the container for the text state while drawing through
 [document_container::get_text_data](document_container.md#get_text_data). The control draws the
 text, selection and caret itself using the container drawing functions.
@@ -551,7 +574,7 @@ If you process the mouse, the clicking on anchor tag will call the function [doc
 
 litehtml does not have the special handling of the named anchors. But it is easy to process the named anchors manually. You get the url with the anchor name into [document_container::on_anchor_click](document_container.md#on_anchor_click). Find the hash char (\#) and extract the name. In the example below, the variable ```anchor_name``` contains the anchor name:
 ```cpp
-if(anchor_name.empty())
+if(!anchor_name.empty())
 {
     std::string selector = "#" + anchor_name;
     litehtml::element::ptr el = m_html->root()->select_one(selector);
@@ -625,3 +648,4 @@ litehtml supports CSS ```@media``` at-rule as well are ```media``` attribute in 
 
 1. Implement [document_container::get_media_features](document_container.md#get_media_features) function and fill the ```media``` parameter with valid media features (like width, height etc.). Set ```hover```/```any_hover``` and ```pointer```/```any_pointer``` to describe the input device, otherwise ```@media (hover:hover)``` and similar blocks are ignored.
 2. Call ```document::media_changed``` function when any media feature is changed (for example user is changed the window size).
+3. Call ```document::lang_changed``` when the user's language or culture changes; litehtml reads the new values from `document_container::get_language` and reapplies styles and the render tree if the root exists.

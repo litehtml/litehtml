@@ -317,7 +317,7 @@ namespace litehtml
         void append_children_from_string(element& parent, const char* str, bool replace_existing);
         void dump(dumper& cout);
 
-        // see doc/document_createFromString.txt
+        // see doc/document_createFromString.md
         static document::ptr createFromString(const estring& str, document_container* container,
                                               const std::string& master_styles = litehtml::master_css,
                                               const std::string& user_styles   = {});
