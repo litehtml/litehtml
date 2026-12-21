@@ -2,6 +2,8 @@
 #include "line_box.h"
 #include "perf.h"
 #include "element.h"
+#include "document.h"
+#include "document_container.h"
 #include "render_item.h"
 #include "types.h"
 #include "utf8_strings.h"
@@ -387,6 +389,7 @@ void litehtml::line_box_item::shift(pixel_t dx, pixel_t dy)
 void litehtml::line_box::add_item(line_box_item item)
 {
     item.get_el()->skip(false);
+    item.get_el()->clear_ellipsis_text();
     bool add = true;
     switch(item.get_type())
     {
@@ -566,6 +569,208 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
             {
                 item.get_el()->set_text_direction(classify_item_bidi(item) == bidi_rtl ? css_direction_rtl
                                                                                        : css_direction_ltr);
+            }
+        }
+    }
+
+    if(m_ellipsis && m_direction == css_direction_ltr && m_right > m_left && !m_items.empty() &&
+       m_width > (m_right - m_left))
+    {
+        const pixel_t       available = m_right - m_left - closing_width;
+        const auto          doc       = m_items.front().get_el()->src_el()->get_document();
+        document_container* container = doc ? doc->container() : nullptr;
+        if(available > 0_px && container)
+        {
+            const std::string kEllipsis = "\xE2\x80\xA6";
+
+            auto is_whitespace = [](const element::ptr& src) {
+                return src->is_white_space() || src->is_space();
+            };
+
+            auto item_slice = [](const render_item& item) -> std::string {
+                const std::string* text = item.src_el()->rendered_text();
+                if(!text || text->empty())
+                {
+                    return {};
+                }
+                if(!item.is_text_fragment())
+                {
+                    return *text;
+                }
+                const size_t off = std::min(item.text_fragment_offset(), text->size());
+                const size_t len = std::min(item.text_fragment_length(), text->size() - off);
+                return text->substr(off, len);
+            };
+
+            struct fitted_text
+            {
+                bool        fits = false;
+                std::string text;
+            };
+
+            auto fit_text = [&](const render_item& item, const element::ptr& src, pixel_t max_width) -> fitted_text {
+                fitted_text result;
+                if(max_width <= 0_px)
+                {
+                    return result;
+                }
+                const uint_ptr font = src->css().get_font();
+                if(!font)
+                {
+                    return result;
+                }
+                if(container->text_width(kEllipsis.c_str(), font) > max_width)
+                {
+                    return result;
+                }
+                const std::string slice = item_slice(item);
+                if(slice.empty())
+                {
+                    return result;
+                }
+                std::vector<size_t> offsets;
+                offsets.reserve(slice.size() + 1);
+                for(size_t i = 0; i < slice.size(); ++i)
+                {
+                    if((static_cast<unsigned char>(slice[i]) & 0xC0) != 0x80)
+                    {
+                        offsets.push_back(i);
+                    }
+                }
+                offsets.push_back(slice.size());
+                const size_t total = offsets.size() - 1;
+
+                auto candidate = [&](size_t cp_count) {
+                    return slice.substr(0, offsets[cp_count]) + kEllipsis;
+                };
+
+                size_t lo = 0;
+                size_t hi = total;
+                while(lo < hi)
+                {
+                    const size_t      mid  = lo + (hi - lo + 1) / 2;
+                    const std::string cand = candidate(mid);
+                    if(container->text_width(cand.c_str(), font) <= max_width)
+                    {
+                        lo = mid;
+                    } else
+                    {
+                        hi = mid - 1;
+                    }
+                }
+                result.text = candidate(lo);
+                result.fits = container->text_width(result.text.c_str(), font) <= max_width;
+                return result;
+            };
+
+            auto fit_whitespace = [&](const render_item& item, const element::ptr& src,
+                                      pixel_t max_width) -> fitted_text {
+                fitted_text result;
+                const uint_ptr font = src->css().get_font();
+                if(!font || max_width <= 0_px)
+                {
+                    return result;
+                }
+                if(container->text_width(kEllipsis.c_str(), font) > max_width)
+                {
+                    return result;
+                }
+                result.fits = true;
+                result.text = kEllipsis;
+                if(!src->is_break())
+                {
+                    const std::string ws_text = item_slice(item);
+                    if(!ws_text.empty())
+                    {
+                        const std::string with_ws = ws_text + kEllipsis;
+                        if(container->text_width(with_ws.c_str(), font) <= max_width)
+                        {
+                            result.text = with_ws;
+                        }
+                    }
+                }
+                return result;
+            };
+
+            auto apply_ellipsis = [&](size_t target, std::string text) {
+                m_items[target].get_el()->set_ellipsis_text(std::move(text));
+                for(size_t i = target + 1; i < m_items.size(); ++i)
+                {
+                    if(m_items[i].get_type() == line_box_item::type_text_part)
+                    {
+                        m_items[i].get_el()->clear_ellipsis_text();
+                        m_items[i].get_el()->skip(true);
+                    }
+                }
+            };
+
+            auto find_fallback = [&](size_t crossing, pixel_t consumed_before) {
+                pixel_t start = consumed_before;
+                for(size_t k = crossing; k-- > 0;)
+                {
+                    const line_box_item& item = m_items[k];
+                    start -= item.width();
+                    if(item.get_type() != line_box_item::type_text_part)
+                    {
+                        continue;
+                    }
+                    const element::ptr& src = item.get_el()->src_el();
+                    if(!src->is_text())
+                    {
+                        continue;
+                    }
+                    const pixel_t max_width = available - start;
+                    if(max_width <= 0_px)
+                    {
+                        continue;
+                    }
+                    fitted_text fitted;
+                    if(is_whitespace(src))
+                    {
+                        fitted = fit_whitespace(*item.get_el(), src, max_width);
+                    } else if(!src->is_break())
+                    {
+                        fitted = fit_text(*item.get_el(), src, max_width);
+                    }
+                    if(fitted.fits)
+                    {
+                        apply_ellipsis(k, std::move(fitted.text));
+                        return;
+                    }
+                }
+            };
+
+            pixel_t consumed = 0_px;
+            for(size_t i = 0; i < m_items.size(); ++i)
+            {
+                const line_box_item& item     = m_items[i];
+                const pixel_t        item_end = consumed + item.width();
+                if(item_end <= available)
+                {
+                    consumed = item_end;
+                    continue;
+                }
+                bool applied = false;
+                if(item.get_type() == line_box_item::type_text_part)
+                {
+                    const element::ptr& src = item.get_el()->src_el();
+                    if(src->is_text() && !src->is_break())
+                    {
+                        fitted_text fitted = is_whitespace(src)
+                                                 ? fit_whitespace(*item.get_el(), src, available - consumed)
+                                                 : fit_text(*item.get_el(), src, available - consumed);
+                        if(fitted.fits)
+                        {
+                            apply_ellipsis(i, std::move(fitted.text));
+                            applied = true;
+                        }
+                    }
+                }
+                if(!applied)
+                {
+                    find_fallback(i, consumed);
+                }
+                break;
             }
         }
     }

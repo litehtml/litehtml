@@ -966,6 +966,107 @@ int main()
         }
     }
 
+    // text-overflow: ellipsis paints the widest UTF-8-safe prefix plus U+2026 only for clipped
+    // overflow; clip/overflow:visible preserve the full text.
+    {
+        recording_text_container container;
+        const std::string        full     = "abcdefghijkl";
+        const std::string        ellipsis = "\xE2\x80\xA6";
+        const std::string        utf8_word =
+            "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82\xD0\xBC\xD0\xB8\xD1\x80"; // Приветмир (9 cps)
+        const std::string expected_utf8_prefix = "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5" + ellipsis;
+        const auto doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            ".b{white-space:nowrap;overflow:hidden}"
+            "#ellipsis{width:64px;text-overflow:ellipsis}"
+            "#clip{width:64px;text-overflow:clip}"
+            "#visible{width:64px;overflow:visible;text-overflow:ellipsis}"
+            "#utf8{width:48px;text-overflow:ellipsis}"
+            "#start{width:64px;text-align:center;text-overflow:ellipsis}</style>"
+            "<div id=ellipsis class=b>" +
+                full + "</div><div id=clip class=b>" + full +
+                "</div><div id=visible class=b>" + full + "</div><div id=utf8 class=b>" + utf8_word +
+                "</div><div id=start class=b>" + full + "</div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        container.runs.clear();
+        doc->draw(0, 0, 0, &clip);
+
+        auto run_at = [&](pixel_t y) -> const drawn_text_run* {
+            for(const auto& run : container.runs)
+            {
+                if(run.pos.y >= y && run.pos.y < y + 20_px)
+                {
+                    return &run;
+                }
+            }
+            return nullptr;
+        };
+        const auto* ellipsis_run = run_at(0_px);
+        const auto* clip_run     = run_at(20_px);
+        const auto* visible_run  = run_at(40_px);
+        const auto* utf8_run     = run_at(60_px);
+        const auto* start_run    = run_at(80_px);
+        const std::string expected_prefix = full.substr(0, 7) + ellipsis; // 7 cps * 8px + ellipsis 8px = 64px
+        ok &= check(ellipsis_run && ellipsis_run->text == expected_prefix,
+                    "text-overflow: ellipsis draws the prefix plus U+2026");
+        ok &= check(ellipsis_run && ellipsis_run->pos.x == 0_px,
+                    "text-overflow: ellipsis keeps the clipped prefix at the inline-start edge");
+        ok &= check(clip_run && clip_run->text == full, "text-overflow: clip draws the full text");
+        ok &= check(visible_run && visible_run->text == full, "overflow: visible ignores text-overflow: ellipsis");
+        ok &= check(utf8_run && utf8_run->text == expected_utf8_prefix && is_valid_utf8(utf8_run->text),
+                    "text-overflow: ellipsis truncates multibyte UTF-8 on a codepoint boundary");
+        ok &= check(start_run && start_run->text == expected_prefix && start_run->pos.x == 0_px,
+                    "overflowing text with text-align: center remains anchored at the inline-start edge");
+    }
+
+    // Inline boxes around clipped text keep painting, while overflow caused by an inline-block
+    // hides the atomic inline and places the ellipsis after the preceding text.
+    {
+        recording_text_container container;
+        const std::string        ellipsis = "\xE2\x80\xA6";
+        const auto doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+            ".ib{display:inline-block;width:80px;height:20px}</style>"
+            "<div id=cut>abc<span id=wrap>defghijklmnop</span></div>"
+            "<div id=ib>abcd<span id=block class=ib>Z</span>tail</div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        container.runs.clear();
+        doc->draw(0, 0, 0, &clip);
+
+        bool abc_seen = false;
+        bool cut_seen = false;
+        bool ib_seen  = false;
+        bool tail_seen = false;
+        bool block_text_seen = false;
+        for(const auto& run : container.runs)
+        {
+            if(run.pos.y < 20_px)
+            {
+                abc_seen |= run.text == "abc";
+                cut_seen |= run.text == "defg" + ellipsis;
+            } else
+            {
+                ib_seen    |= run.text == "abcd" + ellipsis;
+                tail_seen  |= run.text == "tail";
+                block_text_seen |= run.text == "Z";
+            }
+        }
+        ok &= check(abc_seen && cut_seen, "text-overflow ellipsis clips text inside a nested inline span");
+        ok &= check(ib_seen && !tail_seen && !block_text_seen,
+                    "an overflowing inline-block is hidden and ellipsis follows the preceding text");
+        const auto wrap  = doc->root()->select_one("#wrap");
+        const auto block = doc->root()->select_one("#block");
+        ok &= check(wrap && wrap->get_render_item() && !wrap->get_render_item()->skip(),
+                    "an inline span containing clipped text is not skipped");
+        ok &= check(block && block->get_render_item() && block->get_render_item()->skip(),
+                    "an overflowing atomic inline-block is skipped");
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";

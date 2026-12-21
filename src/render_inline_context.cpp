@@ -414,16 +414,17 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
     const bool    rtl        = direction == css_direction_rtl;
     const pixel_t line_left  = new_pos.left + text_indent + (rtl ? 0_px : first_line_margin);
     const pixel_t line_right = new_pos.left + new_pos.width - (rtl ? first_line_margin : 0_px);
-
+    const bool    use_ellipsis =
+        !rtl && css().get_text_overflow() == text_overflow_ellipsis && css().get_overflow_x() != overflow_visible;
     if(m_line_pool.empty())
     {
         m_line_boxes.emplace_back(new_pos.top, line_left, line_right, css().line_height(), css().get_font_metrics(),
-                                  css().get_text_align(), src_el()->get_document()->mode(), direction);
+                                  css().get_text_align(), src_el()->get_document()->mode(), direction, use_ellipsis);
     } else
     {
         line_box& line = m_line_pool.back();
         line.reset(new_pos.top, line_left, line_right, css().line_height(), css().get_font_metrics(),
-                   css().get_text_align(), src_el()->get_document()->mode(), direction);
+                   css().get_text_align(), src_el()->get_document()->mode(), direction, use_ellipsis);
         m_line_boxes.push_back(std::move(line));
         m_line_pool.pop_back();
     }
@@ -1054,7 +1055,7 @@ void litehtml::render_item_inline_context::draw_children(uint_ptr hdc, pixel_t x
         for(auto& item : line.items())
         {
             const auto& el = item.get_el();
-            if(!el || !inline_item_paintable(el, this))
+            if(!el || el->skip() || !inline_item_paintable(el, this))
             {
                 continue;
             }

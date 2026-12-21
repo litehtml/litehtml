@@ -18,7 +18,6 @@
 #include <functional>
 #include <optional>
 #include <stdexcept>
-#include <unordered_map>
 
 namespace litehtml
 {
@@ -42,8 +41,8 @@ namespace litehtml
     };
 
     struct property_value
-        : variant<invalid, inherit, int, std::optional<int>, int_vector, css_length, length_vector, float,
-                  web_color, color_vector, std::vector<image>, std::string, std::vector<std::string>, size_vector,
+        : variant<invalid, inherit, int, std::optional<int>, int_vector, css_length, length_vector, float, web_color,
+                  color_vector, std::vector<image>, std::string, std::vector<std::string>, size_vector,
                   css_token_vector, grid_track_list, grid_track_size, grid_line, grid_template_areas, css_quotes,
                   svg_paint, text_shadow_vector, transform_vector, scrollbar_colors>
     {
@@ -81,14 +80,38 @@ namespace litehtml
         using iterator       = container_type::iterator;
         using const_iterator = container_type::const_iterator;
 
-        iterator begin() noexcept { return m_entries.begin(); }
-        iterator end() noexcept { return m_entries.end(); }
-        const_iterator begin() const noexcept { return m_entries.begin(); }
-        const_iterator end() const noexcept { return m_entries.end(); }
-        bool empty() const noexcept { return m_entries.empty(); }
-        std::size_t size() const noexcept { return m_entries.size(); }
-        void clear() noexcept { m_entries.clear(); }
-        void reserve(std::size_t n) { m_entries.reserve(n); }
+        iterator begin() noexcept
+        {
+            return m_entries.begin();
+        }
+        iterator end() noexcept
+        {
+            return m_entries.end();
+        }
+        const_iterator begin() const noexcept
+        {
+            return m_entries.begin();
+        }
+        const_iterator end() const noexcept
+        {
+            return m_entries.end();
+        }
+        bool empty() const noexcept
+        {
+            return m_entries.empty();
+        }
+        std::size_t size() const noexcept
+        {
+            return m_entries.size();
+        }
+        void clear() noexcept
+        {
+            m_entries.clear();
+        }
+        void reserve(std::size_t n)
+        {
+            m_entries.reserve(n);
+        }
 
         iterator find(string_id key) noexcept
         {
@@ -137,7 +160,10 @@ namespace litehtml
             return m_entries.emplace(it, key, property_value{})->second;
         }
 
-        iterator erase(iterator pos) { return m_entries.erase(pos); }
+        iterator erase(iterator pos)
+        {
+            return m_entries.erase(pos);
+        }
 
         std::size_t erase(string_id key)
         {
@@ -151,8 +177,7 @@ namespace litehtml
         }
 
       private:
-        template <class Iter>
-        static Iter lower_bound_key(Iter first, Iter last, string_id key) noexcept
+        template <class Iter> static Iter lower_bound_key(Iter first, Iter last, string_id key) noexcept
         {
             const auto n = last - first;
             if(n <= 8)
@@ -163,8 +188,7 @@ namespace litehtml
                 }
                 return first;
             }
-            return std::lower_bound(first, last, key,
-                                    [](const value_type& a, string_id k) { return a.first < k; });
+            return std::lower_bound(first, last, key, [](const value_type& a, string_id k) { return a.first < k; });
         }
 
         container_type m_entries;
@@ -192,8 +216,8 @@ namespace litehtml
         using vector = std::vector<style::ptr>;
 
       private:
-        props_map                              m_properties;
-        std::uint32_t                          m_next_order = 0;
+        props_map     m_properties;
+        std::uint32_t m_next_order = 0;
         // Set when a direction-sensitive logical inline property (margin-inline-start, ...) is stored.
         // find_property() then has to consult the logical counterpart of a physical property.
         bool m_has_logical_inline = false;
@@ -201,8 +225,8 @@ namespace litehtml
         bool m_has_var_properties = false;
         // Set when any background/mask layer longhand is stored. Elements without one keep the
         // layer lists empty, which background::get_layer()/mask::get_layer() treat as the initial values.
-        bool m_has_background_layers = false;
-        bool m_has_mask_layers       = false;
+        bool                                   m_has_background_layers = false;
+        bool                                   m_has_mask_layers       = false;
         static std::map<string_id, css_values> m_valid_values;
 
       public:
