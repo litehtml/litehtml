@@ -376,7 +376,8 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
 
     const bool has_decoration = sel.decoration_line && *sel.decoration_line != text_decoration_line_none;
 
-    if(is_white_space() && !m_draw_spaces && !(selected && has_decoration))
+    if(is_white_space() && !m_draw_spaces && !(selected && has_decoration) &&
+       !(ri && ri->ellipsis_text()))
     {
         return;
     }
@@ -475,6 +476,11 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
     // Line-box painting draws wrapped fragments individually through their fragment render items.
     if(ri && ri->is_text_fragment())
     {
+        if(ri->ellipsis_text())
+        {
+            draw_slice(ri->ellipsis_text()->c_str(), ri->pos(), ri->text_direction());
+            return;
+        }
         const size_t off = std::min(ri->text_fragment_offset(), full_text.size());
         const size_t len = std::min(ri->text_fragment_length(), full_text.size() - off);
         const std::string slice = full_text.substr(off, len);
@@ -489,6 +495,12 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
             {
                 continue;
             }
+            if(frag.item->ellipsis_text())
+            {
+                draw_slice(frag.item->ellipsis_text()->c_str(), frag.item->pos(),
+                           frag.item->text_direction());
+                continue;
+            }
             const size_t      len   = std::min(frag.length, full_text.size() - frag.offset);
             const std::string slice = full_text.substr(frag.offset, len);
             draw_slice(slice.c_str(), frag.item->pos(), frag.item->text_direction());
@@ -496,7 +508,13 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
         return;
     }
 
-    draw_slice(full_text.c_str(), ri->pos(), ri->text_direction());
+    if(ri && ri->ellipsis_text())
+    {
+        draw_slice(ri->ellipsis_text()->c_str(), ri->pos(), ri->text_direction());
+    } else
+    {
+        draw_slice(full_text.c_str(), ri->pos(), ri->text_direction());
+    }
 }
 
 std::string litehtml::el_text::dump_get_name()

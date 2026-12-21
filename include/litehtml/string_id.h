@@ -161,7 +161,10 @@ namespace litehtml
         _object_fit_, _object_position_,
 
         // Overlay scrollbar properties are appended here for the same reason.
-        _scrollbar_color_, __litehtml_thin_width_, __litehtml_default_width_, )
+        _scrollbar_color_, __litehtml_thin_width_, __litehtml_default_width_,
+
+        // CSS text-overflow is appended here for the same reason.
+        _text_overflow_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")
