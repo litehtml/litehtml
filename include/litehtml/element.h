@@ -137,6 +137,8 @@ namespace litehtml
         virtual bool        is_body() const;
         virtual bool        is_break() const;
         virtual bool        is_text() const;
+        // True when a split text run created a soft-wrap opportunity immediately before this piece.
+        virtual bool        allows_soft_wrap_before() const;
 
         // Returns true when the element's kind and attributes allow it to receive the focus. The document
         // additionally requires the element to generate a visible box. Override this in elements that can

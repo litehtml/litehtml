@@ -1340,6 +1340,7 @@ namespace litehtml
     bool        element::is_body() const LITEHTML_RETURN_FUNC(false);
     bool        element::is_break() const LITEHTML_RETURN_FUNC(false);
     bool        element::is_text() const LITEHTML_RETURN_FUNC(false);
+    bool        element::allows_soft_wrap_before() const LITEHTML_RETURN_FUNC(false);
 
     bool               element::can_be_focused() const LITEHTML_RETURN_FUNC(false);
     std::optional<int> element::tab_index() const

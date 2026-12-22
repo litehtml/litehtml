@@ -1299,9 +1299,9 @@ bool litehtml::line_box::can_break_before(const line_box_item& item) const
             return true;
         }
     }
-    // Word pieces produced by split_text from the same text run stay breakable. Adjacent inline
-    // elements do not create a soft wrap opportunity on their own.
-    if(prev->parent() == cur->parent())
+    // Continuation pieces emitted by split_text for a text run start a soft-wrap
+    // opportunity. Adjacent generated-content pieces stay glued.
+    if(cur->allows_soft_wrap_before())
     {
         return true;
     }

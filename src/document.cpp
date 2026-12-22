@@ -603,10 +603,13 @@ namespace litehtml
                     parent.appendChild(std::make_shared<el_text>(node->v.text.text, shared_from_this()));
                 } else
                 {
+                    bool first_word = true;
                     m_container->split_text(
                         node->v.text.text,
-                        [this, &parent](const char* text) {
-                            parent.appendChild(std::make_shared<el_text>(text, shared_from_this()));
+                        [this, &parent, &first_word](const char* text) {
+                            parent.appendChild(
+                                std::make_shared<el_text>(text, shared_from_this(), !first_word));
+                            first_word = false;
                         },
                         [this, &parent](const char* text) {
                             parent.appendChild(std::make_shared<el_space>(text, shared_from_this()));
@@ -679,10 +682,13 @@ namespace litehtml
                     elements.push_back(std::make_shared<el_text>(node->v.text.text, shared_from_this()));
                 } else
                 {
+                    bool first_word = true;
                     m_container->split_text(
                         node->v.text.text,
-                        [this, &elements](const char* text) {
-                            elements.push_back(std::make_shared<el_text>(text, shared_from_this()));
+                        [this, &elements, &first_word](const char* text) {
+                            elements.push_back(
+                                std::make_shared<el_text>(text, shared_from_this(), !first_word));
+                            first_word = false;
                         },
                         [this, &elements](const char* text) {
                             elements.push_back(std::make_shared<el_space>(text, shared_from_this()));

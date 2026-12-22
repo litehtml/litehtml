@@ -106,14 +106,15 @@ namespace
     }
 } // namespace
 
-litehtml::el_text::el_text(const char* text, const document::ptr& doc) :
+litehtml::el_text::el_text(const char* text, const document::ptr& doc, bool allows_soft_wrap_before) :
     element(doc, unstyled_text_css())
 {
     if(text)
     {
         m_text = text;
     }
-    m_draw_spaces = true;
+    m_draw_spaces             = true;
+    m_allows_soft_wrap_before = allows_soft_wrap_before;
 }
 
 void litehtml::el_text::get_content_size(size& sz, pixel_t /*max_width*/)

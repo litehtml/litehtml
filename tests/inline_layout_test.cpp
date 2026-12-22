@@ -1161,13 +1161,15 @@ int main()
         const auto               doc = document::createFromString(
             "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
             "#wrap{width:100px}#min{width:min-content}#num{width:40px}#nbsp{width:100px}"
+            "#cjk{width:8px}"
             ".nowrap{width:100px;white-space:nowrap}.pre{width:100px;white-space:pre}</style>"
             "<div id=wrap>Mountbatten-Windsor</div>"
             "<div id=min>Mountbatten-Windsor</div>"
             "<div id=num>123-456</div>"
             "<div id=nbsp>Mountbatten&#x2011;Windsor</div>"
             "<div id=nowrap class=nowrap>Mountbatten-Windsor</div>"
-            "<div id=pre class=pre>Mountbatten-Windsor</div>",
+            "<div id=pre class=pre>Mountbatten-Windsor</div>"
+            "<div id=cjk>\xE4\xB8\xAD\xE6\x96\x87</div>",
             &container);
         doc->render(800);
 
@@ -1177,9 +1179,10 @@ int main()
         const auto nbsp   = doc->root()->select_one("#nbsp");
         const auto nowrap = doc->root()->select_one("#nowrap");
         const auto pre    = doc->root()->select_one("#pre");
-        ok               &= check(wrap && min && num && nbsp && nowrap && pre,
+        const auto cjk    = doc->root()->select_one("#cjk");
+        ok               &= check(wrap && min && num && nbsp && nowrap && pre && cjk,
                                   "the hyphenated wrap test blocks should exist");
-        if(wrap && min && num && nbsp && nowrap && pre)
+        if(wrap && min && num && nbsp && nowrap && pre && cjk)
         {
             ok &= check(wrap->get_placement().height == 40_px,
                         "a hyphenated word wraps after the hyphen in a narrow block");
@@ -1193,6 +1196,8 @@ int main()
                         "white-space: nowrap must suppress the hyphen break");
             ok &= check(pre->get_placement().height == 20_px,
                         "white-space: pre must suppress the hyphen break");
+            ok &= check(cjk->get_placement().height == 40_px,
+                        "CJK characters remain breakable between split_text pieces");
         }
 
         const position clip{0, 0, 800, 600};
@@ -1218,6 +1223,36 @@ int main()
         }
         ok &= check(first_y >= 0_px && second_y == first_y + 20_px && joined == "Mountbatten-Windsor",
                     "the hyphenated piece keeps its hyphen and the text stays intact across lines");
+    }
+
+    // Generated quote content is one contiguous word even though each quote fragment is a
+    // separate sibling el_text. A table-caption's shrink-to-fit width and a narrow block must
+    // both keep "PASS" on one line rather than wrapping the generated fragments.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            ".quoted{quotes:\"P\" \"S\" \"A\" \"S\"}"
+            ".quoted::before{content:open-quote open-quote close-quote close-quote}"
+            "#table{display:inline-table}#test{display:table-caption}"
+            "#row{display:table-row}#cell{display:table-cell}"
+            "#narrow{width:16px}</style>"
+            "<div id=table><div id=test class=quoted></div>"
+            "<div id=row><div id=cell></div></div></div>"
+            "<div id=narrow class=quoted></div>",
+            &container);
+        doc->render(800);
+        const auto table  = doc->root()->select_one("#table");
+        const auto test   = doc->root()->select_one("#test");
+        const auto narrow = doc->root()->select_one("#narrow");
+        ok                &= check(table && test && narrow, "the generated quote test blocks should exist");
+        if(table && test && narrow)
+        {
+            ok &= check(test->get_placement().height == 20_px && table->get_placement().width == 32_px,
+                        "generated quote fragments must contribute their full width to min-content sizing");
+            ok &= check(narrow->get_placement().height == 20_px,
+                        "a narrow block must not wrap between generated quote fragments");
+        }
     }
 
     if(ok)

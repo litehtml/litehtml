@@ -15,6 +15,7 @@ namespace litehtml
         std::optional<std::string> m_transformed_text;
         size                       m_size;
         bool                       m_draw_spaces;
+        bool                       m_allows_soft_wrap_before = false;
 
         const std::string& display_text() const
         {
@@ -22,9 +23,14 @@ namespace litehtml
         }
 
       public:
-        el_text(const char* text, const document::ptr& doc);
+        el_text(const char* text, const document::ptr& doc, bool allows_soft_wrap_before = false);
 
         void get_text(std::string& text) const override;
+
+        bool allows_soft_wrap_before() const override
+        {
+            return m_allows_soft_wrap_before;
+        }
 
         const std::string* rendered_text() const override
         {
