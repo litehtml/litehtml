@@ -910,8 +910,12 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
         first_line_indent = css().get_text_indent().calc_percent(0_px);
     }
 
-    bool first_line_started = false;
-    bool at_line_start      = true;
+    white_space ws = src_el()->css().get_white_space();
+
+    bool           first_line_started = false;
+    bool           at_line_start      = true;
+    const element* last_text_parent   = nullptr;
+    const bool     can_wrap_text      = ws != white_space_nowrap && ws != white_space_pre;
 
     auto start_first_line = [&]() {
         if(first_line_started)
@@ -925,8 +929,6 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
             std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
     };
 
-    white_space ws = src_el()->css().get_white_space();
-
     bool skip_spaces = ws == white_space_normal || ws == white_space_nowrap || ws == white_space_pre_line;
 
     for_each_inline_impl(
@@ -937,6 +939,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                 {
                     if(skip_spaces && el->src_el()->is_white_space())
                     {
+                        last_text_parent = nullptr;
                         if(at_line_start)
                         {
                             return;
@@ -948,6 +951,18 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                         min_run_width = 0_px;
                         return;
                     }
+                    const bool is_text_piece = el->src_el()->is_text() && !el->src_el()->is_white_space() &&
+                                               !el->src_el()->is_break();
+                    const element* text_parent = is_text_piece ? el->src_el()->parent().get() : nullptr;
+                    if(can_wrap_text && is_text_piece && last_text_parent && last_text_parent == text_parent)
+                    {
+                        // Consecutive pieces emitted by split_text (CJK or hyphen breaks) are
+                        // separate line-break opportunities, not one unbreakable run.
+                        m_intrinsic_min_size.width =
+                            std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
+                        min_run_width = 0_px;
+                    }
+                    last_text_parent = text_parent;
                     const bool is_float = el->src_el()->is_float();
                     if(!is_float)
                     {
@@ -1043,6 +1058,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                 }
                 break;
             case iterator_item_type_start_parent:
+                last_text_parent = nullptr;
                 if(el->css().get_box_decoration_break() == box_decoration_break_clone)
                 {
                     cloned_width += el->get_intrinsic_min_size().width;
@@ -1061,6 +1077,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                     std::max(m_intrinsic_max_size.height, el->get_intrinsic_max_size().height);
                 break;
             case iterator_item_type_end_parent:
+                last_text_parent = nullptr;
                 if(el->css().get_box_decoration_break() == box_decoration_break_clone)
                 {
                     cloned_width -= el->get_intrinsic_min_size().width;
@@ -1072,6 +1089,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                 }
                 break;
             case iterator_item_type_out_of_flow:
+                last_text_parent = nullptr;
                 break;
             }
         },

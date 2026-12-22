@@ -1442,6 +1442,59 @@ int main()
         }
     }
 
+    // A cell with both colspan and rowspan occupies every slot of its rectangle: a later row
+    // must not place a cell inside one of the spanned columns, and a row-group boundary must
+    // also clip the copied rowspans on the placeholder slots.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            std::string(page_style) +
+                "<style>table{border-spacing:0}td{padding:0}</style>"
+                "<table id=spanrow>"
+                "<tr><td colspan=2 rowspan=2 style='width:80px;height:40px' id=a></td>"
+                "<td style='width:60px' id=b></td></tr>"
+                "<tr><td id=c></td></tr>"
+                "<tr><td colspan=2 id=d></td><td id=e></td></tr>"
+                "</table>"
+                "<table id=spangroups>"
+                "<tbody><tr><td colspan=2 rowspan=5 style='width:40px;height:20px' id=g0></td>"
+                "<td style='width:40px' id=g1></td></tr>"
+                "<tr><td id=g2></td></tr></tbody>"
+                "<tbody><tr><td id=g3></td><td id=g4></td><td id=g5></td></tr></tbody>"
+                "</table>",
+            &container);
+        doc->render(800);
+
+        const auto a  = doc->root()->select_one("#a");
+        const auto b  = doc->root()->select_one("#b");
+        const auto c  = doc->root()->select_one("#c");
+        const auto d  = doc->root()->select_one("#d");
+        const auto e  = doc->root()->select_one("#e");
+        const auto g0 = doc->root()->select_one("#g0");
+        const auto g1 = doc->root()->select_one("#g1");
+        const auto g3 = doc->root()->select_one("#g3");
+        const auto g5 = doc->root()->select_one("#g5");
+        ok           &= check(a && b && c && d && e && g0 && g1 && g3 && g5,
+                              "the combined-span tables should exist");
+        if(a && b && c && d && e)
+        {
+            const auto bp = b->get_placement();
+            const auto cp = c->get_placement();
+            const auto ap = a->get_placement();
+            const auto dp = d->get_placement();
+            ok &= check(cp.x == bp.x && cp.width == bp.width,
+                        "a row cell must not be placed in a colspan+rowspan cell's occupied slot");
+            ok &= check(dp.x == ap.x && dp.width == ap.width,
+                        "a later colspan row must span the same columns after a combined span");
+        }
+        if(g0 && g1 && g3 && g5)
+        {
+            ok &= check(g3->get_placement().x == g0->get_placement().x &&
+                            g5->get_placement().x == g1->get_placement().x,
+                        "a row-group boundary must clip the rowspan on colspan placeholder slots");
+        }
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";

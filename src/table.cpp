@@ -141,6 +141,9 @@ void litehtml::table_grid::add_cell(const std::shared_ptr<render_item>& el)
     for(int i = 1; i < cell.colspan; i++)
     {
         table_cell empty_cell;
+        // A spanning cell occupies every slot in its rowspan too, so later rows
+        // must see all of its colspan slots as rowspanned.
+        empty_cell.rowspan = cell.rowspan;
         m_cells.back().push_back(empty_cell);
     }
 }
@@ -160,7 +163,7 @@ void litehtml::table_grid::begin_row(const std::shared_ptr<render_item>& row)
             {
                 for(auto& cell : m_cells[r])
                 {
-                    if(cell.el)
+                    if(cell.rowspan > 1)
                     {
                         cell.rowspan = std::min(cell.rowspan, last_row - r + 1);
                     }

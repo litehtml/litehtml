@@ -1153,6 +1153,73 @@ int main()
         }
     }
 
+    // Hyphenated words can wrap after the hyphen without dropping it, and their min-content
+    // width is the widest hyphen-delimited piece rather than the whole word. Numeric ranges,
+    // non-breaking hyphens, and nowrap/pre remain unbroken.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "#wrap{width:100px}#min{width:min-content}#num{width:40px}#nbsp{width:100px}"
+            ".nowrap{width:100px;white-space:nowrap}.pre{width:100px;white-space:pre}</style>"
+            "<div id=wrap>Mountbatten-Windsor</div>"
+            "<div id=min>Mountbatten-Windsor</div>"
+            "<div id=num>123-456</div>"
+            "<div id=nbsp>Mountbatten&#x2011;Windsor</div>"
+            "<div id=nowrap class=nowrap>Mountbatten-Windsor</div>"
+            "<div id=pre class=pre>Mountbatten-Windsor</div>",
+            &container);
+        doc->render(800);
+
+        const auto wrap   = doc->root()->select_one("#wrap");
+        const auto min    = doc->root()->select_one("#min");
+        const auto num    = doc->root()->select_one("#num");
+        const auto nbsp   = doc->root()->select_one("#nbsp");
+        const auto nowrap = doc->root()->select_one("#nowrap");
+        const auto pre    = doc->root()->select_one("#pre");
+        ok               &= check(wrap && min && num && nbsp && nowrap && pre,
+                                  "the hyphenated wrap test blocks should exist");
+        if(wrap && min && num && nbsp && nowrap && pre)
+        {
+            ok &= check(wrap->get_placement().height == 40_px,
+                        "a hyphenated word wraps after the hyphen in a narrow block");
+            ok &= check(min->get_placement().width == 96_px,
+                        "min-content width uses the hyphen-delimited piece, not the whole word");
+            ok &= check(num->get_placement().height == 20_px,
+                        "a numeric hyphen range must not create a break opportunity");
+            ok &= check(nbsp->get_placement().height == 20_px,
+                        "a non-breaking hyphen must not create a break opportunity");
+            ok &= check(nowrap->get_placement().height == 20_px,
+                        "white-space: nowrap must suppress the hyphen break");
+            ok &= check(pre->get_placement().height == 20_px,
+                        "white-space: pre must suppress the hyphen break");
+        }
+
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+        std::string joined;
+        pixel_t     first_y    = -1_px;
+        pixel_t     second_y   = -1_px;
+        for(const auto& run : container.runs)
+        {
+            if(run.pos.y >= 40_px)
+            {
+                continue;
+            }
+            joined += run.text;
+            if(run.text == "Mountbatten-" && first_y < 0_px)
+            {
+                first_y = run.pos.y;
+            }
+            if(run.text == "Windsor" && second_y < 0_px)
+            {
+                second_y = run.pos.y;
+            }
+        }
+        ok &= check(first_y >= 0_px && second_y == first_y + 20_px && joined == "Mountbatten-Windsor",
+                    "the hyphenated piece keeps its hyphen and the text stays intact across lines");
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";
