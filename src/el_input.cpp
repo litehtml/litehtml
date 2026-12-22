@@ -615,14 +615,17 @@ namespace litehtml
         auto color     = css().get_color();
         auto line_h    = text_line_height(*this);
 
-        const bool show_placeholder = data.text.empty() && !m_placeholder.empty();
+        const bool    show_placeholder = data.text.empty() && !m_placeholder.empty();
+        const pixel_t input_indent     = css().get_text_indent().calc_percent(pos.width);
+        pixel_t       text_indent      = input_indent;
         if(show_placeholder && m_placeholder_el)
         {
             if(const auto placeholder_font = m_placeholder_el->css().get_font())
             {
                 font = placeholder_font;
             }
-            color = m_placeholder_el->css().get_color();
+            color       = m_placeholder_el->css().get_color();
+            text_indent = m_placeholder_el->css().get_text_indent().calc_percent(pos.width);
         }
 
         auto text  = show_placeholder
@@ -642,14 +645,21 @@ namespace litehtml
 
         const auto caret_x  = control_text::measure(*get_document(), font, text, 0, caret);
         const auto caret_px = std::max(0_px, pos.width - 1_px);
-        if(caret_x < m_text_scroll)
+        if(show_placeholder)
         {
-            m_text_scroll = caret_x;
-        } else if(caret_x > m_text_scroll + caret_px)
+            m_text_scroll = 0_px;
+        } else
         {
-            m_text_scroll = caret_x - caret_px;
+            const auto caret_content_x = text_indent + caret_x;
+            if(caret_content_x < m_text_scroll)
+            {
+                m_text_scroll = caret_content_x;
+            } else if(caret_content_x > m_text_scroll + caret_px)
+            {
+                m_text_scroll = caret_content_x - caret_px;
+            }
+            m_text_scroll = std::max(0_px, m_text_scroll);
         }
-        m_text_scroll = std::max(0_px, m_text_scroll);
 
         clipping text_clipping(pos, border_radiuses{}, clip_chain, true, true,
                                get_document()->paint_transform_depth());
@@ -677,7 +687,7 @@ namespace litehtml
             auto x2 = control_text::measure(*get_document(), font, text, 0, selection_end);
             if(x2 > x1)
             {
-                position sel(pos.x + x1 - m_text_scroll, text_y, x2 - x1, line_h);
+                position sel(pos.x + text_indent + x1 - m_text_scroll, text_y, x2 - x1, line_h);
                 fill_rect(hdc, sel, web_color(0, 120, 215, 96), &text_clipping);
             }
         }
@@ -685,7 +695,7 @@ namespace litehtml
         if(font && !text.empty())
         {
             const auto tw = control_text::measure(*get_document(), font, text, 0, text.size());
-            position   text_pos(pos.x - m_text_scroll, text_y, tw, line_h);
+            position   text_pos(pos.x + text_indent - m_text_scroll, text_y, tw, line_h);
             draw_text_opt opt;
             opt.font  = font;
             opt.color = color;
@@ -697,7 +707,7 @@ namespace litehtml
         const bool focused = get_document()->get_focused_element().get() == this;
         if(focused && data.caret_visible)
         {
-            position caret(pos.x + caret_x - m_text_scroll, text_y, 1_px, line_h);
+            position caret(pos.x + input_indent + caret_x - m_text_scroll, text_y, 1_px, line_h);
             fill_rect(hdc, caret, color, &text_clipping);
         }
     }

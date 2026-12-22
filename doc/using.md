@@ -535,7 +535,9 @@ their `placeholder` attribute while the value is empty. Placeholder text is pain
 box and does not affect layout. It is styled through `::placeholder`, which the built-in stylesheet
 gives `color: darkgray`; author rules such as `input::placeholder { color: #757575 }` (including
 `:focus::placeholder`) override it. The control matches `:placeholder-shown` while the attribute is
-present and the value is empty.
+present and the value is empty. Single-line text inputs apply `text-indent` (with percentages resolved
+against the content width) to their placeholder, value, selection, caret and horizontal scroll;
+`::placeholder` can override the indent used for placeholder text.
 
 The select dropdown marker and the checkbox tick are drawn by the container through
 [document_container::draw_combobox_marker](document_container.md#draw_combobox_marker) and

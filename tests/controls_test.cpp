@@ -54,6 +54,12 @@ namespace
             litehtml::position  pos;
         };
 
+        struct fill_event
+        {
+            litehtml::position  pos;
+            litehtml::web_color color;
+        };
+
         litehtml::position::vector                 redraws;
         std::vector<focus_event>                   focus_events;
         std::vector<change_event>                  changes;
@@ -61,6 +67,7 @@ namespace
         std::vector<litehtml::select_control_data> popups;
         std::vector<border_event>                  border_draws;
         std::vector<text_event>                    text_draws;
+        std::vector<fill_event>                    solid_fills;
         litehtml::element::ptr                     override_element;
         litehtml::text_control_data                override_data;
         bool                                       override_active = false;
@@ -77,6 +84,7 @@ namespace
             submits.clear();
             popups.clear();
             text_draws.clear();
+            solid_fills.clear();
         }
 
         void on_focus_change(const litehtml::element::ptr& el, const char* element_id, litehtml::control_type type,
@@ -121,6 +129,12 @@ namespace
                        const litehtml::draw_text_opt& opt) override
         {
             text_draws.push_back({text, opt.color, opt.pos});
+        }
+
+        void draw_solid_fill(litehtml::uint_ptr /*hdc*/, const litehtml::background_layer& layer,
+                             const litehtml::web_color& color, const litehtml::clipping* /*clip*/) override
+        {
+            solid_fills.push_back({layer.border_box, color});
         }
     };
 
@@ -920,6 +934,117 @@ int main()
         const auto* focused_draw  = find_text_draw(container, "Default");
         ok                       &= check(focused_draw && focused_draw->color == web_color(1, 2, 3),
                                           "input:focus::placeholder should override the UA colour");
+    }
+
+    // text-indent shifts text-like input content, caret and selection inside the content box.
+    {
+        controls_container container;
+        const auto         doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "input{display:block;box-sizing:border-box;width:120px;height:30px;margin:0 0 4px 0;"
+            "padding:4px 6px;border:1px solid #000;font-size:16px;color:rgb(10,20,30)}"
+            "#pct{box-sizing:content-box;width:100px;padding:4px 0;text-indent:10%}"
+            "#ph,#val{text-indent:10px}"
+            "#neg{text-indent:-5px}"
+            "#sel,#long{width:100px;padding:0;text-indent:10px}"
+            "</style>"
+            "<input id=ph placeholder='Alpha'>"
+            "<input id=val value='Beta text'>"
+            "<input id=pct value='Gamma'>"
+            "<input id=neg value='Delta'>"
+            "<input id=sel value='abcdef'>"
+            "<input id=long value='abcdefghijklmnopqrst' placeholder='Long placeholder'>",
+            &container);
+        doc->render(800);
+
+        const auto ph   = doc->root()->select_one("#ph");
+        const auto val  = doc->root()->select_one("#val");
+        const auto pct  = doc->root()->select_one("#pct");
+        const auto neg  = doc->root()->select_one("#neg");
+        const auto sel  = doc->root()->select_one("#sel");
+        const auto lng  = doc->root()->select_one("#long");
+
+        container.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        const auto* ph_draw  = find_text_draw(container, "Alpha");
+        const auto* val_draw = find_text_draw(container, "Beta text");
+        const auto* pct_draw = find_text_draw(container, "Gamma");
+        const auto* neg_draw = find_text_draw(container, "Delta");
+        ok &= check(ph_draw && ph_draw->pos.x == ph->get_placement().x + 10_px,
+                    "a placeholder must be shifted by the input's text-indent inside its padding");
+        ok &= check(val_draw && val_draw->pos.x == val->get_placement().x + 10_px,
+                    "a typed value must be shifted by the input's text-indent");
+        ok &= check(pct_draw && pct_draw->pos.x == pct->get_placement().x + 10_px,
+                    "a percentage text-indent must resolve against the content width");
+        ok &= check(neg_draw && neg_draw->pos.x == neg->get_placement().x - 5_px,
+                    "a negative text-indent must shift the value left");
+
+        ok &= check(doc->set_focus(sel, true, container.redraw), "the indented input should be focusable");
+        text_control_data text;
+        text.text            = "abcdef";
+        text.caret           = 3;
+        text.selection_start = 1;
+        text.selection_end   = 3;
+        doc->update_focused(text, container.redraw);
+        container.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        const auto sel_box = sel->get_placement();
+        const auto* sel_draw = find_text_draw(container, "abcdef");
+        ok &= check(sel_draw && sel_draw->pos.x == sel_box.x + 10_px,
+                    "focused input text must include text-indent in its position");
+        const controls_container::fill_event* selection_fill = nullptr;
+        const controls_container::fill_event* caret_fill     = nullptr;
+        for(const auto& fill : container.solid_fills)
+        {
+            if(fill.color == web_color(0, 120, 215, 96) && fill.pos.width > 1_px)
+            {
+                selection_fill = &fill;
+            }
+            if(fill.color == web_color(10, 20, 30) && fill.pos.width == 1_px)
+            {
+                caret_fill = &fill;
+            }
+        }
+        ok &= check(selection_fill && selection_fill->pos.x == sel_box.x + 18_px &&
+                        selection_fill->pos.width == 16_px,
+                    "the selection highlight must be shifted by the input's text-indent");
+        ok &= check(caret_fill && caret_fill->pos.x == sel_box.x + 34_px,
+                    "the caret must be shifted by the input's text-indent");
+
+        ok &= check(doc->set_focus(lng, true, container.redraw), "the long indented input should be focusable");
+        text.text            = "abcdefghijklmnopqrst";
+        text.caret           = text.text.size();
+        text.selection_start = text.selection_end = text.caret;
+        doc->update_focused(text, container.redraw);
+        container.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        const auto lng_box = lng->get_placement();
+        const auto* long_draw = find_text_draw(container, "abcdefghijklmnopqrst");
+        const controls_container::fill_event* long_caret = nullptr;
+        for(const auto& fill : container.solid_fills)
+        {
+            if(fill.color == web_color(10, 20, 30) && fill.pos.width == 1_px)
+            {
+                long_caret = &fill;
+            }
+        }
+        ok &= check(long_draw && long_draw->pos.x == lng_box.x - 63_px,
+                    "scrolling a long value must include the text-indent in the content offset");
+        ok &= check(long_caret && long_caret->pos.x == lng_box.x + 97_px,
+                    "the caret at the end of a scrolled value must stay at the right content edge");
+
+        text.text.clear();
+        text.caret           = 0;
+        text.selection_start = text.selection_end = 0;
+        doc->update_focused(text, container.redraw);
+        container.clear();
+        doc->draw(0, 0, 0, nullptr);
+        const auto* restored_placeholder = find_text_draw(container, "Long placeholder");
+        ok &= check(restored_placeholder && restored_placeholder->pos.x == lng_box.x + 10_px,
+                    "restoring a placeholder after scrolling must reset the scroll and keep the indent");
     }
 
     // Controls are sized by their CSS box: border-box sizes, min/max bounds and no
