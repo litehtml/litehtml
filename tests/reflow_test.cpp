@@ -493,5 +493,38 @@ int main()
                     "the specified width caps the automatic minimum size");
     }
 
+    // A specified border-box width includes padding, but floated and inline-block descendants resolve
+    // percentages against the content box.
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".outer{width:400px;padding:20px;box-sizing:border-box;overflow:hidden}"
+            ".float{float:left}.inline{display:inline-block;width:100%}</style>"
+            "<div class=outer><div id=float-full class=float style='width:100%;height:20px'></div></div>"
+            "<div class=outer><div id=float-half class=float style='width:50%;height:20px'></div></div>"
+            "<div class=outer><div id=float-pad class=float "
+            "style='width:100%;padding:10%;box-sizing:border-box'>x</div></div>"
+            "<div class=outer><span id=inline-full class=inline></span></div>",
+            &container);
+        doc->render(800);
+        const auto float_full  = doc->root()->select_one("#float-full");
+        const auto float_half  = doc->root()->select_one("#float-half");
+        const auto float_pad   = doc->root()->select_one("#float-pad");
+        const auto inline_full = doc->root()->select_one("#inline-full");
+        ok &= check(float_full && float_full->get_placement().x == 20_px &&
+                        float_full->get_placement().width == 360_px,
+                    "a floated width:100% child of a padded border-box resolves against its content box");
+        ok &= check(float_half && float_half->get_placement().width == 180_px,
+                    "a floated percentage width of a padded border-box resolves against its content box");
+        ok &= check(float_pad && float_pad->get_placement().width == 288_px && float_pad->get_render_item() &&
+                        float_pad->get_render_item()->get_paddings().left == 36_px &&
+                        float_pad->get_render_item()->get_paddings().right == 36_px,
+                    "percentage padding on a float resolves against the border-box parent content width");
+        ok &= check(inline_full && inline_full->get_placement().x == 20_px &&
+                        inline_full->get_placement().width == 360_px,
+                    "an inline-block width:100% child of a padded border-box resolves against its content box");
+    }
+
     return ok ? 0 : 1;
 }

@@ -3100,6 +3100,12 @@ litehtml::containing_block_context litehtml::render_item::content_box_for_childr
     const containing_block_context& containing_block_size) const
 {
     containing_block_context ret = containing_block_size;
+    if(ret.width.type != containing_block_context::cbc_value_type_auto)
+    {
+        // A border-box used width includes this box's padding and border; descendants resolve
+        // percentages against its content box.
+        ret.width.value = std::max(0_px, ret.width.value - box_sizing_width());
+    }
     if(ret.height.type != containing_block_context::cbc_value_type_auto)
     {
         // A border-box used height includes this box's padding and border; descendants resolve
