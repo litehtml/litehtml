@@ -670,6 +670,132 @@ namespace
         return ok;
     }
 
+    // A percentage-sized image in an auto-height container takes its height from the decoded
+    // aspect ratio. Its completion must invalidate the layout cache and request a render, not only
+    // a redraw, or the image keeps its initial empty box until an unrelated resize.
+    bool percentage_image_layout_invalidation_tests()
+    {
+        bool       ok = true;
+        const auto dir =
+            std::filesystem::temp_directory_path() / ("litehtml-webpage-percent-images-" + std::to_string(getpid()));
+        std::filesystem::create_directories(dir);
+        {
+            std::ofstream(dir / "a.png") << "a";
+            std::ofstream(dir / "img.html") << "<!doctype html><style>body{margin:0}"
+                                               ".media{width:250px}"
+                                               ".media a{display:block;width:100%;height:100%}"
+                                               ".media img{display:block;width:100%;height:100%}"
+                                               "</style><div class=media><a><img id=target src=a.png></a></div>";
+            std::ofstream(dir / "input.html")
+                << "<!doctype html><style>body{margin:0}"
+                   ".media{width:250px}"
+                   ".media input{display:block;width:100%;height:100%}"
+                   "</style><div class=media><input id=target type=image src=a.png></div>";
+            std::ofstream(dir / "fixed.html") << "<!doctype html><style>body{margin:0}"
+                                                 "#target{display:block;width:100px;height:40px}"
+                                                 "</style><img id=target src=a.png>";
+        }
+        const auto placement = [](const std::shared_ptr<litebrowser::web_page>& page, const char* selector) {
+            litehtml::position result;
+            page->run_with_document([&](const std::shared_ptr<litehtml::document>& doc) {
+                if(auto el = doc->root()->select_one(selector))
+                {
+                    result = el->get_placement();
+                }
+            });
+            return result;
+        };
+        const auto wait_for_image = [](const std::shared_ptr<litebrowser::web_page>& page,
+                                       const std::shared_ptr<image_test_host>&       host) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while((page->is_downloading() || host->decodes < 1) && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            return host->decodes == 1 && !page->is_downloading();
+        };
+
+        {
+            auto host     = std::make_shared<image_test_host>();
+            auto notifier = std::make_shared<image_test_notifier>();
+            auto page     = std::make_shared<litebrowser::web_page>(host.get(), notifier, 1);
+            auto loaded   = notifier->loaded.get_future();
+            page->open((dir / "img.html").string(), "");
+            ok &= check(loaded.wait_for(std::chrono::seconds(10)) == std::future_status::ready,
+                        "the percentage-sized image page loads");
+            ok &= check(placement(page, "#target").height == 0_px,
+                        "the image starts with an unresolved percentage height");
+            host->release_decoder.set_value();
+            ok &= check(wait_for_image(page, host), "the percentage-sized image is decoded");
+            {
+                std::unique_lock<std::mutex> lock(notifier->mutex);
+                ok &= check(notifier->changed.wait_for(lock, std::chrono::seconds(10),
+                                                       [&] { return notifier->renders + notifier->redraws > 0; }),
+                            "the percentage-sized image completion notifies the host");
+                ok &= check(notifier->renders == 1 && notifier->redraws == 0,
+                            "a percentage-sized image must request layout instead of only a redraw");
+            }
+            page->render_if_needed(800);
+            const auto target  = placement(page, "#target");
+            ok                &= check(target.width == 250_px && target.height == 125_px,
+                                       "render_if_needed must lay out the decoded percentage-sized image");
+            page->stop_loading();
+        }
+
+        {
+            auto host     = std::make_shared<image_test_host>();
+            auto notifier = std::make_shared<image_test_notifier>();
+            auto page     = std::make_shared<litebrowser::web_page>(host.get(), notifier, 1);
+            auto loaded   = notifier->loaded.get_future();
+            page->open((dir / "input.html").string(), "");
+            ok &= check(loaded.wait_for(std::chrono::seconds(10)) == std::future_status::ready,
+                        "the percentage-sized image input page loads");
+            host->release_decoder.set_value();
+            ok &= check(wait_for_image(page, host), "the percentage-sized image input is decoded");
+            {
+                std::unique_lock<std::mutex> lock(notifier->mutex);
+                ok &= check(notifier->changed.wait_for(lock, std::chrono::seconds(10),
+                                                       [&] { return notifier->renders + notifier->redraws > 0; }),
+                            "the percentage-sized image input completion notifies the host");
+                ok &= check(notifier->renders == 1 && notifier->redraws == 0,
+                            "a percentage-sized image input must request layout instead of only a redraw");
+            }
+            page->render_if_needed(800);
+            const auto target = placement(page, "#target");
+            // Form controls keep the decoded height rather than transferring the image ratio.
+            ok &= check(target.width == 250_px && target.height == 10_px,
+                        "render_if_needed must lay out the decoded percentage-sized image input");
+            page->stop_loading();
+        }
+
+        {
+            auto host     = std::make_shared<image_test_host>();
+            auto notifier = std::make_shared<image_test_notifier>();
+            auto page     = std::make_shared<litebrowser::web_page>(host.get(), notifier, 1);
+            auto loaded   = notifier->loaded.get_future();
+            page->open((dir / "fixed.html").string(), "");
+            ok                &= check(loaded.wait_for(std::chrono::seconds(10)) == std::future_status::ready,
+                                       "the fixed-size image page loads");
+            const auto before  = placement(page, "#target");
+            ok                &= check(before.width == 100_px && before.height == 40_px,
+                                       "the fixed-size image has a definite box before decoding");
+            host->release_decoder.set_value();
+            ok &= check(wait_for_image(page, host), "the fixed-size image is decoded");
+            {
+                std::unique_lock<std::mutex> lock(notifier->mutex);
+                ok &= check(notifier->changed.wait_for(lock, std::chrono::seconds(10),
+                                                       [&] { return notifier->renders + notifier->redraws > 0; }),
+                            "the fixed-size image completion notifies the host");
+                ok &= check(notifier->renders == 0 && notifier->redraws == 1,
+                            "a fixed-size image completion only requests a redraw");
+            }
+            page->stop_loading();
+        }
+
+        std::filesystem::remove_all(dir);
+        return ok;
+    }
+
     // More font files than cairo-ft keeps open (10), so faces are evicted while other threads use them.
     std::string many_fonts_html(int size_offset)
     {
@@ -810,6 +936,8 @@ int main()
     ok      &= single_worker_page_tests();
     std::cout << "image layout invalidation tests" << std::endl;
     ok      &= image_layout_invalidation_tests();
+    std::cout << "percentage image layout invalidation tests" << std::endl;
+    ok      &= percentage_image_layout_invalidation_tests();
     std::cout << "concurrent text tests" << std::endl;
     ok      &= concurrent_text_tests();
 

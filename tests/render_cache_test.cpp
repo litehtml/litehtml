@@ -56,6 +56,20 @@ namespace
         const auto el = doc.root()->select_one(selector);
         return el ? el->get_placement().width : litehtml::pixel_t(0);
     }
+
+    class image_flag_container : public cache_test_container
+    {
+      public:
+        bool redraw_on_ready = false;
+        int  loads           = 0;
+
+        litehtml::uint_ptr load_image(const std::string&, const std::string&, bool redraw) override
+        {
+            ++loads;
+            redraw_on_ready = redraw;
+            return 1;
+        }
+    };
 } // namespace
 
 int main()
@@ -181,6 +195,37 @@ int main()
         container.media.height = 700;
         doc->render_if_needed(800);
         ok &= check(box_width(*doc, "#box") == 150_px, "render_if_needed must keep the current style state");
+    }
+
+    // An image load is redraw-only only when its box cannot depend on the decoded image dimensions.
+    // Percentage sizes resolve against their containing block, while intrinsic limits or a
+    // percentage max-height can make layout read the decoded image dimensions.
+    {
+        const auto redraw_only = [&ok](const char* markup) {
+            image_flag_container container;
+            document::createFromString(markup, &container);
+            ok &= check(container.loads == 1, "the image source must request a load");
+            return container.redraw_on_ready;
+        };
+
+        ok &= check(!redraw_only("<!doctype html><img src=x style='width:100%;height:100%'>"),
+                    "a percentage-sized image must request layout when decoded");
+        ok &= check(!redraw_only("<!doctype html><img src=x style='width:50%;height:50px'>"),
+                    "a percentage width can still contribute its intrinsic size to layout");
+        ok &= check(!redraw_only("<!doctype html><img src=x style='width:100px;height:50px;max-height:10%'>"),
+                    "a percentage max-height can resolve against the image height");
+        ok &= check(!redraw_only("<!doctype html><img src=x style='width:100px;height:50px;min-width:min-content'>"),
+                    "an intrinsic minimum width makes layout depend on the image");
+        ok &= check(redraw_only("<!doctype html><img src=x style='width:100px;height:50px'>"),
+                    "an image with fixed absolute dimensions only needs a redraw");
+        ok &= check(redraw_only("<!doctype html><img src=x style='width:100px;height:50px;max-width:100%'>"),
+                    "a percentage max-width with fixed dimensions only needs a redraw");
+        ok &= check(redraw_only("<!doctype html><img src=x width=100 height=50>"),
+                    "HTML width and height attributes still make an image redraw-only");
+        ok &= check(!redraw_only("<!doctype html><input type=image src=x style='width:100%;height:100%'>"),
+                    "a percentage-sized image input must request layout when decoded");
+        ok &= check(redraw_only("<!doctype html><input type=image src=x style='width:100px;height:50px'>"),
+                    "a fixed-size image input only needs a redraw");
     }
 
     // A middle aligned table cell whose laid out content is kept stays where its alignment puts it

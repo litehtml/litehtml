@@ -5,6 +5,7 @@
 #include "html.h"
 #include "html_microsyntaxes.h"
 #include "image_fit.h"
+#include "image_layout.h"
 #include "render_control.h"
 #include <algorithm>
 
@@ -493,7 +494,7 @@ namespace litehtml
         m_image_id.reset();
         if(m_type == input_type::image && !m_src.empty())
         {
-            const bool redraw_on_ready = !css().get_width().is_predefined() && !css().get_height().is_predefined();
+            const bool redraw_on_ready = image_can_redraw_on_ready(css());
             m_image_id                 = get_document()->container()->load_image(m_src, {}, redraw_on_ready);
         }
     }

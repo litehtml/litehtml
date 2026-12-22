@@ -2,6 +2,7 @@
 #include "render_image.h"
 #include "document_container.h"
 #include "image_fit.h"
+#include "image_layout.h"
 
 litehtml::el_image::el_image(const document::ptr& doc) :
     html_tag(doc)
@@ -84,13 +85,8 @@ void litehtml::el_image::compute_styles(bool recursive)
     m_image_id.reset();
     if(!m_src.empty())
     {
-        if(!css().get_height().is_predefined() && !css().get_width().is_predefined())
-        {
-            m_image_id = get_document()->container()->load_image(m_src, {}, true);
-        } else
-        {
-            m_image_id = get_document()->container()->load_image(m_src, {}, false);
-        }
+        const bool redraw_on_ready = image_can_redraw_on_ready(css());
+        m_image_id                 = get_document()->container()->load_image(m_src, {}, redraw_on_ready);
     }
 }
 
