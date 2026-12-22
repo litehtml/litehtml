@@ -11,6 +11,28 @@
 #define offset(member) offsetof(litehtml::css_properties, member)
 // #define offset(func)	[](const css_properties& css) { return css.func; }
 
+namespace
+{
+    std::string aspect_ratio_to_string(const litehtml::css_aspect_ratio& value)
+    {
+        std::string ret;
+        if(value.specified)
+        {
+            if(value.auto_ratio)
+            {
+                ret = "auto ";
+            }
+            ret += std::to_string(value.numerator);
+            ret += '/';
+            ret += std::to_string(value.denominator);
+        } else
+        {
+            ret = "auto";
+        }
+        return ret;
+    }
+} // namespace
+
 void litehtml::css_properties::compute(const html_tag* el, const document::ptr& doc)
 {
     m_direction =
@@ -505,6 +527,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     {
         doc->cvt_units(pos, m_font_metrics, 0_px);
     }
+    m_aspect_ratio =
+        el->get_property<css_aspect_ratio>(_aspect_ratio_, false, css_aspect_ratio{}, offset(m_aspect_ratio));
 
     compute_background(el, doc);
     compute_mask(el, doc);
@@ -1164,6 +1188,7 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("min_height", m_css_min_width.to_string());
     ret.emplace_back("max_width", m_css_max_width.to_string());
     ret.emplace_back("max_height", m_css_max_width.to_string());
+    ret.emplace_back("aspect_ratio", aspect_ratio_to_string(m_aspect_ratio));
     ret.emplace_back("offsets", m_css_offsets.to_string());
     ret.emplace_back("text_indent", m_css_text_indent.to_string());
     ret.emplace_back("line_height", std::to_string(m_line_height.computed_value.value()));
@@ -1260,6 +1285,7 @@ std::string litehtml::css_properties::layout_signature() const
     add_length("min_height", m_css_min_height);
     add_length("max_width", m_css_max_width);
     add_length("max_height", m_css_max_height);
+    add("aspect_ratio", aspect_ratio_to_string(m_aspect_ratio));
     add_length("offset_left", m_css_offsets.left);
     add_length("offset_right", m_css_offsets.right);
     add_length("offset_top", m_css_offsets.top);

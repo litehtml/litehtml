@@ -2,6 +2,7 @@
 #define LITEHTML_CSS_VALUES_H
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -388,6 +389,30 @@ namespace litehtml
         object_fit_cover,
         object_fit_none,
         object_fit_scale_down,
+    };
+
+    // ==========================================================
+    // CSS Property: aspect-ratio
+    // https://drafts.csswg.org/css-sizing-4/#aspect-ratio
+    // ==========================================================
+    struct css_aspect_ratio
+    {
+        float numerator   = 0.0f;
+        float denominator = 1.0f;
+        bool  specified   = false;
+        bool  auto_ratio  = true;
+
+        bool has_ratio() const
+        {
+            // Replaced elements ignore degenerate ratios and use their natural ratio.
+            return specified && numerator > 0.0f && denominator > 0.0f && std::isfinite(numerator) &&
+                   std::isfinite(denominator);
+        }
+
+        float value() const
+        {
+            return has_ratio() ? numerator / denominator : 0.0f;
+        }
     };
 
     // ==========================================================

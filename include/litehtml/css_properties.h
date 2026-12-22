@@ -93,6 +93,7 @@ namespace litehtml
         object_fit              m_object_fit = object_fit_fill;
         // Empty means the initial 50% 50%, avoiding an allocation for the common case.
         length_vector           m_object_position;
+        css_aspect_ratio        m_aspect_ratio;
         box_decoration_break    m_box_decoration_break = box_decoration_break_slice;
         box_shadow_vector       m_box_shadows;
         size_vector             m_box_shadow_offsets;
@@ -342,8 +343,9 @@ namespace litehtml
         const mask& get_mask() const;
         void        set_mask(const mask& mMask);
 
-        object_fit           get_object_fit() const;
-        const length_vector& get_object_position() const;
+        object_fit              get_object_fit() const;
+        const length_vector&    get_object_position() const;
+        const css_aspect_ratio& get_aspect_ratio() const;
 
         pixel_t get_font_size() const;
         void    set_font_size(pixel_t mFontSize);
@@ -894,6 +896,11 @@ namespace litehtml
     inline const length_vector& css_properties::get_object_position() const
     {
         return m_object_position;
+    }
+
+    inline const css_aspect_ratio& css_properties::get_aspect_ratio() const
+    {
+        return m_aspect_ratio;
     }
 
     inline pixel_t css_properties::get_font_size() const

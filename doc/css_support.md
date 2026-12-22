@@ -137,6 +137,7 @@ No-quirks and limited-quirks modes are unaffected.
 | `width` / `height` | ✅ | `auto` + length/% + intrinsic sizes | ~1100 |
 | `min-width` / `min-height` | ✅ | `auto` + length/% + intrinsic sizes | ~170 |
 | `max-width` / `max-height` | ✅ | `none` + length/% + intrinsic sizes | ~180 |
+| `aspect-ratio` | ⚠️ | `auto`, `<ratio>`, and `auto <ratio>`; replaced elements only | aspect-ratio tests |
 | `margin` (+ `-top/-right/-bottom/-left`) | ✅ | `auto` + length/% | ~250 |
 | `padding` (+ `-top/-right/-bottom/-left`) | ✅ | length/% | ~300 |
 | logical `padding`/`margin`/`inset`/`border`/size properties | ✅ | `-inline`/`-block` mappings (horizontal-tb, LTR/RTL) | logical-properties.htm, direction-logical.htm |
@@ -395,6 +396,16 @@ Tests: [floats-min-width-01.htm](https://github.com/litehtml/litehtml-tests/blob
 
 Tests: [css21/max-width-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/max-width-001.htm),
 [css21/max-height-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/max-height-001.htm).
+
+#### `aspect-ratio`
+⚠️ Partial — replaced elements only (`<img>`, `<svg>`, `<input type="image">` and the shared
+replaced-control path). Supported values are `auto`, `<ratio>` (`<number>[/<number>]`), and
+`auto` combined with `<ratio>` in either order. An explicit ratio overrides the image's natural
+ratio for automatic sizes and uses the box specified by `box-sizing`; `auto <ratio>` uses the
+natural ratio when the content has one and the fallback ratio before decoding. Degenerate ratios
+fall back to the natural ratio. The property is not applied to non-replaced boxes.
+
+Tests: `render/aspect-ratio/` and `tests/reflow_test.cpp` in this repository.
 
 #### `margin` (shorthand), `margin-top/right/bottom/left`
 ✅ Supported — `auto` | `<length-percentage>` (1–4 values).

@@ -493,6 +493,107 @@ int main()
                     "the specified width caps the automatic minimum size");
     }
 
+    // CSS aspect-ratio on replaced elements: explicit ratios override the natural image ratio,
+    // `auto` falls back to the natural ratio when the image has one, and box-sizing/constraints
+    // are respected.
+    {
+        const auto image_placement = [](litehtml::size image_size, const std::string& style) {
+            image_reflow_container container;
+            container.image_size = image_size;
+            const std::string html =
+                "<!doctype html><style>body{margin:0}</style><img id=i src=x style='" + style + "'>";
+            const auto doc = document::createFromString(html.c_str(), &container);
+            doc->render(800);
+            const auto el = doc->root()->select_one("#i");
+            return el ? el->get_placement() : position();
+        };
+
+        const auto ratio_a = image_placement({60, 30}, "display:block;width:160px;height:auto;aspect-ratio:16/9");
+        const auto ratio_b = image_placement({40, 40}, "display:block;width:160px;height:auto;aspect-ratio:16/9");
+        ok &= check(ratio_a.width == 160_px && ratio_a.height == 90_px && ratio_b.width == 160_px &&
+                        ratio_b.height == 90_px,
+                    "an explicit aspect-ratio overrides differing natural image ratios");
+        ok &= check(image_placement({40, 30}, "display:block;width:100px;height:auto;aspect-ratio:2").height == 50_px,
+                    "an explicit aspect-ratio sets an auto height from the used width");
+        ok &= check(image_placement({40, 30}, "display:block;height:30px;width:auto;aspect-ratio:2").width == 60_px,
+                    "an explicit aspect-ratio sets an auto width from a definite height");
+        ok &= check(image_placement({40, 30}, "display:block;width:100px;height:auto;aspect-ratio:auto 2").height ==
+                        75_px,
+                    "auto with a fallback ratio prefers the natural image ratio");
+        ok &= check(image_placement({40, 30}, "display:block;width:100px;height:auto;aspect-ratio:2 auto").height ==
+                        75_px,
+                    "the auto and ratio components are accepted in either order");
+        ok &= check(image_placement({0, 0}, "display:block;width:100px;height:auto;aspect-ratio:auto 2").height ==
+                        50_px,
+                    "auto with a fallback ratio uses the fallback before the image is decoded");
+
+        const auto both_auto_max = image_placement({60, 30}, "display:block;aspect-ratio:4;max-height:10px");
+        ok &= check(both_auto_max.width == 40_px && both_auto_max.height == 10_px,
+                    "constraints transfer through aspect-ratio when both axes are auto");
+
+        const auto border_box =
+            image_placement({40, 30}, "display:block;box-sizing:border-box;width:100px;height:auto;"
+                                      "padding:10px;border:5px solid;aspect-ratio:2");
+        ok &= check(border_box.width == 70_px && border_box.height == 20_px,
+                    "aspect-ratio applies to the border box when box-sizing is border-box");
+        const auto content_box =
+            image_placement({40, 30}, "display:block;box-sizing:content-box;width:100px;height:auto;"
+                                      "padding:10px;border:5px solid;aspect-ratio:2");
+        ok &= check(content_box.width == 100_px && content_box.height == 50_px,
+                    "aspect-ratio applies to the content box when box-sizing is content-box");
+
+        ok &= check(image_placement({40, 30}, "display:block;width:100px;height:auto;aspect-ratio:2;min-height:80px")
+                            .height == 80_px,
+                    "min-height can clamp an aspect-ratio derived height");
+        ok &= check(image_placement({40, 30}, "display:block;height:40px;width:auto;aspect-ratio:2;max-width:60px")
+                            .width == 60_px,
+                    "max-width can clamp an aspect-ratio derived width");
+
+        ok &= check(image_placement({40, 30}, "display:block;width:100px;height:auto;aspect-ratio:initial").height ==
+                        75_px,
+                    "initial resets aspect-ratio to auto");
+        ok &= check(image_placement({40, 30}, "display:block;width:100px;height:auto;aspect-ratio:unset").height ==
+                        75_px,
+                    "unset resets aspect-ratio to auto");
+        ok &= check(image_placement({40, 30}, "display:block;width:100px;height:auto;aspect-ratio:-1").height ==
+                        75_px,
+                    "an invalid aspect-ratio is ignored");
+        ok &= check(image_placement({40, 30}, "display:block;width:100px;height:auto;aspect-ratio:1/0").height ==
+                        75_px,
+                    "a degenerate aspect-ratio falls back to the natural ratio");
+    }
+
+    {
+        image_reflow_container container;
+        container.image_size = {40, 30};
+        const auto doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}</style>"
+            "<div style='aspect-ratio:2'><img id=i src=x style='display:block;width:100px;height:auto;"
+            "aspect-ratio:inherit'></div>",
+            &container);
+        doc->render(800);
+        const auto img = doc->root()->select_one("#i");
+        ok &= check(img && img->get_placement().height == 50_px,
+                    "aspect-ratio:inherit uses the parent's computed ratio");
+    }
+
+    {
+        image_reflow_container container;
+        container.image_size = {40, 30};
+        const auto doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#i{display:block;width:100px;height:auto;aspect-ratio:2}"
+            "#i:hover{aspect-ratio:4}</style><img id=i src=x>",
+            &container);
+        doc->render(800);
+        const auto img = doc->root()->select_one("#i");
+        ok &= check(img && img->get_placement().height == 50_px,
+                    "the initial aspect-ratio determines the auto height");
+        doc->on_mouse_over(10_px, 10_px, 10_px, 10_px, container.redraw);
+        ok &= check(img && img->get_placement().height == 25_px,
+                    "an aspect-ratio-only style change invalidates layout");
+    }
+
     // A specified border-box width includes padding, but floated and inline-block descendants resolve
     // percentages against the content box.
     {

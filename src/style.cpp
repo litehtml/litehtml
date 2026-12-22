@@ -624,6 +624,10 @@ namespace litehtml
             // background-color is not inherited, so both CSS-wide keywords reset it to transparent.
             return add_parsed_property(name, property_value(web_color::transparent, important));
         }
+        if(name == _aspect_ratio_ && is_one_of(ident, "initial", "unset"))
+        {
+            return add_parsed_property(name, property_value(css_aspect_ratio{}, important));
+        }
         if(name == _direction_ && ident == "unset")
         {
             return inherit_property(name, important);
@@ -999,6 +1003,64 @@ namespace litehtml
             } else if(val.type == PERCENTAGE)
             {
                 add_parsed_property(name, property_value(static_cast<float>(val.n.number / 100.0), important));
+            }
+            break;
+
+        // auto || <ratio>
+        // https://drafts.csswg.org/css-sizing-4/#aspect-ratio
+        case _aspect_ratio_:
+            {
+                bool             valid       = true;
+                bool             auto_seen   = false;
+                css_aspect_ratio ratio;
+                ratio.auto_ratio = false;
+                size_t index     = 0;
+
+                if(index < value.size() && value[index].ident() == "auto")
+                {
+                    auto_seen = true;
+                    ++index;
+                }
+                if(index < value.size())
+                {
+                    const auto& number = value[index];
+                    if(number.type != NUMBER || !std::isfinite(number.n.number) || number.n.number < 0)
+                    {
+                        valid = false;
+                    } else
+                    {
+                        ratio.numerator = number.n.number;
+                        ratio.specified = true;
+                        ++index;
+                        if(index < value.size() && value[index].ch == '/')
+                        {
+                            ++index;
+                            if(index >= value.size() || value[index].type != NUMBER ||
+                               !std::isfinite(value[index].n.number) || value[index].n.number < 0)
+                            {
+                                valid = false;
+                            } else
+                            {
+                                ratio.denominator = value[index].n.number;
+                                ++index;
+                            }
+                        }
+                    }
+                }
+                if(valid && index < value.size() && !auto_seen && value[index].ident() == "auto")
+                {
+                    auto_seen = true;
+                    ++index;
+                }
+                if(index != value.size() || (!auto_seen && !ratio.specified))
+                {
+                    valid = false;
+                }
+                if(valid)
+                {
+                    ratio.auto_ratio = auto_seen;
+                    add_parsed_property(name, property_value(ratio, important));
+                }
             }
             break;
 

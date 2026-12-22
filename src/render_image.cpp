@@ -4,6 +4,35 @@
 #include <algorithm>
 #include <optional>
 
+namespace
+{
+    struct image_aspect_ratio
+    {
+        float ratio     = 0.0f;
+        bool  preferred = false; // CSS aspect-ratio, applied to the box specified by box-sizing
+    };
+
+    image_aspect_ratio effective_image_ratio(const litehtml::css_properties& css, const litehtml::size& sz,
+                                             bool keep_natural)
+    {
+        const auto& ar      = css.get_aspect_ratio();
+        const bool  natural = keep_natural && sz.width.value() > 0.0f && sz.height.value() > 0.0f;
+        if(ar.auto_ratio && natural)
+        {
+            return {sz.width.value() / sz.height.value(), false};
+        }
+        if(ar.has_ratio())
+        {
+            return {ar.value(), true};
+        }
+        if(natural)
+        {
+            return {sz.width.value() / sz.height.value(), false};
+        }
+        return {};
+    }
+} // namespace
+
 litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
                                                        const containing_block_context& containing_block_size,
                                                        formatting_context* /*fmt_ctx*/, bool /*second_pass*/)
@@ -24,6 +53,34 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     m_pos.height = sz.height;
 
     src_el()->css().line_height().computed_value = height();
+
+    const bool    keep_ratio   = src_el()->get_control_type() == control_type::none;
+    const auto    ratio        = effective_image_ratio(css(), sz, keep_ratio);
+    const bool    border_box   = css().get_box_sizing() == box_sizing_border_box;
+    const pixel_t extra_width  = m_padding.width() + m_borders.width();
+    const pixel_t extra_height = m_padding.height() + m_borders.height();
+    const auto    height_from_width = [&](pixel_t value) -> pixel_t {
+        if(ratio.preferred)
+        {
+            if(border_box)
+            {
+                return std::max(0_px, (value + extra_width) / ratio.ratio - extra_height);
+            }
+            return std::max(0_px, value / ratio.ratio);
+        }
+        return sz.width != 0_px ? value * sz.height / sz.width : sz.height;
+    };
+    const auto width_from_height = [&](pixel_t value) -> pixel_t {
+        if(ratio.preferred)
+        {
+            if(border_box)
+            {
+                return std::max(0_px, (value + extra_height) * ratio.ratio - extra_width);
+            }
+            return std::max(0_px, value * ratio.ratio);
+        }
+        return sz.height != 0_px ? value * sz.width / sz.height : sz.width;
+    };
 
     const auto& width                  = css().get_width();
     const auto& height                 = css().get_height();
@@ -77,13 +134,6 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
             }
             return value;
         };
-        const auto width_from_height = [&](pixel_t value) {
-            return sz.height != 0_px ? value * sz.width / sz.height : sz.width;
-        };
-        const auto height_from_width = [&](pixel_t value) {
-            return sz.width != 0_px ? value * sz.height / sz.width : sz.height;
-        };
-
         const pixel_t reference_width =
             clamp(definite_width ? preferred_width : sz.width,
                   min_width.is_intrinsic_sizing() ? std::optional<pixel_t>(sz.width) : numeric_min_width,
@@ -120,13 +170,20 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
         {
             m_pos.width  = clamp(sz.width, used_min_width, used_max_width);
             m_pos.height = height_from_width(m_pos.width);
-            if(m_pos.width == sz.width)
+            if(ratio.preferred)
             {
-                m_pos.height = clamp(sz.height, used_min_height, used_max_height);
-                m_pos.width  = width_from_height(m_pos.height);
+                m_pos.height = clamp(m_pos.height, used_min_height, used_max_height);
+                m_pos.width  = clamp(width_from_height(m_pos.height), used_min_width, used_max_width);
+            } else
+            {
+                if(m_pos.width == sz.width)
+                {
+                    m_pos.height = clamp(sz.height, used_min_height, used_max_height);
+                    m_pos.width  = width_from_height(m_pos.height);
+                }
+                m_pos.width  = clamp(m_pos.width, used_min_width, used_max_width);
+                m_pos.height = clamp(m_pos.height, used_min_height, used_max_height);
             }
-            m_pos.width  = clamp(m_pos.width, used_min_width, used_max_width);
-            m_pos.height = clamp(m_pos.height, used_min_height, used_max_height);
         }
 
         m_pos.x += content_offset_left();
@@ -141,9 +198,6 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     // removed from them to get the content size stored in m_pos.
     const pixel_t bs_width  = box_sizing_width();
     const pixel_t bs_height = box_sizing_height();
-    // The intrinsic aspect ratio of a form control does not couple its width and height: a wider
-    // search box is not a taller one. Images keep the ratio.
-    const bool keep_ratio = src_el()->get_control_type() == control_type::none;
     // Browsers stretch form controls as flex items, unlike replaced elements such as images.
     // The default stylesheet must not stop an auto-sized control from filling the flex line when
     // the layout passes an exact size for the stretched item.
@@ -189,25 +243,36 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
 
     if(height_is_auto && src_el()->css().get_width().is_predefined())
     {
-        m_pos.height = clamp_height(sz.height);
-        m_pos.width  = clamp_width(sz.width);
-
-        if(keep_ratio)
+        if(ratio.preferred)
         {
-            if(m_pos.width != sz.width && sz.width != 0_px)
+            m_pos.width  = clamp_width(sz.width);
+            m_pos.height = clamp_height(height_from_width(m_pos.width));
+            m_pos.width  = clamp_width(width_from_height(m_pos.height));
+        } else
+        {
+            m_pos.height = clamp_height(sz.height);
+            m_pos.width  = clamp_width(sz.width);
+
+            if(keep_ratio)
             {
-                m_pos.height = clamp_height(m_pos.width * sz.height / sz.width);
-            }
-            if(m_pos.height != sz.height && sz.height != 0_px)
-            {
-                m_pos.width = clamp_width(m_pos.height * sz.width / sz.height);
+                if(m_pos.width != sz.width && sz.width != 0_px)
+                {
+                    m_pos.height = clamp_height(m_pos.width * sz.height / sz.width);
+                }
+                if(m_pos.height != sz.height && sz.height != 0_px)
+                {
+                    m_pos.width = clamp_width(m_pos.height * sz.width / sz.height);
+                }
             }
         }
     } else if(!height_is_auto && src_el()->css().get_width().is_predefined())
     {
         m_pos.height = clamp_height(self_size.height.value - bs_height);
 
-        if(keep_ratio && sz.height != 0_px)
+        if(ratio.preferred)
+        {
+            m_pos.width = clamp_width(width_from_height(m_pos.height));
+        } else if(keep_ratio && sz.height != 0_px)
         {
             m_pos.width = clamp_width(m_pos.height * sz.width / sz.height);
         } else
@@ -218,7 +283,10 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     {
         m_pos.width = clamp_width(specified_width);
 
-        if(keep_ratio && sz.width != 0_px)
+        if(ratio.preferred)
+        {
+            m_pos.height = clamp_height(height_from_width(m_pos.width));
+        } else if(keep_ratio && sz.width != 0_px)
         {
             m_pos.height = clamp_height(m_pos.width * sz.height / sz.width);
         } else
@@ -262,42 +330,34 @@ void litehtml::render_item_image::calc_intrinsic_size()
     const auto doc = src_el()->get_document();
     const auto fm  = css().get_font_metrics();
 
-    const auto height_bound = [&](const css_length& value) -> std::optional<pixel_t> {
-        if(value.is_intrinsic_sizing())
+    const bool    keep_ratio   = src_el()->get_control_type() == control_type::none;
+    const auto    ratio        = effective_image_ratio(css(), sz, keep_ratio);
+    const bool    border_box   = css().get_box_sizing() == box_sizing_border_box;
+    const pixel_t extra_width  = m_padding.width() + m_borders.width();
+    const pixel_t extra_height = m_padding.height() + m_borders.height();
+    const auto    height_from_width = [&](pixel_t value) -> pixel_t {
+        if(ratio.preferred)
         {
-            return sz.height;
+            if(border_box)
+            {
+                return std::max(0_px, (value + extra_width) / ratio.ratio - extra_height);
+            }
+            return std::max(0_px, value / ratio.ratio);
         }
-        if(value.is_predefined() || value.has_percentage())
+        return sz.width != 0_px ? value * sz.height / sz.width : sz.height;
+    };
+    const auto width_from_height = [&](pixel_t value) -> pixel_t {
+        if(ratio.preferred)
         {
-            return std::nullopt;
+            if(border_box)
+            {
+                return std::max(0_px, (value + extra_height) * ratio.ratio - extra_width);
+            }
+            return std::max(0_px, value * ratio.ratio);
         }
-        return std::max(0_px, doc->to_pixels(value, fm, 0_px) - box_sizing_height());
+        return sz.height != 0_px ? value * sz.width / sz.height : sz.width;
     };
 
-    const auto& width  = css().get_width();
-    const auto& height = css().get_height();
-    // The content height the aspect ratio converts from: a definite height, or the intrinsic
-    // height when height is auto, clamped by the definite min/max-height.
-    pixel_t content_height = sz.height;
-    if(!height.is_predefined() && !height.has_percentage())
-    {
-        content_height = std::max(0_px, doc->to_pixels(height, fm, 0_px) - box_sizing_height());
-    }
-    if(const auto maximum = height_bound(css().get_max_height()))
-    {
-        content_height = std::min(content_height, *maximum);
-    }
-    if(const auto minimum = height_bound(css().get_min_height()))
-    {
-        content_height = std::max(content_height, *minimum);
-    }
-    // The aspect ratio couples the width with the cross-axis constraints even when a width is
-    // specified; flex items use this as their transferred minimum size (CSS Flexbox 1 4.5).
-    pixel_t intrinsic_width = sz.height != 0_px ? content_height * sz.width / sz.height : sz.width;
-
-    // The intrinsic size is a content size, while the min/max sizes are box sizes: for a border-box
-    // element the paddings and the borders have to be removed from them. The generic clamp in
-    // render_item::update_intrinsic_size() skips inline elements, so it is done here as well.
     const auto bound = [&](const css_length& value, pixel_t box) -> std::optional<pixel_t> {
         if(value.is_predefined() || value.has_percentage() || value.is_intrinsic_sizing())
         {
@@ -305,21 +365,115 @@ void litehtml::render_item_image::calc_intrinsic_size()
         }
         return std::max(0_px, doc->to_pixels(value, fm, 0_px) - box);
     };
-    if(const auto maximum = bound(css().get_max_width(), box_sizing_width()))
+
+    const auto& width  = css().get_width();
+    const auto& height = css().get_height();
+    pixel_t     intrinsic_width;
+    pixel_t     intrinsic_height;
+    if(ratio.preferred)
     {
-        intrinsic_width = std::min(intrinsic_width, *maximum);
-    }
-    if(const auto minimum = bound(css().get_min_width(), box_sizing_width()))
+        pixel_t content_width = sz.width;
+        if(!width.is_predefined() && !width.has_percentage())
+        {
+            content_width = std::max(0_px, doc->to_pixels(width, fm, 0_px) - box_sizing_width());
+        }
+        if(const auto maximum = bound(css().get_max_width(), box_sizing_width()))
+        {
+            content_width = std::min(content_width, *maximum);
+        }
+        if(const auto minimum = bound(css().get_min_width(), box_sizing_width()))
+        {
+            content_width = std::max(content_width, *minimum);
+        }
+
+        if(!height.is_predefined() && !height.has_percentage())
+        {
+            pixel_t content_height = std::max(0_px, doc->to_pixels(height, fm, 0_px) - box_sizing_height());
+            if(const auto maximum = bound(css().get_max_height(), box_sizing_height()))
+            {
+                content_height = std::min(content_height, *maximum);
+            }
+            if(const auto minimum = bound(css().get_min_height(), box_sizing_height()))
+            {
+                content_height = std::max(content_height, *minimum);
+            }
+            intrinsic_width  = width_from_height(content_height);
+            intrinsic_height = content_height;
+        } else
+        {
+            intrinsic_width  = content_width;
+            intrinsic_height = height_from_width(content_width);
+        }
+
+        if(const auto maximum = bound(css().get_max_width(), box_sizing_width()))
+        {
+            intrinsic_width = std::min(intrinsic_width, *maximum);
+        }
+        if(const auto minimum = bound(css().get_min_width(), box_sizing_width()))
+        {
+            intrinsic_width = std::max(intrinsic_width, *minimum);
+        }
+        if(const auto maximum = bound(css().get_max_height(), box_sizing_height()))
+        {
+            intrinsic_height = std::min(intrinsic_height, *maximum);
+        }
+        if(const auto minimum = bound(css().get_min_height(), box_sizing_height()))
+        {
+            intrinsic_height = std::max(intrinsic_height, *minimum);
+        }
+    } else
     {
-        intrinsic_width = std::max(intrinsic_width, *minimum);
-    }
-    if(const auto maximum = bound(css().get_max_height(), box_sizing_height()))
-    {
-        sz.height = std::min(sz.height, *maximum);
-    }
-    if(const auto minimum = bound(css().get_min_height(), box_sizing_height()))
-    {
-        sz.height = std::max(sz.height, *minimum);
+        const auto height_bound = [&](const css_length& value) -> std::optional<pixel_t> {
+            if(value.is_intrinsic_sizing())
+            {
+                return sz.height;
+            }
+            if(value.is_predefined() || value.has_percentage())
+            {
+                return std::nullopt;
+            }
+            return std::max(0_px, doc->to_pixels(value, fm, 0_px) - box_sizing_height());
+        };
+
+        // The content height the aspect ratio converts from: a definite height, or the intrinsic
+        // height when height is auto, clamped by the definite min/max-height.
+        pixel_t content_height = sz.height;
+        if(!height.is_predefined() && !height.has_percentage())
+        {
+            content_height = std::max(0_px, doc->to_pixels(height, fm, 0_px) - box_sizing_height());
+        }
+        if(const auto maximum = height_bound(css().get_max_height()))
+        {
+            content_height = std::min(content_height, *maximum);
+        }
+        if(const auto minimum = height_bound(css().get_min_height()))
+        {
+            content_height = std::max(content_height, *minimum);
+        }
+        // The aspect ratio couples the width with the cross-axis constraints even when a width is
+        // specified; flex items use this as their transferred minimum size (CSS Flexbox 1 4.5).
+        intrinsic_width = sz.height != 0_px ? content_height * sz.width / sz.height : sz.width;
+
+        // The intrinsic size is a content size, while the min/max sizes are box sizes: for a border-box
+        // element the paddings and the borders have to be removed from them. The generic clamp in
+        // render_item::update_intrinsic_size() skips inline elements, so it is done here as well.
+        if(const auto maximum = bound(css().get_max_width(), box_sizing_width()))
+        {
+            intrinsic_width = std::min(intrinsic_width, *maximum);
+        }
+        if(const auto minimum = bound(css().get_min_width(), box_sizing_width()))
+        {
+            intrinsic_width = std::max(intrinsic_width, *minimum);
+        }
+        if(const auto maximum = bound(css().get_max_height(), box_sizing_height()))
+        {
+            sz.height = std::min(sz.height, *maximum);
+        }
+        if(const auto minimum = bound(css().get_min_height(), box_sizing_height()))
+        {
+            sz.height = std::max(sz.height, *minimum);
+        }
+        intrinsic_height = sz.height;
     }
 
     // A render item's intrinsic size is an outer size (see render_item::update_intrinsic_size()),
@@ -335,5 +489,5 @@ void litehtml::render_item_image::calc_intrinsic_size()
         m_intrinsic_min_size.width =
             bound(css().get_min_width(), box_sizing_width()).value_or(0_px) + content_offset_width();
     }
-    m_intrinsic_min_size.height = m_intrinsic_max_size.height = sz.height + content_offset_height();
+    m_intrinsic_min_size.height = m_intrinsic_max_size.height = intrinsic_height + content_offset_height();
 }
