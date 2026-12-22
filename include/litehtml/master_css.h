@@ -610,7 +610,7 @@ textarea {
 select {
 	appearance: menulist;
 	box-sizing: border-box;
-	height: 1.5em;
+	height: auto;
 	padding: 0 2px;
 	border: 1px solid #767676;
 	border-radius: 3px;

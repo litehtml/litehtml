@@ -6,6 +6,7 @@
 #include "litehtml/el_option.h"
 #include "litehtml/el_select.h"
 #include "litehtml/el_textarea.h"
+#include "litehtml/render_item.h"
 #include "grid_test_container.h"
 #include <algorithm>
 #include <iostream>
@@ -963,6 +964,29 @@ int main()
                     "the width of a control must not scale its intrinsic height");
         ok &= check(label->get_placement().width == 48_px,
                     "a button content width must be the label width (6 chars * 8px, no extra padding)");
+    }
+
+    // A combobox sizes itself from its intrinsic line height plus padding and borders,
+    // so author padding must not collapse the content box and clip its label.
+    {
+        controls_container container;
+        const auto         doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px}"
+            "select{display:block;font-size:14px;padding:6px 10px;border:1px solid #333;font-family:inherit}"
+            "#fixed{height:32px}</style>"
+            "<select id=auto><option>Select Category</option><option>.NET</option></select>"
+            "<select id=fixed><option>Select Category</option></select>",
+            &container);
+        doc->render(800);
+
+        const auto auto_sel  = doc->root()->select_one("#auto");
+        const auto fixed_sel = doc->root()->select_one("#fixed");
+        ok &= check(auto_sel && auto_sel->get_placement().height == 14_px && auto_sel->get_render_item() &&
+                        auto_sel->get_render_item()->height() == 28_px,
+                    "a padded select must keep the full intrinsic line height in its content box");
+        ok &= check(fixed_sel && fixed_sel->get_placement().height == 18_px && fixed_sel->get_render_item() &&
+                        fixed_sel->get_render_item()->height() == 32_px,
+                    "an explicit select height must still override the intrinsic auto height");
     }
 
     // Zero computed font sizes are valid CSS and must not pass a null font to the container.
