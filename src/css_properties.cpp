@@ -81,6 +81,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
         }
     }
 
+    m_display_before_blockification = m_display;
+
     // https://www.w3.org/TR/CSS22/visuren.html#dis-pos-flo
     if(m_display == display_none)
     {

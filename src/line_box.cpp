@@ -460,6 +460,7 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
 {
     LITEHTML_PERF_COUNT("layout: line boxes");
     std::vector<line_box_item> ret_items;
+    m_align_shift = 0_px;
     const auto                 last_text           = get_last_text_part();
     const bool                 finished_with_break = last_text && last_text->src_el()->is_break();
 
@@ -802,6 +803,7 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
     default:
         shift_x = 0_px;
     }
+    m_align_shift = shift_x;
 
     int   counter = 0;
     float offj    = static_cast<float>(spacing_x) / std::max(1.f, static_cast<float>(m_items.size()) - 1.f);

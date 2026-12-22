@@ -236,11 +236,19 @@ inline content establish a block formatting context or wrap its inline siblings 
 They also do not split a positioned inline ancestor; that inline establishes the containing block with
 the padding edges of its first and last inline fragments (CSS 2.1 §10.1).
 
+When the offsets in the inline axis or block axis are `auto`, the box uses its static position.
+An inline-level box (based on the display value before position blockification) starts at the
+current inline position on the top of its line box, honoring `text-align` and RTL; a block-level
+box starts on the next line. The line box is finalized before the static position is resolved, so
+the static position does not depend on an unfinished line height.
+
 Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-descendant-pr485.htm),
 [fixed-scroll-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-scroll-pr485.htm),
 [flex/abspos-autopos-htb-ltr.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/abspos-autopos-htb-ltr.htm),
 [sticky-containing-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/sticky-containing-block.htm),
 [sticky-stacking-context.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/sticky-stacking-context.htm),
+[abspos-inline-static-position.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/abspos-inline-static-position.htm),
+[css21/abspos-inline-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/abspos-inline-001.htm),
 [inline-out-of-flow-percentage-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/inline-out-of-flow-percentage-height.htm),
 [css21/containing-block-017.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-017.htm),
 [css21/containing-block-031.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-031.htm).

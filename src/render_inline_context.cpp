@@ -7,6 +7,7 @@
 #include "types.h"
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -167,6 +168,15 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
 
     const auto child_size = content_box_for_children(self_size);
 
+    struct pending_out_of_flow
+    {
+        std::shared_ptr<render_item> el;
+        size_t                       line_index   = 0;
+        pixel_t                      inline_width = 0_px;
+        bool                         has_line     = false;
+    };
+    std::vector<pending_out_of_flow> out_of_flow;
+
     for_each_inline_impl(
         [&](const std::shared_ptr<render_item>& el, iterator_item_type item_type) {
             switch(item_type)
@@ -195,9 +205,15 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
                 if(!second_pass)
                 {
                     // Out-of-flow children do not enter line boxes, but need an initial layout to establish
-                    // their content size and static position before the positioned pass.
-                    const pixel_t flow_y = m_line_boxes.empty() ? 0_px : m_line_boxes.back().bottom();
-                    el->render(0_px, flow_y, child_size, fmt_ctx);
+                    // their content size and static position before the positioned pass. The line boxes are
+                    // finalized below, before the static position is resolved.
+                    if(m_line_boxes.empty())
+                    {
+                        out_of_flow.push_back({el});
+                    } else
+                    {
+                        out_of_flow.push_back({el, m_line_boxes.size() - 1, m_line_boxes.back().width(), true});
+                    }
                 }
                 break;
             }
@@ -205,6 +221,97 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
         /*const_process=*/false);
 
     finish_last_box(true, child_size, fmt_ctx);
+
+    if(!out_of_flow.empty())
+    {
+        const bool rtl = src_el()->css().get_direction() == css_direction_rtl;
+        for(const auto& pending : out_of_flow)
+        {
+            if(!pending.has_line || pending.line_index >= m_line_boxes.size())
+            {
+                pending.el->render(0_px, 0_px, child_size, fmt_ctx);
+                continue;
+            }
+
+            const line_box& line        = m_line_boxes[pending.line_index];
+            const auto      last_text   = line.get_last_text_part();
+            const bool      after_break = last_text && last_text->src_el()->is_break();
+            pixel_t         flow_x      = 0_px;
+            pixel_t         flow_y      = 0_px;
+
+            const bool inline_level = is_one_of(pending.el->src_el()->css().get_display_before_blockification(),
+                                                display_inline, display_inline_block, display_inline_table,
+                                                display_inline_flex, display_inline_grid, display_inline_text);
+            if(!inline_level)
+            {
+                // A block-level out-of-flow box starts on the next line.
+                flow_y = line.bottom();
+                pending.el->render(0_px, flow_y, child_size, fmt_ctx);
+                if(rtl)
+                {
+                    flow_x = line.line_right() - pending.el->width();
+                    pending.el->render(flow_x, flow_y, child_size, fmt_ctx);
+                }
+                continue;
+            }
+
+            if(after_break)
+            {
+                // A forced break puts the static position at the start of the next line.
+                if(pending.line_index + 1 < m_line_boxes.size())
+                {
+                    const line_box& next_line = m_line_boxes[pending.line_index + 1];
+                    flow_y                    = next_line.top();
+                    pending.el->render(0_px, flow_y, child_size, fmt_ctx);
+                    if(rtl)
+                    {
+                        const pixel_t right_edge =
+                            next_line.left() + next_line.align_shift() + next_line.width();
+                        flow_x = right_edge - pending.el->width();
+                    } else
+                    {
+                        flow_x = next_line.left() + next_line.align_shift();
+                    }
+                } else
+                {
+                    flow_y = line.bottom();
+                    pending.el->render(0_px, flow_y, child_size, fmt_ctx);
+                    flow_x = rtl ? line.line_right() - pending.el->width() : 0_px;
+                }
+                pending.el->render(flow_x, flow_y, child_size, fmt_ctx);
+                continue;
+            }
+
+            flow_y = line.top();
+            if(rtl)
+            {
+                pending.el->render(0_px, flow_y, child_size, fmt_ctx);
+                const pixel_t right_edge =
+                    line.left() + line.align_shift() + line.width() - pending.inline_width;
+                flow_x = right_edge - pending.el->width();
+                pending.el->render(flow_x, flow_y, child_size, fmt_ctx);
+            } else
+            {
+                flow_x = line.left() + line.align_shift() + pending.inline_width;
+                pending.el->render(flow_x, flow_y, child_size, fmt_ctx);
+                if(line.align_shift() == 0_px && flow_x + pending.el->width() > line.line_right())
+                {
+                    // An unaligned hypothetical inline box wraps to the next line.
+                    if(pending.line_index + 1 < m_line_boxes.size())
+                    {
+                        const line_box& next_line = m_line_boxes[pending.line_index + 1];
+                        flow_x                    = next_line.left() + next_line.align_shift();
+                        flow_y                    = next_line.top();
+                    } else
+                    {
+                        flow_x = 0_px;
+                        flow_y = line.bottom();
+                    }
+                    pending.el->render(flow_x, flow_y, child_size, fmt_ctx);
+                }
+            }
+        }
+    }
 
     m_pos.width = self_size.render_width;
     if(!m_line_boxes.empty())

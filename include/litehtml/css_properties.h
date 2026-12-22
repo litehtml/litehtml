@@ -49,6 +49,9 @@ namespace litehtml
         overflow_wrap    m_overflow_wrap = overflow_wrap_normal;
         word_break       m_word_break    = word_break_normal;
         style_display    m_display     = display_inline;
+        // The computed display before position/float blockification (CSS 2.1 9.7), needed to
+        // resolve the static position of out-of-flow boxes in inline formatting contexts.
+        style_display    m_display_before_blockification = display_inline;
         visibility       m_visibility  = visibility_visible;
         appearance       m_appearance  = appearance_none;
         box_sizing       m_box_sizing  = box_sizing_content_box;
@@ -220,6 +223,8 @@ namespace litehtml
 
         style_display get_display() const;
         void          set_display(style_display mDisplay);
+
+        style_display get_display_before_blockification() const;
 
         visibility get_visibility() const;
         void       set_visibility(visibility mVisibility);
@@ -580,7 +585,13 @@ namespace litehtml
 
     inline void css_properties::set_display(style_display mDisplay)
     {
-        m_display = mDisplay;
+        m_display                        = mDisplay;
+        m_display_before_blockification = mDisplay;
+    }
+
+    inline style_display css_properties::get_display_before_blockification() const
+    {
+        return m_display_before_blockification;
     }
 
     inline visibility css_properties::get_visibility() const

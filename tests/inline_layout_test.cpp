@@ -1067,6 +1067,92 @@ int main()
                     "an overflowing atomic inline-block is skipped");
     }
 
+    // An out-of-flow box with auto offsets uses its static position. An inline-level box starts
+    // at the current inline position on the line top (the line box height is not final until the
+    // line is finished); a block-level box starts on the next line.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:40px}"
+            "#host{position:relative;width:200px}.ib{display:inline-block;width:10px;height:10px}"
+            ".abs{position:absolute;width:8px;height:8px}</style>"
+            "<div id=host><span class=ib></span><span id=inline class=abs></span>"
+            "<span id=block class=abs style='display:block'></span></div>",
+            &container);
+        doc->render(800);
+        const auto inline_abs  = doc->root()->select_one("#inline");
+        const auto block_abs   = doc->root()->select_one("#block");
+        ok                    &= check(inline_abs && block_abs, "out-of-flow static position elements missing");
+        if(inline_abs && block_abs)
+        {
+            const auto ip = inline_abs->get_placement();
+            const auto bp = block_abs->get_placement();
+            ok &= check(ip.x == 10_px && ip.y == 0_px,
+                        "inline out-of-flow static position uses the current inline position on the line top");
+            ok &= check(bp.x == 0_px && bp.y == 40_px, "block out-of-flow static position starts on the next line");
+        }
+    }
+
+    // The inline-level static position follows the line's text-align offset.
+    {
+        grid_test_container container;
+        const auto          doc =
+            document::createFromString("<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+                                       "#host{position:relative;width:100px;text-align:center}"
+                                       ".ib{display:inline-block;width:20px;height:10px}"
+                                       ".abs{position:absolute;width:10px;height:10px}</style>"
+                                       "<div id=host><span class=ib></span><span id=abs class=abs></span></div>",
+                                       &container);
+        doc->render(800);
+        const auto abs  = doc->root()->select_one("#abs");
+        ok             &= check(abs != nullptr, "text-align out-of-flow static position element missing");
+        if(abs)
+        {
+            const auto p  = abs->get_placement();
+            ok           &= check(p.x == 60_px && p.y == 0_px,
+                                  "inline out-of-flow static position follows the line's text-align offset");
+        }
+    }
+
+    // A forced break moves the static position of the following out-of-flow box to the next line.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "#host{position:relative;width:100px}.abs{position:absolute;width:10px;height:10px}</style>"
+            "<div id=host>abc<br><span id=abs class=abs></span></div>",
+            &container);
+        doc->render(800);
+        const auto abs  = doc->root()->select_one("#abs");
+        ok             &= check(abs != nullptr, "break out-of-flow static position element missing");
+        if(abs)
+        {
+            const auto p = abs->get_placement();
+            ok &=
+                check(p.x == 0_px && p.y == 20_px, "out-of-flow static position after a break starts on the next line");
+        }
+    }
+
+    // In RTL the inline-level static position is measured from the right edge of the line.
+    {
+        grid_test_container container;
+        const auto          doc =
+            document::createFromString("<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+                                       "#host{position:relative;width:100px;direction:rtl}"
+                                       ".abs{position:absolute;width:10px;height:10px}</style>"
+                                       "<div id=host>abc<span id=abs class=abs></span></div>",
+                                       &container);
+        doc->render(800);
+        const auto abs  = doc->root()->select_one("#abs");
+        ok             &= check(abs != nullptr, "RTL out-of-flow static position element missing");
+        if(abs)
+        {
+            const auto p  = abs->get_placement();
+            ok           &= check(p.x == 66_px && p.y == 0_px,
+                                  "RTL inline out-of-flow static position is measured from the line's right edge");
+        }
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";

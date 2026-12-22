@@ -184,6 +184,7 @@ namespace litehtml
         bool              m_ellipsis = false;
         document_mode     m_mode;
         pixel_t           m_min_width;
+        pixel_t           m_align_shift = 0_px;
         // First-line text-indent contribution for rendered-width reporting (absolute values only).
         pixel_t           m_first_line_indent = 0_px;
         bool              m_has_cloned_inlines = false;
@@ -234,6 +235,7 @@ namespace litehtml
             m_ellipsis            = ellipsis;
             m_mode                = mode;
             m_min_width           = 0_px;
+            m_align_shift         = 0_px;
             m_first_line_indent   = 0_px;
             m_has_cloned_inlines  = false;
             m_last_break.reset();
@@ -272,6 +274,10 @@ namespace litehtml
         pixel_t min_width() const
         {
             return m_min_width;
+        }
+        pixel_t align_shift() const
+        {
+            return m_align_shift;
         }
         pixel_t first_line_indent() const
         {
