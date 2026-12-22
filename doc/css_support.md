@@ -552,7 +552,7 @@ Tests: [table-cell-valign-block.htm](https://github.com/litehtml/litehtml-tests/
 `background-origin`, `background-clip`.
 
 #### `background-color`
-✅ Supported.
+✅ Supported — any color. The CSS-wide `initial` and `unset` values reset it to transparent.
 
 #### `background-image`
 ✅ Supported — `none` | `<url>` | `linear-gradient()` | `radial-gradient()` | `conic-gradient()`

@@ -619,6 +619,11 @@ namespace litehtml
         {
             return inherit_property(name, important);
         }
+        if(name == _background_color_ && is_one_of(ident, "initial", "unset"))
+        {
+            // background-color is not inherited, so both CSS-wide keywords reset it to transparent.
+            return add_parsed_property(name, property_value(web_color::transparent, important));
+        }
         if(name == _direction_ && ident == "unset")
         {
             return inherit_property(name, important);

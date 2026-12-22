@@ -193,6 +193,32 @@ int main()
                         "background-repeat: inherit should use the parent's computed value");
         }
     }
+    // CSS-wide initial/unset reset the non-inherited button background color.
+    {
+        inner_test_container container;
+        const auto doc = make_document(
+            container,
+            "<!DOCTYPE html><style>button{background-color:#efefef}"
+            ".initial{background-color:initial}.unset{background-color:unset}"
+            ".inherited{background-color:inherit}</style>"
+            "<button id=\"initial\" class=\"initial\">initial</button>"
+            "<button id=\"unset\" class=\"unset\">unset</button>"
+            "<div id=\"inherit-parent\" style=\"background-color:#123456\">"
+            "<button id=\"inherited\" class=\"inherited\">inherit</button></div>");
+        const auto initial   = doc->root()->select_one("#initial");
+        const auto unset     = doc->root()->select_one("#unset");
+        const auto inherited = doc->root()->select_one("#inherited");
+        ok &= check(initial && unset && inherited, "background-color initial/unset test elements should exist");
+        if(initial && unset && inherited)
+        {
+            ok &= check(initial->css().get_bg().m_color == web_color::transparent,
+                        "background-color: initial should reset a button background to transparent");
+            ok &= check(unset->css().get_bg().m_color == web_color::transparent,
+                        "background-color: unset should reset a button background to transparent");
+            ok &= check(inherited->css().get_bg().m_color == web_color(0x12, 0x34, 0x56),
+                        "background-color: inherit should continue to use the parent color");
+        }
+    }
 
     // text-transform is applied through the container (rendered text of the nodes).
     {
