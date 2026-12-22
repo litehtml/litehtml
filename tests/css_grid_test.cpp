@@ -1421,5 +1421,96 @@ int main()
         ok &= check(flexible_a && flexible_b && flexible_b->get_placement().y == 150_px,
                     "a min-height grid should size its flexible rows against the definite min-height");
     }
+    {
+        const std::string summary = "XXXX XXXX XXXX XXXX XXXX XXXX XXXX XXXX";
+        const auto        fixed_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:300px;grid-template-columns:1fr max-content;"
+            "grid-template-rows:20px 20px 20px}.source{grid-area:1/1}.date{grid-area:1/2}"
+            ".summary{grid-area:2/1/4/3}</style>"
+            "<div class='grid' id='grid'><div class='source' id='source'>AAAAAA</div>"
+            "<div class='date' id='date'>DDDD</div><div class='summary' id='summary'>" +
+                summary + "</div></div>",
+            &container);
+        fixed_doc->render(800);
+        const auto fixed_grid    = fixed_doc->root()->select_one("#grid");
+        const auto fixed_source  = fixed_doc->root()->select_one("#source");
+        const auto fixed_date    = fixed_doc->root()->select_one("#date");
+        const auto fixed_summary = fixed_doc->root()->select_one("#summary");
+        ok &= check(fixed_grid && fixed_source && fixed_date && fixed_summary &&
+                        fixed_grid->get_placement().width == 300_px &&
+                        fixed_source->get_placement().width == 268_px && fixed_date->get_placement().x == 268_px &&
+                        fixed_date->get_placement().width == 32_px && fixed_summary->get_placement().width == 300_px,
+                    "a spanning item should not inflate a max-content column beside a flexible column");
+
+        const auto min_content_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:min-content;grid-template-columns:1fr max-content;"
+            "grid-template-rows:20px 20px}.source{grid-area:1/1}.date{grid-area:1/2}"
+            ".summary{grid-area:2/1/3/3}</style>"
+            "<div class='grid' id='grid'><div class='source' id='source'>AAAAAA</div>"
+            "<div class='date' id='date'>DDDD</div><div class='summary' id='summary'>" +
+                summary + "</div></div>",
+            &container);
+        min_content_doc->render(800);
+        const auto min_grid    = min_content_doc->root()->select_one("#grid");
+        const auto min_source  = min_content_doc->root()->select_one("#source");
+        const auto min_date    = min_content_doc->root()->select_one("#date");
+        const auto min_summary = min_content_doc->root()->select_one("#summary");
+        ok &= check(min_grid && min_source && min_date && min_summary &&
+                        min_grid->get_placement().width == 80_px && min_source->get_placement().width == 48_px &&
+                        min_date->get_placement().x == 48_px && min_date->get_placement().width == 32_px &&
+                        min_summary->get_placement().width == 80_px,
+                    "min-content width should ignore a spanning item's max-content contribution");
+
+        const auto max_content_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:max-content;grid-template-columns:1fr max-content;"
+            "grid-template-rows:20px 20px}.source{grid-area:1/1}.date{grid-area:1/2}"
+            ".summary{grid-area:2/1/3/3}</style>"
+            "<div class='grid' id='grid'><div class='source' id='source'>AAAAAA</div>"
+            "<div class='date' id='date'>DDDD</div><div class='summary' id='summary'>" +
+                summary + "</div></div>",
+            &container);
+        max_content_doc->render(800);
+        const auto max_grid    = max_content_doc->root()->select_one("#grid");
+        const auto max_source  = max_content_doc->root()->select_one("#source");
+        const auto max_date    = max_content_doc->root()->select_one("#date");
+        const auto max_summary = max_content_doc->root()->select_one("#summary");
+        ok &= check(max_grid && max_source && max_date && max_summary &&
+                        max_grid->get_placement().width == 312_px && max_source->get_placement().width == 280_px &&
+                        max_date->get_placement().x == 280_px && max_date->get_placement().width == 32_px &&
+                        max_summary->get_placement().width == 312_px,
+                    "max-content sizing should distribute a spanning item's width to the flexible column");
+
+        const auto outer_doc = document::createFromString(
+            "<style>body{margin:0}.outer{display:grid;width:400px;grid-template-columns:repeat(2,1fr);gap:16px;"
+            "grid-auto-rows:60px}.card{display:grid;grid-template-columns:1fr max-content;"
+            "grid-template-rows:20px 20px 20px;padding:4px}"
+            ".source{grid-area:1/1}.date{grid-area:1/2}.summary{grid-area:2/1/4/3}</style>"
+            "<div class='outer' id='outer'>"
+            "<article class='card' id='a'><div class='source'>AAAAAA</div><div class='date'>DDDD</div>"
+            "<div class='summary'>" + summary + "</div></article>"
+            "<article class='card' id='b'><div class='source'>AAAAAA</div><div class='date'>DDDD</div>"
+            "<div class='summary'>" + summary + "</div></article></div>",
+            &container);
+        outer_doc->render(800);
+        const auto outer = outer_doc->root()->select_one("#outer");
+        const auto card_a = outer_doc->root()->select_one("#a");
+        const auto card_b = outer_doc->root()->select_one("#b");
+        ok &= check(outer && card_a && card_b && card_a->get_placement().x == 4_px &&
+                        card_a->get_placement().width == 184_px && card_b->get_placement().x == 212_px &&
+                        card_b->get_placement().width == 184_px,
+                    "an outer fractional grid should keep cards with spanning nested items in two columns");
+
+        const auto inline_grid_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:inline-grid;grid-template-columns:1fr 2fr;"
+            "grid-auto-rows:20px}.span{grid-column:span 2;width:90px;height:10px}</style>"
+            "<div class='grid' id='grid'><div class='span' id='span'></div></div>",
+            &container);
+        inline_grid_doc->render(800);
+        const auto inline_grid = inline_grid_doc->root()->select_one("#grid");
+        const auto inline_span = inline_grid_doc->root()->select_one("#span");
+        ok &= check(inline_grid && inline_span && inline_grid->get_placement().width == 90_px &&
+                        inline_span->get_placement().width == 90_px,
+                    "flexible tracks spanned by one item should distribute intrinsic space by flex factor");
+    }
     return ok ? 0 : 1;
 }

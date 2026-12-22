@@ -56,6 +56,69 @@ namespace litehtml
             pixel_t         target;
         };
 
+        bool spans_flexible_track(const std::vector<track_state>& tracks, int first, int last)
+        {
+            for(int index = first; index < last; ++index)
+            {
+                if(tracks[static_cast<size_t>(index)].definition.max.type == grid_breadth_type::fraction)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool contribution_eligible(const grid_track_size& definition, bool definite, bool max_content_only,
+                                   bool max_intrinsic, bool skip_automatic_minimum)
+        {
+            const auto type = definition.min.type;
+            return (type != grid_breadth_type::length || (definition.min.length.has_percentage() && !definite)) &&
+                   (!max_content_only || type == grid_breadth_type::max_content) &&
+                   (!max_intrinsic || definition.max.type != grid_breadth_type::min_content) &&
+                   (!skip_automatic_minimum || type != grid_breadth_type::automatic);
+        }
+
+        void add_flexible_contribution(std::vector<track_state>& tracks, int first, int last, pixel_t contribution,
+                                       pixel_t gap, bool definite, bool max_content_only, bool max_intrinsic,
+                                       bool skip_automatic_minimum)
+        {
+            pixel_t             current    = gap * std::max(0, last - first - 1);
+            float               factor_sum = 0;
+            std::vector<size_t> affected;
+            for(int index = first; index < last; ++index)
+            {
+                auto& track = tracks[static_cast<size_t>(index)];
+                current += track.size;
+                if(track.definition.max.type == grid_breadth_type::fraction &&
+                   contribution_eligible(track.definition, definite, max_content_only, max_intrinsic,
+                                         skip_automatic_minimum))
+                {
+                    affected.push_back(static_cast<size_t>(index));
+                    factor_sum += track.definition.max.fraction;
+                }
+            }
+            if(affected.empty() || current >= contribution)
+            {
+                return;
+            }
+            const auto extra = contribution - current;
+            if(factor_sum >= 1.0f)
+            {
+                for(const auto index : affected)
+                {
+                    tracks[index].size += extra * tracks[index].definition.max.fraction / factor_sum;
+                }
+            } else
+            {
+                // CSS Grid 11.5.4: below a total flex factor of one, the remaining space is split equally.
+                const auto equally = extra * ((1.0f - factor_sum) / static_cast<float>(affected.size()));
+                for(const auto index : affected)
+                {
+                    tracks[index].size += extra * tracks[index].definition.max.fraction + equally;
+                }
+            }
+        }
+
         pixel_t breadth_length(const grid_breadth& breadth, pixel_t available, bool definite)
         {
             if((breadth.type != grid_breadth_type::length && breadth.type != grid_breadth_type::fit_content) ||
@@ -95,12 +158,17 @@ namespace litehtml
                               pixel_t available, bool definite, bool max_content_only = false,
                               bool max_intrinsic = false, bool skip_automatic_minimum = false)
         {
+            if(spans_flexible_track(tracks, first, last))
+            {
+                // CSS Grid 11.5.4: items spanning flexible tracks only grow those tracks, with the
+                // other spanned tracks treated as fixed.
+                add_flexible_contribution(tracks, first, last, contribution, gap, definite, max_content_only,
+                                          max_intrinsic, skip_automatic_minimum);
+                return;
+            }
             const auto eligible = [&](const grid_track_size& definition) {
-                const auto type = definition.min.type;
-                return (type != grid_breadth_type::length || (definition.min.length.has_percentage() && !definite)) &&
-                       (!max_content_only || type == grid_breadth_type::max_content) &&
-                       (!max_intrinsic || definition.max.type != grid_breadth_type::min_content) &&
-                       (!skip_automatic_minimum || type != grid_breadth_type::automatic);
+                return contribution_eligible(definition, definite, max_content_only, max_intrinsic,
+                                             skip_automatic_minimum);
             };
             for(int iteration = first; iteration < last; ++iteration)
             {
@@ -151,6 +219,10 @@ namespace litehtml
         void add_max_contribution(std::vector<track_state>& tracks, int first, int last, pixel_t contribution,
                                   pixel_t gap, pixel_t available, bool definite, bool max_content_only)
         {
+            if(spans_flexible_track(tracks, first, last))
+            {
+                return;
+            }
             for(int iteration = first; iteration < last; ++iteration)
             {
                 pixel_t current  = gap * std::max(0, last - first - 1);
