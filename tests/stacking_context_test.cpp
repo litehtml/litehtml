@@ -1457,5 +1457,76 @@ int main()
         ok &= check(hover_id(doc, 35, 15) != "h", "a hidden cell must not be hit-tested itself");
     }
 
+    // A viewport-fixed subtree is fixed to the viewport and does not extend scrollable overflow.
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>html,body{margin:0}body{width:800px;height:100px}"
+            "#drawer{position:fixed;right:0;top:0;width:200px;height:80px;transform:translateX(100%)}"
+            "#panel{width:300px;height:400px}</style>"
+            "<div id=drawer><div id=panel></div></div>",
+            &container);
+        doc->render(800);
+        ok                &= check(doc->width() == 800_px && doc->height() == 100_px,
+                                   "a fixed subtree must not extend the document's scrollable overflow");
+        const auto drawer  = doc->root()->select_one("#drawer");
+        ok &=
+            check(drawer && drawer->get_placement().x == 800_px, "fixed subtree translations still move the fixed box");
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>html,body{margin:0}body{width:800px;height:100px}"
+            "#drawer{position:fixed;right:0;top:0;width:200px;transform:translateX(100%);white-space:nowrap}</style>"
+            "<div id=drawer>" +
+                std::string(400, 'x') + "</div>",
+            &container);
+        doc->render(800);
+        ok &= check(doc->width() == 800_px && doc->height() == 100_px,
+                    "inline boxes in a fixed subtree must not extend document scrollable overflow");
+    }
+
+    {
+        click_container container;
+        auto            doc =
+            document::createFromString("<!doctype html><style>html,body{margin:0}body{width:800px;height:100px}"
+                                       "#scroll{width:100px;height:100px;overflow:auto}"
+                                       "#fixed{position:fixed;left:300px;top:0;width:200px;height:50px}"
+                                       "#fixed div{width:500px;height:50px}#tall{width:50px;height:200px}</style>"
+                                       "<div id=scroll><div id=fixed><div></div></div><div id=tall></div></div>",
+                                       &container);
+        doc->render(800);
+        const auto scroll  = doc->root()->select_one("#scroll");
+        ok                &= check(scroll && scroll->get_render_item() && scroll->h_scroll(1000_px) == 0_px &&
+                                       scroll->v_scroll(1000_px) == 100_px,
+                                   "a fixed subtree must not extend a scroll container's scrollable overflow");
+        ok                &= check(doc->width() == 800_px && doc->height() == 100_px,
+                                   "a fixed subtree inside a scroll container must not extend document overflow");
+    }
+
+    {
+        click_container container;
+        auto doc = document::createFromString("<!doctype html><style>html,body{margin:0}body{width:800px;height:100px}"
+                                              "#wrap{transform:translateX(0)}"
+                                              "#fixed{position:fixed;left:800px;top:0;width:100px;height:50px}</style>"
+                                              "<div id=wrap><div id=fixed></div></div>",
+                                              &container);
+        doc->render(800);
+        ok &= check(doc->width() == 900_px && doc->height() == 100_px,
+                    "a fixed box contained by a transformed ancestor still contributes to document overflow");
+    }
+
+    {
+        click_container container;
+        auto doc = document::createFromString("<!doctype html><style>html,body{margin:0}body{width:800px;height:100px}"
+                                              "#box{width:100px;height:50px;transform:translateX(800px)}</style>"
+                                              "<div id=box></div>",
+                                              &container);
+        doc->render(800);
+        ok &= check(doc->width() == 900_px && doc->height() == 100_px,
+                    "an in-flow translated box still contributes to document overflow");
+    }
+
     return ok ? 0 : 1;
 }

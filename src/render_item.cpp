@@ -1926,6 +1926,7 @@ void litehtml::render_item::calc_document_size(litehtml::size& sz, pixel_t x, pi
 void litehtml::render_item::calc_document_size_impl(litehtml::size& sz, pixel_t x, pixel_t y, bool transformed_ancestor,
                                                     pixel_t* min_x, const finalize_options* options)
 {
+    const bool viewport_fixed = is_viewport_fixed();
     // The post-layout work of apply_translations() and calc_bounds() is folded into this traversal:
     // the transforms must be applied before the bounds use m_pos, and the fixed boxes are registered
     // exactly where apply_translations() used to do it.
@@ -1935,8 +1936,7 @@ void litehtml::render_item::calc_document_size_impl(litehtml::size& sz, pixel_t 
         {
             apply_translation();
         }
-        if(options->fixed && options->rt != render_no_fixed && css().get_display() != display_none &&
-           is_viewport_fixed())
+        if(options->fixed && options->rt != render_no_fixed && css().get_display() != display_none && viewport_fixed)
         {
             calc_bounds();
             src_el()->get_document()->add_fixed_box(m_bounds);
@@ -1957,15 +1957,22 @@ void litehtml::render_item::calc_document_size_impl(litehtml::size& sz, pixel_t 
         m_scroll_view.reset();
     }
 
-    auto add_inline_box = [this, &sz, &x, &y, min_x, shadow_extents](const position& box, bool, bool) {
-        sz.width  = std::max(sz.width, x + box.x + box.width);
-        sz.height = std::max(sz.height, y + box.y + box.height);
-        if(min_x)
+    // A viewport-fixed box and its whole subtree are fixed to the viewport and do not contribute to
+    // any ancestor's scrollable overflow. Bounds, transforms and fixed scroll views are still computed.
+    size     fixed_sink;
+    size&    content_size  = viewport_fixed ? fixed_sink : sz;
+    pixel_t* content_min_x = viewport_fixed ? nullptr : min_x;
+
+    auto add_inline_box = [this, &content_size, &x, &y, content_min_x, shadow_extents](const position& box, bool,
+                                                                                       bool) {
+        content_size.width  = std::max(content_size.width, x + box.x + box.width);
+        content_size.height = std::max(content_size.height, y + box.y + box.height);
+        if(content_min_x)
         {
-            *min_x = std::min(*min_x, x + box.x);
+            *content_min_x = std::min(*content_min_x, x + box.x);
         }
-        position inline_bounds = {m_pos.x + box.x, m_pos.y + box.y, box.width, box.height};
-        inline_bounds         += shadow_extents;
+        position inline_bounds  = {m_pos.x + box.x, m_pos.y + box.y, box.width, box.height};
+        inline_bounds          += shadow_extents;
         m_bounds.add_bounds(inline_bounds);
         return true;
     };
@@ -1984,26 +1991,26 @@ void litehtml::render_item::calc_document_size_impl(litehtml::size& sz, pixel_t 
 
     if(!inline_processed)
     {
-        if(is_visible() && !is_viewport_fixed())
+        if(is_visible() && !viewport_fixed)
         {
             // Negative margins cannot exclude the border box from an element's scrollable overflow.
             const pixel_t overflow_left  = std::min(left(), content_left());
-            const pixel_t overflow_right = min_x ? std::max(right(), content_right()) : right();
-            sz.width                     = std::max(sz.width, x + overflow_right);
-            sz.height                    = std::max(sz.height, y + bottom());
-            if(min_x)
+            const pixel_t overflow_right = content_min_x ? std::max(right(), content_right()) : right();
+            content_size.width           = std::max(content_size.width, x + overflow_right);
+            content_size.height          = std::max(content_size.height, y + bottom());
+            if(content_min_x)
             {
-                *min_x = std::min(*min_x, x + overflow_left);
+                *content_min_x = std::min(*content_min_x, x + overflow_left);
             }
             // A transformed subtree propagates its visual overflow. Only the transform at
             // that boundary also contributes its untransformed layout box to the scroll area.
             if(!transformed_ancestor)
             {
-                sz.width  = std::max(sz.width, x + overflow_right - m_translation.width);
-                sz.height = std::max(sz.height, y + bottom() - m_translation.height);
-                if(min_x)
+                content_size.width  = std::max(content_size.width, x + overflow_right - m_translation.width);
+                content_size.height = std::max(content_size.height, y + bottom() - m_translation.height);
+                if(content_min_x)
                 {
-                    *min_x = std::min(*min_x, x + overflow_left - m_translation.width);
+                    *content_min_x = std::min(*content_min_x, x + overflow_left - m_translation.width);
                 }
             }
         }
@@ -2053,21 +2060,21 @@ void litehtml::render_item::calc_document_size_impl(litehtml::size& sz, pixel_t 
             {
                 // A single-axis clip traps descendant overflow only in that axis.
                 size  child_size;
-                auto& contribution = clip_x || clip_y ? child_size : sz;
+                auto& contribution = clip_x || clip_y ? child_size : content_size;
                 for(const auto& el : m_children)
                 {
                     el->calc_document_size_impl(contribution, x + m_pos.x, y + m_pos.y,
-                                                transformed_ancestor || has_transform(), clip_x ? nullptr : min_x,
-                                                options);
+                                                transformed_ancestor || has_transform(),
+                                                clip_x ? nullptr : content_min_x, options);
                     add_bounds(el);
                 }
                 if(clip_x)
                 {
-                    sz.height = std::max(sz.height, child_size.height);
+                    content_size.height = std::max(content_size.height, child_size.height);
                 }
                 if(clip_y)
                 {
-                    sz.width = std::max(sz.width, child_size.width);
+                    content_size.width = std::max(content_size.width, child_size.width);
                 }
             } else
             {
