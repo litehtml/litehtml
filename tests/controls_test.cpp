@@ -60,6 +60,12 @@ namespace
             litehtml::web_color color;
         };
 
+        struct marker_event
+        {
+            litehtml::position pos;
+            litehtml::position clip;
+        };
+
         litehtml::position::vector                 redraws;
         std::vector<focus_event>                   focus_events;
         std::vector<change_event>                  changes;
@@ -68,6 +74,7 @@ namespace
         std::vector<border_event>                  border_draws;
         std::vector<text_event>                    text_draws;
         std::vector<fill_event>                    solid_fills;
+        std::vector<marker_event>                  marker_draws;
         litehtml::element::ptr                     override_element;
         litehtml::text_control_data                override_data;
         bool                                       override_active = false;
@@ -85,6 +92,7 @@ namespace
             popups.clear();
             text_draws.clear();
             solid_fills.clear();
+            marker_draws.clear();
         }
 
         void on_focus_change(const litehtml::element::ptr& el, const char* element_id, litehtml::control_type type,
@@ -135,6 +143,12 @@ namespace
                              const litehtml::web_color& color, const litehtml::clipping* /*clip*/) override
         {
             solid_fills.push_back({layer.border_box, color});
+        }
+
+        void draw_combobox_marker(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos,
+                                  const litehtml::web_color& /*color*/, const litehtml::clipping* clip) override
+        {
+            marker_draws.push_back({pos, clip ? clip->pos() : litehtml::position{}});
         }
     };
 
@@ -1112,6 +1126,72 @@ int main()
         ok &= check(fixed_sel && fixed_sel->get_placement().height == 18_px && fixed_sel->get_render_item() &&
                         fixed_sel->get_render_item()->height() == 32_px,
                     "an explicit select height must still override the intrinsic auto height");
+    }
+
+    // The combobox marker ignores padding: it is anchored to the padding-box right edge and
+    // centred in the border box, like Chrome's native menulist marker.
+    {
+        controls_container container;
+        const auto         doc =
+            document::createFromString("<style>body{margin:0;font-size:16px}"
+                                       "select{display:block;box-sizing:border-box;width:200px;height:40px;margin:0;"
+                                       "border:1px solid #000;font-family:inherit}"
+                                       "#p0{padding:0}"
+                                       "#pr{padding:0 30px 0 0}"
+                                       "#pt{padding:20px 0 0 0}"
+                                       "#pb{padding:0 0 20px 0}"
+                                       "#pl{padding:0 0 0 30px}</style>"
+                                       "<select id=p0><option>A</option></select>"
+                                       "<select id=pr><option>A</option></select>"
+                                       "<select id=pt><option>A</option></select>"
+                                       "<select id=pb><option>A</option></select>"
+                                       "<select id=pl><option>A</option></select>",
+                                       &container);
+        doc->render(800);
+        container.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        ok &= check(container.marker_draws.size() == 5, "every combobox should draw one marker");
+        if(container.marker_draws.size() == 5)
+        {
+            const char*        ids[] = {"#p0", "#pr", "#pt", "#pb", "#pl"};
+            litehtml::position base_padding{};
+            litehtml::position base_border{};
+            for(size_t i = 0; i < 5; ++i)
+            {
+                const auto sel  = doc->root()->select_one(ids[i]);
+                const auto ri   = sel ? sel->get_render_item() : nullptr;
+                ok             &= check(sel && ri, "padded select controls should render");
+                if(!sel || !ri)
+                {
+                    continue;
+                }
+
+                litehtml::position padding_box  = sel->get_placement();
+                padding_box                    += ri->get_paddings();
+                litehtml::position border_box   = padding_box;
+                border_box                     += ri->get_borders();
+
+                const auto& marker = container.marker_draws[i];
+                ok &= check(marker.clip == padding_box, "the combobox marker clip must cover the padding box");
+                ok &= check(marker.pos.x >= padding_box.x && marker.pos.right() <= padding_box.right() &&
+                                marker.pos.y >= padding_box.y && marker.pos.bottom() <= padding_box.bottom(),
+                            "the combobox marker must stay inside the padding box");
+
+                if(i == 0)
+                {
+                    base_padding = padding_box;
+                    base_border  = border_box;
+                } else
+                {
+                    const auto& base  = container.marker_draws[0];
+                    ok               &= check(marker.pos.x - padding_box.right() == base.pos.x - base_padding.right(),
+                                              "padding must not shift the combobox marker horizontally");
+                    ok               &= check(marker.pos.y - border_box.y == base.pos.y - base_border.y,
+                                              "padding must not shift the combobox marker vertically");
+                }
+            }
+        }
     }
 
     // Zero computed font sizes are valid CSS and must not pass a null font to the container.

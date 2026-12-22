@@ -655,13 +655,30 @@ namespace litehtml
         pos.y        += y;
         pos.round();
 
-        if(!pos.does_intersect(clip) || pos.width <= 0_px || pos.height <= 0_px)
+        position padding_box  = ri->pos();
+        padding_box.x        += x;
+        padding_box.y        += y;
+        padding_box          += ri->get_paddings();
+        padding_box.round();
+
+        position border_box  = ri->pos();
+        border_box.x        += x;
+        border_box.y        += y;
+        border_box          += ri->get_paddings();
+        border_box          += ri->get_borders();
+        border_box.round();
+
+        if(!border_box.does_intersect(clip))
         {
             return;
         }
 
         if(is_listbox())
         {
+            if(pos.width <= 0_px || pos.height <= 0_px)
+            {
+                return;
+            }
             draw_listbox(hdc, pos, clip_chain);
             return;
         }
@@ -687,12 +704,15 @@ namespace litehtml
         }
 
         // The marker is drawn by the container, so it does not depend on the control font having
-        // the arrow glyph.
+        // the arrow glyph. Like Chrome, it ignores padding: it is anchored to the padding-box
+        // right edge and centred in the border box.
         const auto marker_w = std::max(6_px, arrow_w / 2_px);
         const auto marker_h = std::max(4_px, arrow_w / 3_px);
-        position   marker_pos(pos.right() - arrow_w - 2_px + std::max(0_px, (arrow_w - marker_w) / 2_px),
-                              pos.y + std::max(0_px, (pos.height - marker_h) / 2_px), marker_w, marker_h);
-        container->draw_combobox_marker(hdc, marker_pos, css().get_color(), &select_clipping);
+        position   marker_pos(padding_box.right() - arrow_w - 2_px + std::max(0_px, (arrow_w - marker_w) / 2_px),
+                              border_box.y + std::max(0_px, (border_box.height - marker_h) / 2_px), marker_w, marker_h);
+        clipping   marker_clipping(padding_box, border_radiuses{}, clip_chain, true, true,
+                                   get_document()->paint_transform_depth());
+        container->draw_combobox_marker(hdc, marker_pos, css().get_color(), &marker_clipping);
     }
 
     std::shared_ptr<render_item> el_select::create_render_item(const std::shared_ptr<render_item>& parent_ri)

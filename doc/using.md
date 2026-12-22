@@ -546,7 +546,8 @@ not depend on the control font containing those glyphs.
 
 A single-line select is a dropdown: a click calls
 [document_container::show_select_popup](document_container.md#show_select_popup). The container shows the
-option list and applies the result with `document::update_focused`.
+option list and applies the result with `document::update_focused`. The dropdown marker is anchored to the
+select's padding-box right edge and centred in its border box, so author padding does not move it.
 
 A select with `multiple` or `size > 1` is a listbox. litehtml draws its option rows inline (including
 `<optgroup>` labels, disabled options and the selected rows), selects a row directly on click (in a multiple
