@@ -154,6 +154,12 @@ namespace litehtml
       protected:
         void draw_list_marker(uint_ptr hdc, const position& pos, const clipping* clip_chain,
                               const std::shared_ptr<render_item>& ri);
+        // Returns the border box used to paint the element's background and borders. Form controls
+        // override it to keep the painted control square/circular when the layout box is stretched.
+        virtual position painted_border_box(const position& border_box) const
+        {
+            return border_box;
+        }
         // Draws the background and borders of one box of the element (and the outline of an
         // inline box fragment). `border_box` is in document coordinates. A box split across
         // columns is drawn once per fragment, where the top border belongs to the first fragment

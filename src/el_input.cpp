@@ -486,6 +486,41 @@ namespace litehtml
         }
     }
 
+    position el_input::painted_border_box(const position& border_box) const
+    {
+        if(m_type != input_type::checkbox && m_type != input_type::radio)
+        {
+            return border_box;
+        }
+        const auto side = std::min(border_box.width, border_box.height);
+        return {border_box.x + (border_box.width - side) / 2_px, border_box.y + (border_box.height - side) / 2_px,
+                side, side};
+    }
+
+    position el_input::painted_content_box(render_item& ri, pixel_t x, pixel_t y) const
+    {
+        position content_box = ri.pos();
+        content_box.x       += x;
+        content_box.y       += y;
+
+        position border_box = content_box;
+        border_box += ri.get_paddings();
+        border_box += ri.get_borders();
+
+        const position paint_box = painted_border_box(border_box);
+        if(paint_box == border_box)
+        {
+            content_box.round();
+            return content_box;
+        }
+
+        position marker_box = paint_box;
+        marker_box -= ri.get_borders();
+        marker_box -= ri.get_paddings();
+        marker_box.round();
+        return marker_box;
+    }
+
     void el_input::compute_styles(bool recursive)
     {
         html_tag::compute_styles(recursive);
@@ -817,10 +852,10 @@ namespace litehtml
         case input_type::hidden:
             break;
         case input_type::checkbox:
-            draw_checkbox(hdc, pos, clip_chain);
+            draw_checkbox(hdc, painted_content_box(*ri, x, y), clip_chain);
             break;
         case input_type::radio:
-            draw_radio(hdc, pos, clip_chain);
+            draw_radio(hdc, painted_content_box(*ri, x, y), clip_chain);
             break;
         case input_type::image:
             draw_image(hdc, pos, ri, clip_chain);

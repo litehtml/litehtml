@@ -92,6 +92,8 @@ namespace litehtml
         void        draw_image(uint_ptr hdc, const position& pos, const std::shared_ptr<render_item>& ri,
                                const clipping* clip_chain);
         void        fill_rect(uint_ptr hdc, const position& pos, const web_color& color, const clipping* clip_chain);
+        position    painted_border_box(const position& border_box) const override;
+        position    painted_content_box(render_item& ri, pixel_t x, pixel_t y) const;
     };
 } // namespace litehtml
 

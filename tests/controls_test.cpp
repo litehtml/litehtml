@@ -56,14 +56,21 @@ namespace
 
         struct fill_event
         {
-            litehtml::position  pos;
-            litehtml::web_color color;
+            litehtml::position        pos;
+            litehtml::border_radiuses radius;
+            litehtml::web_color       color;
         };
 
         struct marker_event
         {
             litehtml::position pos;
             litehtml::position clip;
+        };
+
+        struct checkbox_marker_event
+        {
+            litehtml::position  pos;
+            litehtml::web_color color;
         };
 
         litehtml::position::vector                 redraws;
@@ -75,6 +82,7 @@ namespace
         std::vector<text_event>                    text_draws;
         std::vector<fill_event>                    solid_fills;
         std::vector<marker_event>                  marker_draws;
+        std::vector<checkbox_marker_event>         checkbox_markers;
         litehtml::element::ptr                     override_element;
         litehtml::text_control_data                override_data;
         bool                                       override_active = false;
@@ -93,6 +101,7 @@ namespace
             text_draws.clear();
             solid_fills.clear();
             marker_draws.clear();
+            checkbox_markers.clear();
         }
 
         void on_focus_change(const litehtml::element::ptr& el, const char* element_id, litehtml::control_type type,
@@ -142,13 +151,19 @@ namespace
         void draw_solid_fill(litehtml::uint_ptr /*hdc*/, const litehtml::background_layer& layer,
                              const litehtml::web_color& color, const litehtml::clipping* /*clip*/) override
         {
-            solid_fills.push_back({layer.border_box, color});
+            solid_fills.push_back({layer.border_box, layer.border_radius, color});
         }
 
         void draw_combobox_marker(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos,
                                   const litehtml::web_color& /*color*/, const litehtml::clipping* clip) override
         {
             marker_draws.push_back({pos, clip ? clip->pos() : litehtml::position{}});
+        }
+
+        void draw_checkbox_marker(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos,
+                                  const litehtml::web_color& color, const litehtml::clipping* /*clip*/) override
+        {
+            checkbox_markers.push_back({pos, color});
         }
     };
 
@@ -1059,6 +1074,99 @@ int main()
         const auto* restored_placeholder = find_text_draw(container, "Long placeholder");
         ok &= check(restored_placeholder && restored_placeholder->pos.x == lng_box.x + 10_px,
                     "restoring a placeholder after scrolling must reset the scroll and keep the indent");
+    }
+
+    // Checkbox and radio paint a centered square/circle of the smaller side when their CSS box
+    // is not square; markers use the same square content box.
+    {
+        controls_container container;
+        const auto         doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "input[type=checkbox],input[type=radio]{display:block;margin:0;width:100px;height:40px}"
+            "#tall,#tallr{width:40px;height:100px}</style>"
+            "<input id=cb type=checkbox>"
+            "<input id=rc type=radio>"
+            "<input id=cb2 type=checkbox checked>"
+            "<input id=rc2 type=radio checked>"
+            "<input id=tall type=checkbox>"
+            "<input id=tallr type=radio>",
+            &container);
+        doc->render(800);
+        container.clear();
+        container.border_draws.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        const auto find_border = [&](const position& box) -> const controls_container::border_event* {
+            const auto it = std::find_if(container.border_draws.begin(), container.border_draws.end(),
+                                         [&](const controls_container::border_event& draw) { return draw.pos == box; });
+            return it == container.border_draws.end() ? nullptr : &*it;
+        };
+        const auto has_radius = [](const border_radiuses& radius, pixel_t value) {
+            return radius.top_left_x == value && radius.top_left_y == value && radius.top_right_x == value &&
+                   radius.top_right_y == value && radius.bottom_right_x == value && radius.bottom_right_y == value &&
+                   radius.bottom_left_x == value && radius.bottom_left_y == value;
+        };
+
+        const position cb_box(30_px, 0_px, 40_px, 40_px);
+        const position rc_box(30_px, 40_px, 40_px, 40_px);
+        const position cb2_box(30_px, 80_px, 40_px, 40_px);
+        const position rc2_box(30_px, 120_px, 40_px, 40_px);
+        const position tall_box(0_px, 190_px, 40_px, 40_px);
+        const position tallr_box(0_px, 290_px, 40_px, 40_px);
+
+        const auto* cb_border    = find_border(cb_box);
+        const auto* rc_border    = find_border(rc_box);
+        const auto* cb2_border   = find_border(cb2_box);
+        const auto* rc2_border   = find_border(rc2_box);
+        const auto* tall_border  = find_border(tall_box);
+        const auto* tallr_border = find_border(tallr_box);
+        ok &= check(container.border_draws.size() == 6 &&
+                        cb_border && rc_border && cb2_border && rc2_border && tall_border && tallr_border,
+                    "stretched checkbox/radio borders should be painted in centered square boxes");
+        ok &= check(cb_border && cb2_border && tall_border && has_radius(cb_border->borders.radius, 3_px) &&
+                        has_radius(cb2_border->borders.radius, 3_px) && has_radius(tall_border->borders.radius, 3_px),
+                    "a stretched checkbox should keep its 3px corner radius in the square paint box");
+        ok &= check(rc_border && has_radius(rc_border->borders.radius, 20_px) && tallr_border &&
+                        has_radius(tallr_border->borders.radius, 20_px),
+                    "a stretched radio should resolve its 50% radius against the square paint box");
+
+        ok &= check(container.checkbox_markers.size() == 1, "only the checked checkbox should draw a tick");
+        if(container.checkbox_markers.size() == 1)
+        {
+            const auto& marker = container.checkbox_markers.front();
+            ok &= check(marker.pos == position(31_px, 81_px, 38_px, 38_px),
+                        "the checkbox tick should be drawn in the square content box");
+            ok &= check(marker.color == web_color(255, 255, 255), "the checkbox tick should stay white");
+        }
+
+        const web_color blue(11, 94, 215);
+        size_t          blue_fills      = 0;
+        size_t          white_fills     = 0;
+        bool            saw_checked_bg  = false;
+        bool            saw_radio_dot   = false;
+        for(const auto& fill : container.solid_fills)
+        {
+            if(fill.color == blue)
+            {
+                ++blue_fills;
+                if(fill.pos == cb2_box)
+                {
+                    saw_checked_bg = true;
+                } else if(fill.pos == position(40.5_px, 130.5_px, 19_px, 19_px) &&
+                          has_radius(fill.radius, 9.5_px))
+                {
+                    saw_radio_dot = true;
+                }
+            } else if(fill.color == web_color(255, 255, 255))
+            {
+                ++white_fills;
+                ok &= check(fill.pos.width == 40_px && fill.pos.height == 40_px,
+                            "control backgrounds should be painted in the square control box");
+            }
+        }
+        ok &= check(blue_fills == 2 && saw_checked_bg && saw_radio_dot,
+                    "checked checkbox fill and radio dot should use the square paint box");
+        ok &= check(white_fills == 5, "each control with a white background should paint it once");
     }
 
     // Controls are sized by their CSS box: border-box sizes, min/max bounds and no

@@ -1328,7 +1328,8 @@ namespace litehtml
         }
 
         position box          = sliced_box ? *sliced_box : border_box_in;
-        position content_box  = box;
+        position paint_box    = painted_border_box(box);
+        position content_box  = paint_box;
         content_box          -= border_widths;
         content_box          -= ri->get_paddings();
 
@@ -1462,13 +1463,13 @@ namespace litehtml
                     layer.border_box = *clip;
                 }
 
-                layer.border_radius = bdr.radius.calc_percents(box.width, box.height);
+                layer.border_radius = bdr.radius.calc_percents(paint_box.width, paint_box.height);
                 if(part_box)
                 {
                     // The part's background covers this cell only; a cell that spans outside
                     // the part still shows it (CSS 2.1 17.5.1).
-                    layer.clip_box   = box;
-                    layer.border_box = box;
+                    layer.clip_box   = paint_box;
+                    layer.border_box = paint_box;
                 }
 
                 layer.border_box.round();
@@ -1488,9 +1489,10 @@ namespace litehtml
         if(bdr.is_visible())
         {
             borders b = bdr;
-            b.radius  = bdr.radius.calc_percents(box.width, box.height);
+            b.radius  = bdr.radius.calc_percents(paint_box.width, paint_box.height);
+            paint_box.round();
+            get_document()->container()->draw_borders(hdc, b, paint_box, false, clip_chain);
             box.round();
-            get_document()->container()->draw_borders(hdc, b, box, false, clip_chain);
         }
         if(inline_box)
         {

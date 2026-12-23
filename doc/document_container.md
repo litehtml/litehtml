@@ -1152,8 +1152,11 @@ virtual void draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::positi
                                   const litehtml::web_color& color, const litehtml::clipping* clip);
 ```
 Draw the check mark of a checked checkbox inside `pos` using `color`. litehtml calls it after
-drawing the checkbox background and borders. As with the combobox marker, draw a shape instead of a
-font glyph, keep the stroke inside `pos`, and honour `clip`.
+drawing the checkbox background and borders. For a checkbox whose border box is not square litehtml
+paints the control box as a square of the smaller side centred in the border box (matching browsers'
+native control painting), and `pos` is the corresponding content box, so size and centre the tick
+from `pos`. As with the combobox marker, draw a shape instead of a font glyph, keep the stroke
+inside `pos`, and honour `clip`.
 
 ### Updating a control from the container
 
