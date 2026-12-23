@@ -192,9 +192,10 @@ void container_cairo::draw_checkbox(litehtml::uint_ptr hdc, const litehtml::posi
     const litehtml::web_color gray(118, 118, 118);
     const litehtml::web_color disabled_bg(242, 242, 242);
     const litehtml::web_color disabled_border(192, 192, 192);
-    const litehtml::web_color background = checked ? blue : (disabled ? disabled_bg : white);
-    const litehtml::web_color border     = checked ? blue : (disabled ? disabled_border : gray);
-    const double              radius     = std::min(3.0, side / 2.0);
+    const litehtml::web_color background =
+        disabled ? (checked ? disabled_border : disabled_bg) : (checked ? blue : white);
+    const litehtml::web_color border = disabled ? disabled_border : (checked ? blue : gray);
+    const double              radius = std::min(3.0, side / 2.0);
 
     cairo_save(cr);
     apply_clip(cr, clip);
@@ -228,7 +229,7 @@ void container_cairo::draw_checkbox(litehtml::uint_ptr hdc, const litehtml::posi
             const double height = bottom - top;
             if(width > 0.0 && height > 0.0)
             {
-                set_color(cr, white);
+                set_color(cr, disabled ? disabled_bg : white);
                 cairo_set_line_width(cr, stroke);
                 cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
                 cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
@@ -265,7 +266,7 @@ void container_cairo::draw_radio(litehtml::uint_ptr hdc, const litehtml::positio
     const litehtml::web_color disabled_bg(242, 242, 242);
     const litehtml::web_color disabled_border(192, 192, 192);
     const litehtml::web_color background = disabled ? disabled_bg : white;
-    const litehtml::web_color border     = checked ? blue : (disabled ? disabled_border : gray);
+    const litehtml::web_color border     = disabled ? disabled_border : (checked ? blue : gray);
 
     cairo_save(cr);
     apply_clip(cr, clip);
@@ -290,7 +291,7 @@ void container_cairo::draw_radio(litehtml::uint_ptr hdc, const litehtml::positio
         const litehtml::position dot(inner.x + (inner.width - diameter) / 2_px,
                                      inner.y + (inner.height - diameter) / 2_px, diameter, diameter);
         control_rounded_rect(cr, dot, diameter.value() / 2.0);
-        set_color(cr, blue);
+        set_color(cr, disabled ? disabled_border : blue);
         cairo_fill(cr);
     }
 

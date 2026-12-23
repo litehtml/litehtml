@@ -507,12 +507,12 @@ void LiteHtmlView::draw_checkbox(litehtml::uint_ptr /*hdc*/, const litehtml::pos
     const float right  = left + side;
     const float bottom = top + side;
 
-    if(checked)
-    {
-        SetHighColor(11, 94, 215, 255);
-    } else if(disabled)
+    if(disabled)
     {
         SetHighColor(192, 192, 192, 255);
+    } else if(checked)
+    {
+        SetHighColor(11, 94, 215, 255);
     } else
     {
         SetHighColor(118, 118, 118, 255);
@@ -521,12 +521,12 @@ void LiteHtmlView::draw_checkbox(litehtml::uint_ptr /*hdc*/, const litehtml::pos
 
     if(side > 2.0f)
     {
-        if(checked)
+        if(disabled)
+        {
+            SetHighColor(checked ? 192 : 242, checked ? 192 : 242, checked ? 192 : 242, 255);
+        } else if(checked)
         {
             SetHighColor(11, 94, 215, 255);
-        } else if(disabled)
-        {
-            SetHighColor(242, 242, 242, 255);
         } else
         {
             SetHighColor(255, 255, 255, 255);
@@ -547,7 +547,13 @@ void LiteHtmlView::draw_checkbox(litehtml::uint_ptr /*hdc*/, const litehtml::pos
             if(width > 0.0f && height > 0.0f)
             {
                 SetPenSize(stroke);
-                SetHighColor(255, 255, 255, 255);
+                if(disabled)
+                {
+                    SetHighColor(242, 242, 242, 255);
+                } else
+                {
+                    SetHighColor(255, 255, 255, 255);
+                }
                 const BPoint start(x1, y1 + height * 0.55f);
                 const BPoint corner(x1 + width * 0.35f, y2);
                 const BPoint end(x2, y1);
@@ -571,12 +577,12 @@ void LiteHtmlView::draw_radio(litehtml::uint_ptr /*hdc*/, const litehtml::positi
     const float right  = left + side;
     const float bottom = top + side;
 
-    if(checked)
-    {
-        SetHighColor(11, 94, 215, 255);
-    } else if(disabled)
+    if(disabled)
     {
         SetHighColor(192, 192, 192, 255);
+    } else if(checked)
+    {
+        SetHighColor(11, 94, 215, 255);
     } else
     {
         SetHighColor(118, 118, 118, 255);
@@ -599,7 +605,13 @@ void LiteHtmlView::draw_radio(litehtml::uint_ptr /*hdc*/, const litehtml::positi
             const float inner    = side - 2.0f;
             const float diameter = inner / 2.0f;
             const float inset    = (inner - diameter) / 2.0f;
-            SetHighColor(11, 94, 215, 255);
+            if(disabled)
+            {
+                SetHighColor(192, 192, 192, 255);
+            } else
+            {
+                SetHighColor(11, 94, 215, 255);
+            }
             FillEllipse(BRect(BPoint(left + 1.0f + inset, top + 1.0f + inset),
                               BPoint(right - 1.0f - inset, bottom - 1.0f - inset)));
         }

@@ -297,9 +297,9 @@ void win32_container::draw_checkbox(uint_ptr hdc, const position& pos, bool chec
     apply_clip((HDC) hdc, clip);
 
     const web_color border =
-        checked ? web_color(11, 94, 215) : (disabled ? web_color(192, 192, 192) : web_color(118, 118, 118));
-    const web_color background =
-        checked ? web_color(11, 94, 215) : (disabled ? web_color(242, 242, 242) : web_color(255, 255, 255));
+        disabled ? web_color(192, 192, 192) : (checked ? web_color(11, 94, 215) : web_color(118, 118, 118));
+    const web_color background = disabled ? (checked ? web_color(192, 192, 192) : web_color(242, 242, 242))
+                                          : (checked ? web_color(11, 94, 215) : web_color(255, 255, 255));
     fill_rect((HDC) hdc, left, top, side, side, border);
     if(side > 2)
     {
@@ -317,9 +317,10 @@ void win32_container::draw_checkbox(uint_ptr hdc, const position& pos, bool chec
             const int height = y2 - y1;
             if(width > 0 && height > 0)
             {
-                HPEN    pen       = CreatePen(PS_SOLID, stroke, RGB(255, 255, 255));
-                HGDIOBJ old_pen   = SelectObject((HDC) hdc, pen);
-                POINT   points[3] = {
+                const int tick_color = disabled ? 242 : 255;
+                HPEN      pen        = CreatePen(PS_SOLID, stroke, RGB(tick_color, tick_color, tick_color));
+                HGDIOBJ   old_pen    = SelectObject((HDC) hdc, pen);
+                POINT     points[3]  = {
                     {x1,                    y1 + height * 55 / 100},
                     {x1 + width * 35 / 100, y2                    },
                     {x2,                    y1                    }
@@ -350,7 +351,7 @@ void win32_container::draw_radio(uint_ptr hdc, const position& pos, bool checked
     apply_clip((HDC) hdc, clip);
 
     const web_color border =
-        checked ? web_color(11, 94, 215) : (disabled ? web_color(192, 192, 192) : web_color(118, 118, 118));
+        disabled ? web_color(192, 192, 192) : (checked ? web_color(11, 94, 215) : web_color(118, 118, 118));
     const web_color background = disabled ? web_color(242, 242, 242) : web_color(255, 255, 255);
     fill_ellipse((HDC) hdc, left, top, side, side, border);
     if(side > 2)
@@ -361,7 +362,8 @@ void win32_container::draw_radio(uint_ptr hdc, const position& pos, bool checked
             const int inner    = side - 2;
             const int diameter = inner / 2;
             const int inset    = (inner - diameter) / 2;
-            fill_ellipse((HDC) hdc, left + 1 + inset, top + 1 + inset, diameter, diameter, web_color(11, 94, 215));
+            fill_ellipse((HDC) hdc, left + 1 + inset, top + 1 + inset, diameter, diameter,
+                         disabled ? web_color(192, 192, 192) : web_color(11, 94, 215));
         }
     }
 
