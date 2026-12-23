@@ -281,37 +281,90 @@ void win32_container::draw_combobox_marker(uint_ptr hdc, const position& pos, co
     release_clip((HDC) hdc);
 }
 
-void win32_container::draw_checkbox_marker(uint_ptr hdc, const position& pos, const web_color& color,
-                                           const litehtml::clipping* clip)
+void win32_container::draw_checkbox(uint_ptr hdc, const position& pos, bool checked, bool disabled,
+                                    const litehtml::clipping* clip)
 {
-    const int size   = std::min((int) pos.width, (int) pos.height);
-    const int stroke = std::max(1, (int) std::round(size / 7.0f));
-    const int inset  = stroke / 2 + (int) std::round(size / 8.0f);
-    const int left   = (int) pos.left() + inset;
-    const int right  = (int) pos.right() - inset;
-    const int top    = (int) pos.top() + inset;
-    const int bottom = (int) pos.bottom() - inset;
-    const int width  = right - left;
-    const int height = bottom - top;
-    if(width <= 0 || height <= 0)
+    const int side = std::min((int) pos.width, (int) pos.height);
+    if(side <= 0)
     {
         return;
     }
+    const int left   = (int) pos.left() + ((int) pos.width - side) / 2;
+    const int top    = (int) pos.top() + ((int) pos.height - side) / 2;
+    const int right  = left + side;
+    const int bottom = top + side;
 
     apply_clip((HDC) hdc, clip);
 
-    HPEN    pen     = CreatePen(PS_SOLID, stroke, RGB(color.red, color.green, color.blue));
-    HGDIOBJ old_pen = SelectObject((HDC) hdc, pen);
+    const web_color border =
+        checked ? web_color(11, 94, 215) : (disabled ? web_color(192, 192, 192) : web_color(118, 118, 118));
+    const web_color background =
+        checked ? web_color(11, 94, 215) : (disabled ? web_color(242, 242, 242) : web_color(255, 255, 255));
+    fill_rect((HDC) hdc, left, top, side, side, border);
+    if(side > 2)
+    {
+        fill_rect((HDC) hdc, left + 1, top + 1, side - 2, side - 2, background);
+        if(checked)
+        {
+            const int inner  = side - 2;
+            const int stroke = std::max(1, (int) std::round(inner / 7.0f));
+            const int inset  = stroke / 2 + (int) std::round(inner / 8.0f);
+            const int x1     = left + 1 + inset;
+            const int x2     = right - 1 - inset;
+            const int y1     = top + 1 + inset;
+            const int y2     = bottom - 1 - inset;
+            const int width  = x2 - x1;
+            const int height = y2 - y1;
+            if(width > 0 && height > 0)
+            {
+                HPEN    pen       = CreatePen(PS_SOLID, stroke, RGB(255, 255, 255));
+                HGDIOBJ old_pen   = SelectObject((HDC) hdc, pen);
+                POINT   points[3] = {
+                    {x1,                    y1 + height * 55 / 100},
+                    {x1 + width * 35 / 100, y2                    },
+                    {x2,                    y1                    }
+                };
+                Polyline((HDC) hdc, points, 3);
+                SelectObject((HDC) hdc, old_pen);
+                DeleteObject(pen);
+            }
+        }
+    }
 
-    POINT points[3] = {
-        {left,                    top + height * 55 / 100},
-        {left + width * 35 / 100, bottom                 },
-        {right,                   top                    }
-    };
-    Polyline((HDC) hdc, points, 3);
+    release_clip((HDC) hdc);
+}
 
-    SelectObject((HDC) hdc, old_pen);
-    DeleteObject(pen);
+void win32_container::draw_radio(uint_ptr hdc, const position& pos, bool checked, bool disabled,
+                                 const litehtml::clipping* clip)
+{
+    const int side = std::min((int) pos.width, (int) pos.height);
+    if(side <= 0)
+    {
+        return;
+    }
+    const int left   = (int) pos.left() + ((int) pos.width - side) / 2;
+    const int top    = (int) pos.top() + ((int) pos.height - side) / 2;
+    const int right  = left + side;
+    const int bottom = top + side;
+
+    apply_clip((HDC) hdc, clip);
+
+    const web_color border =
+        checked ? web_color(11, 94, 215) : (disabled ? web_color(192, 192, 192) : web_color(118, 118, 118));
+    const web_color background = disabled ? web_color(242, 242, 242) : web_color(255, 255, 255);
+    fill_ellipse((HDC) hdc, left, top, side, side, border);
+    if(side > 2)
+    {
+        fill_ellipse((HDC) hdc, left + 1, top + 1, side - 2, side - 2, background);
+        if(checked)
+        {
+            const int inner    = side - 2;
+            const int diameter = inner / 2;
+            const int inset    = (inner - diameter) / 2;
+            fill_ellipse((HDC) hdc, left + 1 + inset, top + 1 + inset, diameter, diameter, web_color(11, 94, 215));
+        }
+    }
+
     release_clip((HDC) hdc);
 }
 

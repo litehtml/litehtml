@@ -494,32 +494,116 @@ void LiteHtmlView::draw_combobox_marker(litehtml::uint_ptr /*hdc*/, const liteht
     StrokeLine(bottom_center, top_right);
 }
 
-void LiteHtmlView::draw_checkbox_marker(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos,
-                                        const litehtml::web_color& color, const litehtml::clipping* /*clip*/)
+void LiteHtmlView::draw_checkbox(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos, bool checked, bool disabled,
+                                 const litehtml::clipping* /*clip*/)
 {
-    const float size   = std::min(pos.width.value(), pos.height.value());
-    const float stroke = std::max(1.0f, std::round(size / 7.0f));
-    const float inset  = stroke / 2.0f + std::round(size / 8.0f);
-
-    const float left   = pos.left().value() + inset;
-    const float right  = pos.right().value() - inset;
-    const float top    = pos.top().value() + inset;
-    const float bottom = pos.bottom().value() - inset;
-    const float width  = right - left;
-    const float height = bottom - top;
-    if(width <= 0.0f || height <= 0.0f)
+    const float side = std::min(pos.width.value(), pos.height.value());
+    if(side <= 0.0f)
     {
         return;
     }
+    const float left   = pos.left().value() + (pos.width.value() - side) / 2.0f;
+    const float top    = pos.top().value() + (pos.height.value() - side) / 2.0f;
+    const float right  = left + side;
+    const float bottom = top + side;
 
-    SetPenSize(stroke);
-    SetHighColor(color.red, color.green, color.blue, color.alpha);
+    if(checked)
+    {
+        SetHighColor(11, 94, 215, 255);
+    } else if(disabled)
+    {
+        SetHighColor(192, 192, 192, 255);
+    } else
+    {
+        SetHighColor(118, 118, 118, 255);
+    }
+    FillRect(BRect(BPoint(left, top), BPoint(right, bottom)));
 
-    const BPoint start(left, top + height * 0.55f);
-    const BPoint corner(left + width * 0.35f, bottom);
-    const BPoint end(right, top);
-    StrokeLine(start, corner);
-    StrokeLine(corner, end);
+    if(side > 2.0f)
+    {
+        if(checked)
+        {
+            SetHighColor(11, 94, 215, 255);
+        } else if(disabled)
+        {
+            SetHighColor(242, 242, 242, 255);
+        } else
+        {
+            SetHighColor(255, 255, 255, 255);
+        }
+        FillRect(BRect(BPoint(left + 1.0f, top + 1.0f), BPoint(right - 1.0f, bottom - 1.0f)));
+
+        if(checked)
+        {
+            const float inner  = side - 2.0f;
+            const float stroke = std::max(1.0f, std::round(inner / 7.0f));
+            const float inset  = stroke / 2.0f + std::round(inner / 8.0f);
+            const float x1     = left + 1.0f + inset;
+            const float x2     = right - 1.0f - inset;
+            const float y1     = top + 1.0f + inset;
+            const float y2     = bottom - 1.0f - inset;
+            const float width  = x2 - x1;
+            const float height = y2 - y1;
+            if(width > 0.0f && height > 0.0f)
+            {
+                SetPenSize(stroke);
+                SetHighColor(255, 255, 255, 255);
+                const BPoint start(x1, y1 + height * 0.55f);
+                const BPoint corner(x1 + width * 0.35f, y2);
+                const BPoint end(x2, y1);
+                StrokeLine(start, corner);
+                StrokeLine(corner, end);
+            }
+        }
+    }
+}
+
+void LiteHtmlView::draw_radio(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos, bool checked, bool disabled,
+                              const litehtml::clipping* /*clip*/)
+{
+    const float side = std::min(pos.width.value(), pos.height.value());
+    if(side <= 0.0f)
+    {
+        return;
+    }
+    const float left   = pos.left().value() + (pos.width.value() - side) / 2.0f;
+    const float top    = pos.top().value() + (pos.height.value() - side) / 2.0f;
+    const float right  = left + side;
+    const float bottom = top + side;
+
+    if(checked)
+    {
+        SetHighColor(11, 94, 215, 255);
+    } else if(disabled)
+    {
+        SetHighColor(192, 192, 192, 255);
+    } else
+    {
+        SetHighColor(118, 118, 118, 255);
+    }
+    FillEllipse(BRect(BPoint(left, top), BPoint(right, bottom)));
+
+    if(side > 2.0f)
+    {
+        if(disabled)
+        {
+            SetHighColor(242, 242, 242, 255);
+        } else
+        {
+            SetHighColor(255, 255, 255, 255);
+        }
+        FillEllipse(BRect(BPoint(left + 1.0f, top + 1.0f), BPoint(right - 1.0f, bottom - 1.0f)));
+
+        if(checked)
+        {
+            const float inner    = side - 2.0f;
+            const float diameter = inner / 2.0f;
+            const float inset    = (inner - diameter) / 2.0f;
+            SetHighColor(11, 94, 215, 255);
+            FillEllipse(BRect(BPoint(left + 1.0f + inset, top + 1.0f + inset),
+                              BPoint(right - 1.0f - inset, bottom - 1.0f - inset)));
+        }
+    }
 }
 
 void LiteHtmlView::transform_text(std::string& text, litehtml::text_transform tt)

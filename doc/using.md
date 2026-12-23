@@ -507,12 +507,18 @@ and extra padding reserve the same space as Chrome's native two-pixel border are
 is 16 by 6 CSS pixels). Native painting and font rasterization remain container-dependent.
 Author styles override these defaults; button-like inputs retain their separate control rendering.
 
-Controls use `appearance: auto` by default. `auto` keeps the built-in checkbox tick, radio dot,
-combobox marker and centered-square/circular checkbox/radio painting. `appearance: none` suppresses
-those internal decorations so the control is painted only from its CSS box (background, border,
-radius and dimensions), while text, placeholders, button content, caret/selection and listbox rows
-remain and layout and intrinsic sizes are unchanged. Only `none` and `auto` are supported; legacy
-keywords are ignored, `initial`/`unset` resolve to `auto`, and `inherit` takes the parent's value.
+Controls use `appearance: auto` by default. `auto` keeps the built-in checkbox/radio painting and
+combobox marker; the container draws full checkbox/radio controls through
+[document_container::draw_checkbox](document_container.md#draw_checkbox) and
+[document_container::draw_radio](document_container.md#draw_radio), with default intrinsic sizes
+from [get_checkbox_size](document_container.md#get_checkbox_size) and
+[get_radio_size](document_container.md#get_radio_size) when CSS width/height is `auto`.
+`appearance: none` skips the native checkbox/radio callbacks and uses CSS styling instead. The
+built-in stylesheet supplies no border, background, width or height for checkbox/radio, so an
+unstyled `appearance: none` control is invisible; author border/background/width/height style the
+full CSS box. Text, placeholders, button content, caret/selection and listbox rows remain. Only
+`none` and `auto` are supported; legacy keywords are ignored, `initial`/`unset` resolve to `auto`,
+and `inherit` takes the parent's value.
 
 Controls are focused with the same navigation as links. The container receives the control through
 [document_container::on_focus_change](document_container.md#on_focus_change) with its type and
@@ -546,10 +552,12 @@ present and the value is empty. Single-line text inputs apply `text-indent` (wit
 against the content width) to their placeholder, value, selection, caret and horizontal scroll;
 `::placeholder` can override the indent used for placeholder text.
 
-The select dropdown marker and the checkbox tick are drawn by the container through
-[document_container::draw_combobox_marker](document_container.md#draw_combobox_marker) and
-[document_container::draw_checkbox_marker](document_container.md#draw_checkbox_marker), so they do
-not depend on the control font containing those glyphs.
+The select dropdown marker and the checkbox/radio controls are drawn by the container through
+[document_container::draw_combobox_marker](document_container.md#draw_combobox_marker),
+[document_container::draw_checkbox](document_container.md#draw_checkbox) and
+[document_container::draw_radio](document_container.md#draw_radio), so they do not depend on the
+control font containing those glyphs. The checkbox/radio callbacks are used only for
+`appearance: auto`; `appearance: none` leaves native controls undrawn and relies on CSS.
 
 A single-line select is a dropdown: a click calls
 [document_container::show_select_popup](document_container.md#show_select_popup). The container shows the

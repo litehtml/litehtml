@@ -233,8 +233,14 @@ namespace litehtml
 
     void el_input::set_checked(bool checked)
     {
-        m_checked = checked;
+        const bool changed = is_checked() != checked;
+        m_checked          = checked;
         set_pseudo_class(_checked_, checked);
+        if(changed)
+        {
+            // Native checkbox/radio painting depends on the checked state even without :checked styles.
+            get_document()->request_redraw();
+        }
     }
 
     bool el_input::uncheck_radio(const std::string& name)
@@ -497,30 +503,6 @@ namespace litehtml
                 side, side};
     }
 
-    position el_input::painted_content_box(render_item& ri, pixel_t x, pixel_t y) const
-    {
-        position content_box = ri.pos();
-        content_box.x       += x;
-        content_box.y       += y;
-
-        position border_box = content_box;
-        border_box += ri.get_paddings();
-        border_box += ri.get_borders();
-
-        const position paint_box = painted_border_box(border_box);
-        if(paint_box == border_box)
-        {
-            content_box.round();
-            return content_box;
-        }
-
-        position marker_box = paint_box;
-        marker_box -= ri.get_borders();
-        marker_box -= ri.get_paddings();
-        marker_box.round();
-        return marker_box;
-    }
-
     void el_input::compute_styles(bool recursive)
     {
         html_tag::compute_styles(recursive);
@@ -576,8 +558,13 @@ namespace litehtml
             break;
         case input_type::checkbox:
         case input_type::radio:
-            sz.width  = 13_px;
-            sz.height = 13_px;
+            {
+                const auto default_size = m_type == input_type::checkbox
+                                              ? get_document()->container()->get_checkbox_size()
+                                              : get_document()->container()->get_radio_size();
+                sz.width                = css().get_width().is_predefined() ? default_size.width : 0_px;
+                sz.height               = css().get_height().is_predefined() ? default_size.height : 0_px;
+            }
             break;
         case input_type::image:
             if(m_image_id)
@@ -774,39 +761,6 @@ namespace litehtml
         container->draw_text(hdc, text.c_str(), opt);
     }
 
-    void el_input::draw_checkbox(uint_ptr hdc, const position& pos, const clipping* clip_chain)
-    {
-        if(css().get_appearance() != appearance_auto || !is_checked())
-        {
-            return;
-        }
-        auto*    container = get_document()->container();
-        clipping checkbox_clipping(pos, border_radiuses{}, clip_chain, true, true,
-                                   get_document()->paint_transform_depth());
-        container->draw_checkbox_marker(hdc, pos, web_color(255, 255, 255), &checkbox_clipping);
-    }
-
-    void el_input::draw_radio(uint_ptr hdc, const position& pos, const clipping* clip_chain)
-    {
-        if(css().get_appearance() != appearance_auto || !is_checked() || pos.width <= 0_px || pos.height <= 0_px)
-        {
-            return;
-        }
-        const auto diameter = std::min(pos.width, pos.height) / 2_px;
-        const auto radius   = diameter / 2_px;
-        position dot(pos.x + (pos.width - diameter) / 2_px, pos.y + (pos.height - diameter) / 2_px, diameter, diameter);
-        background_layer layer;
-        layer.border_box               = dot;
-        layer.clip_box                 = dot;
-        layer.origin_box               = dot;
-        layer.repeat                   = background_repeat_no_repeat;
-        layer.border_radius.top_left_x = layer.border_radius.top_left_y = radius;
-        layer.border_radius.top_right_x = layer.border_radius.top_right_y = radius;
-        layer.border_radius.bottom_right_x = layer.border_radius.bottom_right_y = radius;
-        layer.border_radius.bottom_left_x = layer.border_radius.bottom_left_y = radius;
-        get_document()->container()->draw_solid_fill(hdc, layer, web_color(11, 94, 215), clip_chain);
-    }
-
     void el_input::draw_image(uint_ptr hdc, const position& pos, const std::shared_ptr<render_item>& ri,
                               const clipping* clip_chain)
     {
@@ -852,10 +806,30 @@ namespace litehtml
         case input_type::hidden:
             break;
         case input_type::checkbox:
-            draw_checkbox(hdc, painted_content_box(*ri, x, y), clip_chain);
-            break;
         case input_type::radio:
-            draw_radio(hdc, painted_content_box(*ri, x, y), clip_chain);
+            {
+                if(css().get_appearance() == appearance_auto)
+                {
+                    position border_box  = ri->pos();
+                    border_box.x        += x;
+                    border_box.y        += y;
+                    border_box          += ri->get_paddings();
+                    border_box          += ri->get_borders();
+                    border_box.round();
+
+                    clipping control_clipping(border_box, border_radiuses{}, clip_chain, true, true,
+                                              get_document()->paint_transform_depth());
+                    if(m_type == input_type::checkbox)
+                    {
+                        get_document()->container()->draw_checkbox(hdc, border_box, is_checked(), is_disabled(),
+                                                                   &control_clipping);
+                    } else
+                    {
+                        get_document()->container()->draw_radio(hdc, border_box, is_checked(), is_disabled(),
+                                                                &control_clipping);
+                    }
+                }
+            }
             break;
         case input_type::image:
             draw_image(hdc, pos, ri, clip_chain);

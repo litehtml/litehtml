@@ -67,10 +67,11 @@ namespace
             litehtml::position clip;
         };
 
-        struct checkbox_marker_event
+        struct control_draw_event
         {
-            litehtml::position  pos;
-            litehtml::web_color color;
+            litehtml::position pos;
+            bool               checked;
+            bool               disabled;
         };
 
         litehtml::position::vector                 redraws;
@@ -82,7 +83,10 @@ namespace
         std::vector<text_event>                    text_draws;
         std::vector<fill_event>                    solid_fills;
         std::vector<marker_event>                  marker_draws;
-        std::vector<checkbox_marker_event>         checkbox_markers;
+        std::vector<control_draw_event>            checkbox_draws;
+        std::vector<control_draw_event>            radio_draws;
+        litehtml::size                             checkbox_size{13, 13};
+        litehtml::size                             radio_size{13, 13};
         litehtml::element::ptr                     override_element;
         litehtml::text_control_data                override_data;
         bool                                       override_active = false;
@@ -101,7 +105,18 @@ namespace
             text_draws.clear();
             solid_fills.clear();
             marker_draws.clear();
-            checkbox_markers.clear();
+            checkbox_draws.clear();
+            radio_draws.clear();
+        }
+
+        litehtml::size get_checkbox_size() const override
+        {
+            return checkbox_size;
+        }
+
+        litehtml::size get_radio_size() const override
+        {
+            return radio_size;
         }
 
         void on_focus_change(const litehtml::element::ptr& el, const char* element_id, litehtml::control_type type,
@@ -160,10 +175,16 @@ namespace
             marker_draws.push_back({pos, clip ? clip->pos() : litehtml::position{}});
         }
 
-        void draw_checkbox_marker(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos,
-                                  const litehtml::web_color& color, const litehtml::clipping* /*clip*/) override
+        void draw_checkbox(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos, bool checked, bool disabled,
+                           const litehtml::clipping* /*clip*/) override
         {
-            checkbox_markers.push_back({pos, color});
+            checkbox_draws.push_back({pos, checked, disabled});
+        }
+
+        void draw_radio(litehtml::uint_ptr /*hdc*/, const litehtml::position& pos, bool checked, bool disabled,
+                        const litehtml::clipping* /*clip*/) override
+        {
+            radio_draws.push_back({pos, checked, disabled});
         }
     };
 
@@ -463,17 +484,29 @@ int main()
         ok &= check(container.changes.size() == 1 && container.changes.back().id == "cb" &&
                         std::get<bool>(container.changes.back().data),
                     "clicking a checkbox should report on_change with bool true");
+        ok &= check(!container.redraws.empty(),
+                    "toggling a checkbox should request a redraw without relying on :checked CSS");
 
+        container.redraws.clear();
         click_box(doc, container, cb);
         ok &= check(!matches(cb, "input:checked"), "clicking a checked checkbox should clear :checked");
         ok &= check(container.changes.size() == 2 && !std::get<bool>(container.changes.back().data),
                     "unchecking should report on_change with bool false");
+        ok &= check(!container.redraws.empty(),
+                    "unchecking a checkbox should request a redraw without relying on :checked CSS");
 
+        container.redraws.clear();
         click_box(doc, container, r1);
         ok &= check(matches(r1, "input:checked") && !matches(r2, "input:checked"), "selecting a radio should check it");
+        ok &= check(!container.redraws.empty(),
+                    "selecting a radio should request a redraw without relying on :checked CSS");
+
+        container.redraws.clear();
         click_box(doc, container, r2);
         ok &= check(!matches(r1, "input:checked") && matches(r2, "input:checked"),
                     "selecting another radio should uncheck the group");
+        ok &= check(!container.redraws.empty(),
+                    "switching radios should request a redraw without relying on :checked CSS");
 
         doc->draw(0, 0, 0, nullptr);
         ok &= check(true, "drawing checked controls should not crash");
@@ -1076,8 +1109,8 @@ int main()
                     "restoring a placeholder after scrolling must reset the scroll and keep the indent");
     }
 
-    // Checkbox and radio paint a centered square/circle of the smaller side when their CSS box
-    // is not square; markers use the same square content box.
+    // Native checkbox/radio drawing delegates the full CSS border box to the container;
+    // the container performs the centered-square/circle geometry for stretched controls.
     {
         controls_container container;
         const auto         doc = document::createFromString(
@@ -1096,77 +1129,25 @@ int main()
         container.border_draws.clear();
         doc->draw(0, 0, 0, nullptr);
 
-        const auto find_border = [&](const position& box) -> const controls_container::border_event* {
-            const auto it = std::find_if(container.border_draws.begin(), container.border_draws.end(),
-                                         [&](const controls_container::border_event& draw) { return draw.pos == box; });
-            return it == container.border_draws.end() ? nullptr : &*it;
-        };
-        const auto has_radius = [](const border_radiuses& radius, pixel_t value) {
-            return radius.top_left_x == value && radius.top_left_y == value && radius.top_right_x == value &&
-                   radius.top_right_y == value && radius.bottom_right_x == value && radius.bottom_right_y == value &&
-                   radius.bottom_left_x == value && radius.bottom_left_y == value;
+        const auto has_draw = [](const std::vector<controls_container::control_draw_event>& draws, const position& box,
+                                 bool checked, bool disabled) {
+            return std::any_of(draws.begin(), draws.end(), [&](const auto& draw) {
+                return draw.pos == box && draw.checked == checked && draw.disabled == disabled;
+            });
         };
 
-        const position cb_box(30_px, 0_px, 40_px, 40_px);
-        const position rc_box(30_px, 40_px, 40_px, 40_px);
-        const position cb2_box(30_px, 80_px, 40_px, 40_px);
-        const position rc2_box(30_px, 120_px, 40_px, 40_px);
-        const position tall_box(0_px, 190_px, 40_px, 40_px);
-        const position tallr_box(0_px, 290_px, 40_px, 40_px);
-
-        const auto* cb_border    = find_border(cb_box);
-        const auto* rc_border    = find_border(rc_box);
-        const auto* cb2_border   = find_border(cb2_box);
-        const auto* rc2_border   = find_border(rc2_box);
-        const auto* tall_border  = find_border(tall_box);
-        const auto* tallr_border = find_border(tallr_box);
-        ok &= check(container.border_draws.size() == 6 &&
-                        cb_border && rc_border && cb2_border && rc2_border && tall_border && tallr_border,
-                    "stretched checkbox/radio borders should be painted in centered square boxes");
-        ok &= check(cb_border && cb2_border && tall_border && has_radius(cb_border->borders.radius, 3_px) &&
-                        has_radius(cb2_border->borders.radius, 3_px) && has_radius(tall_border->borders.radius, 3_px),
-                    "a stretched checkbox should keep its 3px corner radius in the square paint box");
-        ok &= check(rc_border && has_radius(rc_border->borders.radius, 20_px) && tallr_border &&
-                        has_radius(tallr_border->borders.radius, 20_px),
-                    "a stretched radio should resolve its 50% radius against the square paint box");
-
-        ok &= check(container.checkbox_markers.size() == 1, "only the checked checkbox should draw a tick");
-        if(container.checkbox_markers.size() == 1)
-        {
-            const auto& marker = container.checkbox_markers.front();
-            ok &= check(marker.pos == position(31_px, 81_px, 38_px, 38_px),
-                        "the checkbox tick should be drawn in the square content box");
-            ok &= check(marker.color == web_color(255, 255, 255), "the checkbox tick should stay white");
-        }
-
-        const web_color blue(11, 94, 215);
-        size_t          blue_fills      = 0;
-        size_t          white_fills     = 0;
-        bool            saw_checked_bg  = false;
-        bool            saw_radio_dot   = false;
-        for(const auto& fill : container.solid_fills)
-        {
-            if(fill.color == blue)
-            {
-                ++blue_fills;
-                if(fill.pos == cb2_box)
-                {
-                    saw_checked_bg = true;
-                } else if(fill.pos == position(40.5_px, 130.5_px, 19_px, 19_px) &&
-                          has_radius(fill.radius, 9.5_px))
-                {
-                    saw_radio_dot = true;
-                }
-            } else if(fill.color == web_color(255, 255, 255))
-            {
-                ++white_fills;
-                ok &= check(fill.pos.width == 40_px && fill.pos.height == 40_px,
-                            "control backgrounds should be painted in the square control box");
-            }
-        }
-        ok &= check(blue_fills == 2 && saw_checked_bg && saw_radio_dot,
-                    "checked checkbox fill and radio dot should use the square paint box");
-        ok &= check(white_fills == 5, "each control with a white background should paint it once");
+        ok &= check(container.checkbox_draws.size() == 3 && container.radio_draws.size() == 3,
+                    "all auto checkbox/radio controls should ask the container to draw");
+        ok &= check(has_draw(container.checkbox_draws, position(0_px, 0_px, 100_px, 40_px), false, false) &&
+                        has_draw(container.checkbox_draws, position(0_px, 80_px, 100_px, 40_px), true, false) &&
+                        has_draw(container.checkbox_draws, position(0_px, 160_px, 40_px, 100_px), false, false),
+                    "checkbox draw callbacks should receive full CSS border boxes with checked state");
+        ok &= check(has_draw(container.radio_draws, position(0_px, 40_px, 100_px, 40_px), false, false) &&
+                        has_draw(container.radio_draws, position(0_px, 120_px, 100_px, 40_px), true, false) &&
+                        has_draw(container.radio_draws, position(0_px, 260_px, 40_px, 100_px), false, false),
+                    "radio draw callbacks should receive full CSS border boxes with checked state");
+        ok &= check(container.border_draws.empty() && container.solid_fills.empty(),
+                    "native controls should not paint CSS borders/backgrounds by default");
     }
 
     // appearance supports only none/auto, defaults to auto, and follows CSS-wide keywords.
@@ -1220,28 +1201,35 @@ int main()
                     "appearance on a non-control should not change its layout");
     }
 
-    // appearance:none suppresses internal control decorations while preserving CSS boxes,
-    // control content, and listbox rows; appearance:auto keeps the existing decorations.
+    // appearance:none suppresses native container drawing; CSS styles it, and without CSS it is invisible.
     {
         controls_container container;
         const auto         doc = document::createFromString(
             "<style>"
             "body{margin:0;font:16px/20px sans-serif}"
-            "input,select,textarea,button{display:block;margin:0;padding:0;box-sizing:border-box;"
-            "border:1px solid #000;background:#fff;color:#000;font:16px/20px sans-serif}"
-            "input[type=checkbox],input[type=radio]{width:40px;height:40px}"
+            "input:not([type=checkbox]):not([type=radio]),select,textarea,button{display:block;margin:0;padding:0;"
+            "box-sizing:border-box;border:1px solid #000;background:#fff;color:#000;font:16px/20px sans-serif}"
+            "input[type=checkbox],input[type=radio]{display:block;margin:0;width:40px;height:40px;box-sizing:border-"
+            "box}"
             ".auto{appearance:auto}"
             ".none{appearance:none}"
-            "#wide_none{width:100px;height:40px;border-radius:50%}"
+            ".boxed{border:1px solid #000;background:#fff}"
+            "#wide_none{width:100px;height:40px;border-radius:50%;border:1px solid #000;background:#fff}"
             "select{width:240px;height:32px}"
             "textarea{width:120px;height:48px}"
             "</style>"
             "<input id=cb_auto class=auto type=checkbox checked>"
-            "<input id=cb_none class=none type=checkbox checked>"
+            "<input id=cb_auto_unchecked class=auto type=checkbox>"
+            "<input id=cb_auto_disabled class=auto type=checkbox checked disabled>"
             "<input id=radio_auto class=auto type=radio checked>"
-            "<input id=radio_none class=none type=radio checked>"
-            "<input id=wide_none class=none type=checkbox checked>"
+            "<input id=radio_auto_unchecked class=auto type=radio>"
+            "<input id=radio_auto_disabled class=auto type=radio disabled>"
             "<input id=legacy style='appearance:textfield' type=checkbox checked>"
+            "<input id=cb_none class=none type=checkbox checked>"
+            "<input id=radio_none class=none type=radio checked>"
+            "<input id=cb_none_css class='none boxed' type=checkbox checked>"
+            "<input id=radio_none_css class='none boxed' type=radio checked>"
+            "<input id=wide_none class='none' type=checkbox checked>"
             "<input id=txt_none class=none value=Hello>"
             "<input id=ph_none class=none placeholder=Hint>"
             "<textarea id=ta_none class=none>Notes</textarea>"
@@ -1256,39 +1244,79 @@ int main()
         container.border_draws.clear();
         doc->draw(0, 0, 0, nullptr);
 
-        ok &= check(container.checkbox_markers.size() == 2,
-                    "appearance:none should suppress the checkbox tick while auto keeps it");
-        ok &= check(container.marker_draws.size() == 1,
-                    "appearance:none should suppress the combobox marker while auto keeps it");
-
-        size_t blue_fills = 0;
-        for(const auto& fill : container.solid_fills)
-        {
-            if(fill.color == web_color(11, 94, 215))
-            {
-                ++blue_fills;
-            }
-        }
-        ok &= check(blue_fills == 1, "appearance:none should suppress the radio dot while auto keeps it");
-
-        const auto border_box_of = [](const element::ptr& el) {
+        const auto find_border = [&](const position& box) -> const controls_container::border_event* {
+            const auto it = std::find_if(container.border_draws.begin(), container.border_draws.end(),
+                                         [&](const auto& draw) { return draw.pos == box; });
+            return it == container.border_draws.end() ? nullptr : &*it;
+        };
+        const auto has_fill = [&](const position& box) {
+            return std::any_of(container.solid_fills.begin(), container.solid_fills.end(),
+                               [&](const auto& fill) { return fill.pos == box; });
+        };
+        const auto has_control_draw = [&](const std::vector<controls_container::control_draw_event>& draws,
+                                          const element::ptr& el, bool checked, bool disabled) {
+            auto box = el->get_placement();
+            box.round();
+            return std::any_of(draws.begin(), draws.end(), [&](const auto& draw) {
+                return draw.pos == box && draw.checked == checked && draw.disabled == disabled;
+            });
+        };
+        const auto boxed_border_box = [](const element::ptr& el) {
             const auto content = el->get_placement();
             return position(content.x - 1_px, content.y - 1_px, content.width + 2_px, content.height + 2_px);
         };
-        const auto find_border = [&](const position& box) -> const controls_container::border_event* {
-            const auto it = std::find_if(container.border_draws.begin(), container.border_draws.end(),
-                                         [&](const controls_container::border_event& draw) { return draw.pos == box; });
-            return it == container.border_draws.end() ? nullptr : &*it;
-        };
-        const auto  cb_none    = doc->root()->select_one("#cb_none");
-        const auto  radio_none = doc->root()->select_one("#radio_none");
-        const auto  wide_none  = doc->root()->select_one("#wide_none");
-        const auto  sel_none   = doc->root()->select_one("#sel_none");
-        const auto  wide_box   = border_box_of(wide_none);
-        const auto* wide_bdr   = find_border(wide_box);
-        ok &= check(cb_none && radio_none && wide_none && sel_none, "appearance test controls should exist");
-        ok &= check(find_border(border_box_of(cb_none)) && find_border(border_box_of(radio_none)) && wide_bdr,
-                    "appearance:none controls should still paint their CSS borders");
+
+        const auto cb_auto              = doc->root()->select_one("#cb_auto");
+        const auto cb_auto_unchecked    = doc->root()->select_one("#cb_auto_unchecked");
+        const auto cb_auto_disabled     = doc->root()->select_one("#cb_auto_disabled");
+        const auto radio_auto           = doc->root()->select_one("#radio_auto");
+        const auto radio_auto_unchecked = doc->root()->select_one("#radio_auto_unchecked");
+        const auto radio_auto_disabled  = doc->root()->select_one("#radio_auto_disabled");
+        const auto legacy               = doc->root()->select_one("#legacy");
+        const auto cb_none              = doc->root()->select_one("#cb_none");
+        const auto radio_none           = doc->root()->select_one("#radio_none");
+        const auto cb_none_css          = doc->root()->select_one("#cb_none_css");
+        const auto radio_none_css       = doc->root()->select_one("#radio_none_css");
+        const auto wide_none            = doc->root()->select_one("#wide_none");
+        const auto sel_none             = doc->root()->select_one("#sel_none");
+        const auto sel_auto             = doc->root()->select_one("#sel_auto");
+
+        ok &= check(cb_auto && cb_auto_unchecked && cb_auto_disabled && radio_auto && radio_auto_unchecked &&
+                        radio_auto_disabled && legacy && cb_none && radio_none && cb_none_css && radio_none_css &&
+                        wide_none && sel_none && sel_auto,
+                    "appearance test controls should exist");
+
+        ok &= check(container.checkbox_draws.size() == 4 &&
+                        has_control_draw(container.checkbox_draws, cb_auto, true, false) &&
+                        has_control_draw(container.checkbox_draws, cb_auto_unchecked, false, false) &&
+                        has_control_draw(container.checkbox_draws, cb_auto_disabled, true, true) &&
+                        has_control_draw(container.checkbox_draws, legacy, true, false),
+                    "appearance:auto should draw every checkbox with its checked/disabled state");
+        ok &= check(container.radio_draws.size() == 3 &&
+                        has_control_draw(container.radio_draws, radio_auto, true, false) &&
+                        has_control_draw(container.radio_draws, radio_auto_unchecked, false, false) &&
+                        has_control_draw(container.radio_draws, radio_auto_disabled, false, true),
+                    "appearance:auto should draw every radio with its checked/disabled state");
+
+        const auto cb_none_box     = cb_none->get_placement();
+        const auto radio_none_box  = radio_none->get_placement();
+        ok                        &= check(find_border(cb_none_box) == nullptr && !has_fill(cb_none_box) &&
+                                               find_border(radio_none_box) == nullptr && !has_fill(radio_none_box),
+                                           "unstyled appearance:none checkbox/radio should be invisible");
+
+        const auto cb_css_box    = boxed_border_box(cb_none_css);
+        const auto radio_css_box = boxed_border_box(radio_none_css);
+        ok &= check(find_border(cb_css_box) && has_fill(cb_css_box) && find_border(radio_css_box) &&
+                        has_fill(radio_css_box),
+                    "appearance:none checkbox/radio should use author CSS border and background");
+        ok &= check(container.checkbox_draws.size() == 4 && container.radio_draws.size() == 3,
+                    "appearance:none controls should not invoke native container drawing");
+
+        const auto  wide_box  = boxed_border_box(wide_none);
+        const auto* wide_bdr  = find_border(wide_box);
+        ok                   &= check(wide_bdr && has_fill(wide_box) && wide_bdr->borders.left.width == 1_px &&
+                                          wide_bdr->borders.top.width == 1_px,
+                                      "appearance:none should paint the full CSS border box");
         if(wide_bdr)
         {
             const auto has_radius = [&](pixel_t x, pixel_t y) {
@@ -1300,16 +1328,8 @@ int main()
                         "appearance:none checkbox radius should resolve against the full CSS box");
         }
 
-        bool wide_white_fill = false;
-        for(const auto& fill : container.solid_fills)
-        {
-            if(fill.color == web_color(255, 255, 255) && fill.pos == wide_box)
-            {
-                wide_white_fill = true;
-            }
-        }
-        ok &= check(wide_white_fill, "appearance:none checkbox background should cover the full CSS box");
-
+        ok &= check(container.marker_draws.size() == 1,
+                    "appearance:none should suppress the combobox marker while auto keeps it");
         ok &= check(find_text_draw(container, "Hello") != nullptr,
                     "appearance:none should preserve text input value drawing");
         ok &=
@@ -1338,6 +1358,79 @@ int main()
                         "appearance:none combobox text should use the full content width without an arrow "
                         "reservation");
         }
+    }
+
+    // Built-in styles alone must leave appearance:none controls invisible.
+    {
+        controls_container container;
+        const auto         doc =
+            document::createFromString("<input id=cb style='appearance:none' type=checkbox checked>"
+                                       "<input id=r style='appearance:none' type=radio checked>"
+                                       "<input id=cb_disabled style='appearance:none' type=checkbox checked disabled>"
+                                       "<input id=r_disabled style='appearance:none' type=radio checked disabled>",
+                                       &container);
+        doc->render(800);
+        container.clear();
+        container.border_draws.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        const auto cb          = doc->root()->select_one("#cb");
+        const auto r           = doc->root()->select_one("#r");
+        const auto cb_disabled = doc->root()->select_one("#cb_disabled");
+        const auto r_disabled  = doc->root()->select_one("#r_disabled");
+        ok &= check(cb && r && cb_disabled && r_disabled, "unstyled appearance controls should exist");
+        ok &= check(container.checkbox_draws.empty() && container.radio_draws.empty(),
+                    "appearance:none should not call the native control draw callbacks");
+        ok &= check(container.border_draws.empty(), "unstyled appearance:none controls should not paint borders");
+        const auto has_fill = [&](const element::ptr& el) {
+            const auto box = el->get_placement();
+            return std::any_of(container.solid_fills.begin(), container.solid_fills.end(),
+                               [&](const auto& fill) { return fill.pos == box; });
+        };
+        ok &= check(cb && r && cb_disabled && r_disabled && !has_fill(cb) && !has_fill(r) && !has_fill(cb_disabled) &&
+                        !has_fill(r_disabled),
+                    "unstyled appearance:none controls should not paint a background");
+        ok &= check(cb && r && cb->get_placement().width == 13_px && cb->get_placement().height == 13_px &&
+                        r->get_placement().width == 13_px && r->get_placement().height == 13_px &&
+                        cb_disabled->get_placement().width == 13_px && cb_disabled->get_placement().height == 13_px &&
+                        r_disabled->get_placement().width == 13_px && r_disabled->get_placement().height == 13_px,
+                    "appearance:none should still use the default container size");
+    }
+
+    // Default checkbox/radio sizes come from the container, with per-axis CSS overrides.
+    {
+        controls_container container;
+        container.checkbox_size = {20_px, 30_px};
+        container.radio_size    = {24_px, 24_px};
+        const auto doc = document::createFromString("<style>body{margin:0}input{display:inline-block}</style>"
+                                                    "<input id=cb_default type=checkbox>"
+                                                    "<input id=cb_width style='width:50px' type=checkbox>"
+                                                    "<input id=cb_height style='height:60px' type=checkbox>"
+                                                    "<input id=cb_both style='width:70px;height:80px' type=checkbox>"
+                                                    "<input id=r_default type=radio>"
+                                                    "<input id=r_width style='width:52px' type=radio>"
+                                                    "<input id=r_height style='height:64px' type=radio>"
+                                                    "<input id=r_both style='width:74px;height:86px' type=radio>",
+                                                    &container);
+        doc->render(800);
+
+        const auto box  = [&](const char* selector) { return doc->root()->select_one(selector)->get_placement(); };
+        ok             &= check(box("#cb_default").width == 20_px && box("#cb_default").height == 30_px,
+                                "checkbox default size should come from get_checkbox_size");
+        ok             &= check(box("#cb_width").width == 50_px && box("#cb_width").height == 30_px,
+                                "CSS width should override only the checkbox default width");
+        ok             &= check(box("#cb_height").width == 20_px && box("#cb_height").height == 60_px,
+                                "CSS height should override only the checkbox default height");
+        ok             &= check(box("#cb_both").width == 70_px && box("#cb_both").height == 80_px,
+                                "CSS width/height should override both checkbox defaults");
+        ok             &= check(box("#r_default").width == 24_px && box("#r_default").height == 24_px,
+                                "radio default size should come from get_radio_size");
+        ok             &= check(box("#r_width").width == 52_px && box("#r_width").height == 24_px,
+                                "CSS width should override only the radio default width");
+        ok             &= check(box("#r_height").width == 24_px && box("#r_height").height == 64_px,
+                                "CSS height should override only the radio default height");
+        ok             &= check(box("#r_both").width == 74_px && box("#r_both").height == 86_px,
+                                "CSS width/height should override both radio defaults");
     }
 
     // Controls are sized by their CSS box: border-box sizes, min/max bounds and no

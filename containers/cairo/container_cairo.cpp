@@ -17,6 +17,44 @@
 
 using litehtml::operator""_px;
 
+namespace
+{
+    litehtml::position centered_control_box(const litehtml::position& pos)
+    {
+        const auto         side = std::min(pos.width, pos.height);
+        litehtml::position box(pos.x + (pos.width - side) / 2_px, pos.y + (pos.height - side) / 2_px, side, side);
+        box.round();
+        return box;
+    }
+
+    litehtml::position inset_control_box(const litehtml::position& box, double inset)
+    {
+        const litehtml::pixel_t value = static_cast<float>(inset);
+        return {box.x + value, box.y + value, box.width - (value + value), box.height - (value + value)};
+    }
+
+    void control_rounded_rect(cairo_t* cr, const litehtml::position& box, double radius)
+    {
+        const double left   = box.left().value();
+        const double top    = box.top().value();
+        const double right  = box.right().value();
+        const double bottom = box.bottom().value();
+        radius              = std::max(0.0, std::min(radius, std::min(right - left, bottom - top) / 2.0));
+        cairo_new_path(cr);
+        if(radius <= 0.0)
+        {
+            cairo_rectangle(cr, left, top, right - left, bottom - top);
+            return;
+        }
+        cairo_move_to(cr, left + radius, top);
+        cairo_arc(cr, right - radius, top + radius, radius, -M_PI / 2.0, 0.0);
+        cairo_arc(cr, right - radius, bottom - radius, radius, 0.0, M_PI / 2.0);
+        cairo_arc(cr, left + radius, bottom - radius, radius, M_PI / 2.0, M_PI);
+        cairo_arc(cr, left + radius, top + radius, radius, M_PI, 3.0 * M_PI / 2.0);
+        cairo_close_path(cr);
+    }
+} // namespace
+
 container_cairo::~container_cairo()
 {
     for(auto& item : m_svg_images)
@@ -133,8 +171,8 @@ void container_cairo::draw_combobox_marker(litehtml::uint_ptr hdc, const litehtm
     cairo_restore(cr);
 }
 
-void container_cairo::draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
-                                           const litehtml::web_color& color, const litehtml::clipping* clip)
+void container_cairo::draw_checkbox(litehtml::uint_ptr hdc, const litehtml::position& pos, bool checked, bool disabled,
+                                    const litehtml::clipping* clip)
 {
     auto* cr = reinterpret_cast<cairo_t*>(hdc);
     if(!cr || pos.width <= 0_px || pos.height <= 0_px)
@@ -142,32 +180,119 @@ void container_cairo::draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtm
         return;
     }
 
-    const double size   = std::min(static_cast<double>(pos.width), static_cast<double>(pos.height));
-    const double stroke = std::max(1.0, std::round(size / 7.0));
-    const double inset  = stroke / 2.0 + std::round(size / 8.0);
-    const double left   = static_cast<double>(pos.left()) + inset;
-    const double right  = static_cast<double>(pos.right()) - inset;
-    const double top    = static_cast<double>(pos.top()) + inset;
-    const double bottom = static_cast<double>(pos.bottom()) - inset;
-    const double width  = right - left;
-    const double height = bottom - top;
-    if(width <= 0.0 || height <= 0.0)
+    const litehtml::position box  = centered_control_box(pos);
+    const double             side = box.width.value();
+    if(side <= 0.0)
     {
         return;
     }
 
+    const litehtml::web_color white(255, 255, 255);
+    const litehtml::web_color blue(11, 94, 215);
+    const litehtml::web_color gray(118, 118, 118);
+    const litehtml::web_color disabled_bg(242, 242, 242);
+    const litehtml::web_color disabled_border(192, 192, 192);
+    const litehtml::web_color background = checked ? blue : (disabled ? disabled_bg : white);
+    const litehtml::web_color border     = checked ? blue : (disabled ? disabled_border : gray);
+    const double              radius     = std::min(3.0, side / 2.0);
+
     cairo_save(cr);
     apply_clip(cr, clip);
 
-    set_color(cr, color);
-    cairo_set_line_width(cr, stroke);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+    control_rounded_rect(cr, box, radius);
+    set_color(cr, background);
+    cairo_fill(cr);
 
-    cairo_move_to(cr, left, top + height * 0.55);
-    cairo_line_to(cr, left + width * 0.35, bottom);
-    cairo_line_to(cr, right, top);
-    cairo_stroke(cr);
+    if(side > 1.0)
+    {
+        const litehtml::position stroke_box = inset_control_box(box, 0.5);
+        control_rounded_rect(cr, stroke_box, std::max(0.0, radius - 0.5));
+        set_color(cr, border);
+        cairo_set_line_width(cr, 1.0);
+        cairo_stroke(cr);
+    }
+
+    if(checked)
+    {
+        const litehtml::position inner = inset_control_box(box, 1.0);
+        const double             size  = std::min(inner.width.value(), inner.height.value());
+        if(size > 0.0)
+        {
+            const double stroke = std::max(1.0, std::round(size / 7.0));
+            const double inset  = stroke / 2.0 + std::round(size / 8.0);
+            const double left   = inner.left().value() + inset;
+            const double right  = inner.right().value() - inset;
+            const double top    = inner.top().value() + inset;
+            const double bottom = inner.bottom().value() - inset;
+            const double width  = right - left;
+            const double height = bottom - top;
+            if(width > 0.0 && height > 0.0)
+            {
+                set_color(cr, white);
+                cairo_set_line_width(cr, stroke);
+                cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+                cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+                cairo_move_to(cr, left, top + height * 0.55);
+                cairo_line_to(cr, left + width * 0.35, bottom);
+                cairo_line_to(cr, right, top);
+                cairo_stroke(cr);
+            }
+        }
+    }
+
+    cairo_restore(cr);
+}
+
+void container_cairo::draw_radio(litehtml::uint_ptr hdc, const litehtml::position& pos, bool checked, bool disabled,
+                                 const litehtml::clipping* clip)
+{
+    auto* cr = reinterpret_cast<cairo_t*>(hdc);
+    if(!cr || pos.width <= 0_px || pos.height <= 0_px)
+    {
+        return;
+    }
+
+    const litehtml::position box  = centered_control_box(pos);
+    const double             side = box.width.value();
+    if(side <= 0.0)
+    {
+        return;
+    }
+
+    const litehtml::web_color white(255, 255, 255);
+    const litehtml::web_color blue(11, 94, 215);
+    const litehtml::web_color gray(118, 118, 118);
+    const litehtml::web_color disabled_bg(242, 242, 242);
+    const litehtml::web_color disabled_border(192, 192, 192);
+    const litehtml::web_color background = disabled ? disabled_bg : white;
+    const litehtml::web_color border     = checked ? blue : (disabled ? disabled_border : gray);
+
+    cairo_save(cr);
+    apply_clip(cr, clip);
+
+    control_rounded_rect(cr, box, side / 2.0);
+    set_color(cr, background);
+    cairo_fill(cr);
+
+    if(side > 1.0)
+    {
+        const litehtml::position stroke_box = inset_control_box(box, 0.5);
+        control_rounded_rect(cr, stroke_box, (side - 1.0) / 2.0);
+        set_color(cr, border);
+        cairo_set_line_width(cr, 1.0);
+        cairo_stroke(cr);
+    }
+
+    if(checked && side > 2.0)
+    {
+        const litehtml::position inner    = inset_control_box(box, 1.0);
+        const auto               diameter = std::min(inner.width, inner.height) / 2_px;
+        const litehtml::position dot(inner.x + (inner.width - diameter) / 2_px,
+                                     inner.y + (inner.height - diameter) / 2_px, diameter, diameter);
+        control_rounded_rect(cr, dot, diameter.value() / 2.0);
+        set_color(cr, blue);
+        cairo_fill(cr);
+    }
 
     cairo_restore(cr);
 }

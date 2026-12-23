@@ -162,9 +162,27 @@ namespace litehtml
         // Draw the dropdown marker of a one-line select (a down-pointing chevron) inside pos.
         virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
                                           const litehtml::web_color& color, const litehtml::clipping* clip) = 0;
-        // Draw the check mark of a checked checkbox inside pos.
-        virtual void draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
-                                          const litehtml::web_color& color, const litehtml::clipping* clip) = 0;
+        // Draw a checkbox control inside pos. pos is the control's CSS border box; when the
+        // control is stretched, the container must center a square of the smaller side inside
+        // pos before painting. Called only when the checkbox computes to appearance:auto.
+        virtual void draw_checkbox(litehtml::uint_ptr hdc, const litehtml::position& pos, bool checked, bool disabled,
+                                   const litehtml::clipping* clip) = 0;
+        // Draw a radio control inside pos. pos is the control's CSS border box; when the
+        // control is stretched, the container must center a circle of the smaller side inside
+        // pos before painting. Called only when the radio computes to appearance:auto.
+        virtual void draw_radio(litehtml::uint_ptr hdc, const litehtml::position& pos, bool checked, bool disabled,
+                                const litehtml::clipping* clip) = 0;
+
+        // Default intrinsic sizes used for checkbox/radio controls when their CSS width/height
+        // is auto. Containers may override these to match their platform theme.
+        virtual litehtml::size get_checkbox_size() const
+        {
+            return {13_px, 13_px};
+        }
+        virtual litehtml::size get_radio_size() const
+        {
+            return {13_px, 13_px};
+        }
 
         virtual void set_caption(const char* caption)                                                       = 0;
         virtual void set_base_url(const char* base_url)                                                     = 0;

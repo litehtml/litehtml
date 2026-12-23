@@ -43,8 +43,12 @@ public:
     virtual void                pop_transform(litehtml::uint_ptr hdc) {}
     virtual void                draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
                                                      const litehtml::web_color& color, const litehtml::clipping* clip) = 0;
-    virtual void                draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
-                                                     const litehtml::web_color& color, const litehtml::clipping* clip) = 0;
+    virtual void                draw_checkbox(litehtml::uint_ptr hdc, const litehtml::position& pos, bool checked,
+                                              bool disabled, const litehtml::clipping* clip) = 0;
+    virtual void                draw_radio(litehtml::uint_ptr hdc, const litehtml::position& pos, bool checked,
+                                           bool disabled, const litehtml::clipping* clip) = 0;
+    virtual litehtml::size      get_checkbox_size() const;
+    virtual litehtml::size      get_radio_size() const;
 
     virtual void                set_caption(const char* caption) = 0;
     virtual void                set_base_url(const char* base_url) = 0;
@@ -171,8 +175,11 @@ when the container supports the corresponding feature.
   - [on_change](#on_change)
   - [on_submit](#on_submit)
   - [show_select_popup](#show_select_popup)
+  - [get_checkbox_size](#get_checkbox_size)
+  - [get_radio_size](#get_radio_size)
+  - [draw_checkbox](#draw_checkbox)
+  - [draw_radio](#draw_radio)
   - [draw_combobox_marker](#draw_combobox_marker)
-  - [draw_checkbox_marker](#draw_checkbox_marker)
 
 
 ### create_font
@@ -1043,9 +1050,10 @@ Interactive descendants are not allowed by the HTML specification, but a button 
 contains them is still laid out rather than rejected.
 
 The callbacks below have default implementations, so existing containers keep working. A container
-that supports form controls should implement them. The control markers are drawn by the container
-through [draw_combobox_marker](#draw_combobox_marker) and [draw_checkbox_marker](#draw_checkbox_marker),
-which are required.
+that supports form controls should implement them. The select combobox marker and the full native
+checkbox/radio controls are drawn by the container through [draw_combobox_marker](#draw_combobox_marker),
+[draw_checkbox](#draw_checkbox) and [draw_radio](#draw_radio), which are required. Checkbox/radio draw
+callbacks are called only for `appearance: auto`; `appearance: none` uses CSS styling instead.
 
 ```cpp
 struct text_control_data
@@ -1135,6 +1143,45 @@ container applies the chosen item by calling `document::update_focused` with the
 Listbox selects (`multiple` or `size > 1`) are drawn and selected inline by litehtml; they do not call this
 function.
 
+### get_checkbox_size
+```cpp
+virtual litehtml::size get_checkbox_size() const;
+```
+Returns the default intrinsic size of a checkbox when its CSS width/height is `auto`. The default
+implementation returns `{13_px, 13_px}`. A CSS-defined width or height overrides the corresponding
+default dimension independently.
+
+### get_radio_size
+```cpp
+virtual litehtml::size get_radio_size() const;
+```
+Returns the default intrinsic size of a radio when its CSS width/height is `auto`. The default
+implementation returns `{13_px, 13_px}`. A CSS-defined width or height overrides the corresponding
+default dimension independently.
+
+### draw_checkbox
+```cpp
+virtual void draw_checkbox(litehtml::uint_ptr hdc, const litehtml::position& pos,
+                           bool checked, bool disabled, const litehtml::clipping* clip);
+```
+Draws the complete checkbox control for an `appearance: auto` input. `pos` is the control's CSS
+border box; when it is not square, the container must center a square of the smaller side inside
+`pos` before painting (matching native control painting). `checked` and `disabled` carry the
+control state. Do not draw a checkbox for `appearance: none`; litehtml does not call this callback
+then, and the control is styled entirely through CSS. Keep the painting inside `pos` and honour
+`clip`.
+
+### draw_radio
+```cpp
+virtual void draw_radio(litehtml::uint_ptr hdc, const litehtml::position& pos,
+                        bool checked, bool disabled, const litehtml::clipping* clip);
+```
+Draws the complete radio control for an `appearance: auto` input. `pos` is the control's CSS
+border box; when it is not square, the container must center a circle of the smaller side inside
+`pos` before painting. `checked` and `disabled` carry the control state. As with
+[draw_checkbox](#draw_checkbox), it is not called for `appearance: none`, and the whole control is
+painted inside `pos` honouring `clip`.
+
 ### draw_combobox_marker
 ```cpp
 virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
@@ -1147,20 +1194,6 @@ marker rectangle is anchored to the select's padding-box right edge and centred 
 independent of author padding. Draw the marker as a shape, not as a font glyph: the control font
 may not contain the arrow character. Keep the stroke inside `pos` (inset the path by half of the
 stroke width) and honour `clip`.
-
-### draw_checkbox_marker
-```cpp
-virtual void draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
-                                  const litehtml::web_color& color, const litehtml::clipping* clip);
-```
-Draw the check mark of a checked checkbox inside `pos` using `color`. litehtml calls it after
-drawing the checkbox background and borders. For a checkbox whose border box is not square, litehtml
-paints the control box as a square of the smaller side centred in the border box (matching browsers'
-native control painting), and `pos` is the corresponding content box, so size and centre the tick
-from `pos`. It is not called when the checkbox computes to `appearance: none`; the checkbox then
-paints its background, borders and radius against the full CSS border box (the radio dot is also
-suppressed, and radios paint against their full CSS border box). As with the combobox marker, draw
-a shape instead of a font glyph, keep the stroke inside `pos`, and honour `clip`.
 
 ### Updating a control from the container
 

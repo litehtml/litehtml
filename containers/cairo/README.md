@@ -2,11 +2,11 @@
 
 `litehtml_container_cairo` is a reference implementation of part of the
 `litehtml::document_container` interface using Cairo. It draws backgrounds,
-gradients, borders, images and list markers, composites the layers created by
-the CSS `opacity` property, and applies CSS `mask`/`mask-*` masks, but it does
-not draw or measure text. The `container_cairo` class is abstract: an
-application must provide font and text callbacks as well as the remaining
-host-specific callbacks.
+gradients, borders, images, list markers, checkboxes and radios, composites the
+layers created by the CSS `opacity` property, and applies CSS `mask`/`mask-*`
+masks, but it does not draw or measure text. The `container_cairo` class is
+abstract: an application must provide font and text callbacks as well as the
+remaining host-specific callbacks.
 
 For Pango-based font measurement and text drawing, use the
 [`container_cairo_pango`](../cairo_pango/container_cairo_pango.h) extension

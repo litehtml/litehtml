@@ -40,10 +40,8 @@ class grid_test_container : public litehtml::document_container
                               const litehtml::clipping*) override
     {
     }
-    void draw_checkbox_marker(litehtml::uint_ptr, const litehtml::position&, const litehtml::web_color&,
-                              const litehtml::clipping*) override
-    {
-    }
+    void draw_checkbox(litehtml::uint_ptr, const litehtml::position&, bool, bool, const litehtml::clipping*) override {}
+    void draw_radio(litehtml::uint_ptr, const litehtml::position&, bool, bool, const litehtml::clipping*) override {}
     litehtml::uint_ptr load_image(const std::string&, const std::string&, bool) override
     {
         return 0;

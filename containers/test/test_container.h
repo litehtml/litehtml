@@ -45,7 +45,8 @@ class test_container : public document_container
                       const clipping* clip) override;
     void draw_list_marker(uint_ptr hdc, const list_marker& marker, const clipping* clip) override;
     void draw_combobox_marker(uint_ptr hdc, const position& pos, const web_color& color, const clipping* clip) override;
-    void draw_checkbox_marker(uint_ptr hdc, const position& pos, const web_color& color, const clipping* clip) override;
+    void draw_checkbox(uint_ptr hdc, const position& pos, bool checked, bool disabled, const clipping* clip) override;
+    void draw_radio(uint_ptr hdc, const position& pos, bool checked, bool disabled, const clipping* clip) override;
     element::ptr create_element(const char* /*tag_name*/, const string_map& /*attributes*/,
                                 const document::ptr& /*doc*/) override
     {

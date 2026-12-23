@@ -51,8 +51,10 @@ class LiteHtmlView : public BView, public litehtml::document_container
                                   const litehtml::clipping* clip) override;
     virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
                                       const litehtml::web_color& color, const litehtml::clipping* clip) override;
-    virtual void draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::position& pos,
-                                      const litehtml::web_color& color, const litehtml::clipping* clip) override;
+    virtual void draw_checkbox(litehtml::uint_ptr hdc, const litehtml::position& pos, bool checked, bool disabled,
+                               const litehtml::clipping* clip) override;
+    virtual void draw_radio(litehtml::uint_ptr hdc, const litehtml::position& pos, bool checked, bool disabled,
+                            const litehtml::clipping* clip) override;
     virtual std::shared_ptr<litehtml::element> create_element(const char* tag_name, const std::string& attributes,
                                                               const std::shared_ptr<litehtml::document>& doc) override;
     virtual void                               get_media_features(litehtml::media_features& media) const override;

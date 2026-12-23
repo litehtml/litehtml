@@ -1249,17 +1249,22 @@ Tests: [css21/cursor-002.htm](https://github.com/litehtml/litehtml-tests/blob/ma
 
 #### `appearance`
 ✅ Supported — `none` and `auto` (initial value `auto`). The property is not inherited
-and applies to all elements, but only form controls have a rendering effect. It is
-paint-only: layout and intrinsic sizes are unchanged.
+and applies to all elements, but only form controls have a rendering effect. It does not
+change CSS layout except through the default control sizes described below.
 
-- `auto` keeps the built-in control rendering: the checkbox tick and radio dot, the
-  combobox dropdown marker, and the centered-square/circular paint boxes used when a
-  checkbox or radio is stretched.
-- `none` suppresses those internal decorations and paints the control's full CSS border
-  box (background, border, border radius and dimensions). Control content remains:
-  input/textarea text and placeholders, caret and selection, button labels/content, and
-  listbox rows and selection. A dropdown select still draws its selected label, using
-  the full content width without reserving marker space.
+- `auto` keeps native control rendering: the container draws the full checkbox/radio
+  through `document_container::draw_checkbox` / `draw_radio`, the combobox dropdown
+  marker is drawn as before, and stretched checkbox/radio boxes paint a centered
+  square/circle of the smaller side. Default checkbox/radio intrinsic sizes come from
+  `document_container::get_checkbox_size` / `get_radio_size` (13px by default) when CSS
+  width/height is `auto`; a CSS-defined dimension overrides the corresponding default.
+- `none` skips the native checkbox/radio callbacks entirely and uses CSS styling on the
+  full CSS border box (background, border, border radius and dimensions). The built-in
+  stylesheet specifies no border, background-color, width or height for checkbox/radio,
+  so an unstyled `appearance: none` checkbox or radio is invisible until CSS styles it.
+  Control content remains: input/textarea text and placeholders, caret and selection,
+  button labels/content, and listbox rows and selection. A dropdown select still draws
+  its selected label, using the full content width without reserving marker space.
 - Only `none` and `auto` are valid. Legacy keywords (`textfield`, `checkbox`, `radio`,
   `button`, `menulist`, `textarea`, etc.) are invalid declarations and are ignored, so an
   earlier valid declaration or the initial `auto` value remains in effect. `inherit`

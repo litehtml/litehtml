@@ -476,7 +476,7 @@ input[type="hidden"] {
 	display: none;
 }
 
-input {
+input:where(:not([type="checkbox"]):not([type="radio"])) {
 	appearance: auto;
 	width: 20ch;
 	height: auto;
@@ -511,12 +511,8 @@ textarea::placeholder {
 input[type="checkbox"],
 input[type="radio"] {
 	box-sizing: border-box;
-	width: 13px;
-	height: 13px;
 	padding: 0;
 	margin: 0 3px 0 0;
-	border: 1px solid #767676;
-	background-color: #fff;
 	cursor: pointer;
 }
 
@@ -528,15 +524,6 @@ input[type="checkbox"] {
 input[type="radio"] {
 	appearance: auto;
 	border-radius: 50%;
-}
-
-input[type="checkbox"]:checked {
-	border-color: #0b5ed7;
-	background-color: #0b5ed7;
-}
-
-input[type="radio"]:checked {
-	border-color: #0b5ed7;
 }
 
 input[type="button"],
@@ -619,7 +606,7 @@ select {
 	cursor: default;
 }
 
-input:disabled,
+input:disabled:where(:not([type="checkbox"]):not([type="radio"])),
 textarea:disabled,
 select:disabled {
 	color: #999;

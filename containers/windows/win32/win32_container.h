@@ -73,8 +73,10 @@ class win32_container : public litehtml::document_container
 
     void draw_combobox_marker(uint_ptr hdc, const litehtml::position& pos, const litehtml::web_color& color,
                               const litehtml::clipping* clip) override;
-    void draw_checkbox_marker(uint_ptr hdc, const litehtml::position& pos, const litehtml::web_color& color,
-                              const litehtml::clipping* clip) override;
+    void draw_checkbox(uint_ptr hdc, const litehtml::position& pos, bool checked, bool disabled,
+                       const litehtml::clipping* clip) override;
+    void draw_radio(uint_ptr hdc, const litehtml::position& pos, bool checked, bool disabled,
+                    const litehtml::clipping* clip) override;
     litehtml::element::ptr create_element(const char* tag_name, const std::string& attributes,
                                           const litehtml::document::ptr& doc) override;
     void                   get_media_features(litehtml::media_features& media) const override;

@@ -271,31 +271,80 @@ void test_container::draw_combobox_marker(uint_ptr hdc, const position& pos, con
                   position(pos.right() - inset, pos.top() + inset));
 }
 
-void test_container::draw_checkbox_marker(uint_ptr hdc, const position& pos, const web_color& color,
-                                          const clipping* /*clip*/)
+void test_container::draw_checkbox(uint_ptr hdc, const position& pos, bool checked, bool disabled,
+                                   const clipping* /*clip*/)
 {
-    auto& cvs = *(canvas*) hdc;
-
-    const float size   = std::min(pos.width.value(), pos.height.value());
-    const float stroke = std::max(1.0f, std::round(size / 7.0f));
-    const float inset  = stroke / 2.0f + std::round(size / 8.0f);
-    const float left   = pos.left() + inset;
-    const float right  = pos.right() - inset;
-    const float top    = pos.top() + inset;
-    const float bottom = pos.bottom() - inset;
-    const float width  = right - left;
-    const float height = bottom - top;
-    if(width <= 0.0f || height <= 0.0f)
+    auto&          cvs  = *(canvas*) hdc;
+    const auto     side = std::min(pos.width, pos.height);
+    const position box(pos.x + (pos.width - side) / 2_px, pos.y + (pos.height - side) / 2_px, side, side);
+    if(box.width <= 0_px || box.height <= 0_px)
     {
         return;
     }
 
-    cvs.set_line_width(stroke);
-    cvs.line_cap  = circle;
-    cvs.line_join = rounded;
-    cvs.set_color(stroke_style, color.red / 255.0f, color.green / 255.0f, color.blue / 255.0f, color.alpha / 255.0f);
-    stroke_marker(cvs, position(left, top + height * 0.55f), position(left + width * 0.35f, bottom),
-                  position(right, top));
+    const color background =
+        checked ? color(11, 94, 215, 255) : (disabled ? color(242, 242, 242, 255) : color(255, 255, 255, 255));
+    const color border =
+        checked ? color(11, 94, 215, 255) : (disabled ? color(192, 192, 192, 255) : color(118, 118, 118, 255));
+
+    fill_rect(cvs, box, border);
+    if(box.width > 2_px && box.height > 2_px)
+    {
+        const position inner_box(box.x + 1_px, box.y + 1_px, box.width - 2_px, box.height - 2_px);
+        fill_rect(cvs, inner_box, background);
+
+        if(checked)
+        {
+            const float size   = std::min(inner_box.width.value(), inner_box.height.value());
+            const float stroke = std::max(1.0f, std::round(size / 7.0f));
+            const float inset  = stroke / 2.0f + std::round(size / 8.0f);
+            const float left   = inner_box.left() + inset;
+            const float right  = inner_box.right() - inset;
+            const float top    = inner_box.top() + inset;
+            const float bottom = inner_box.bottom() - inset;
+            const float width  = right - left;
+            const float height = bottom - top;
+            if(width > 0.0f && height > 0.0f)
+            {
+                cvs.set_line_width(stroke);
+                cvs.line_cap  = circle;
+                cvs.line_join = rounded;
+                cvs.set_color(stroke_style, 1.0f, 1.0f, 1.0f, 1.0f);
+                stroke_marker(cvs, position(left, top + height * 0.55f, 0_px, 0_px),
+                              position(left + width * 0.35f, bottom, 0_px, 0_px), position(right, top, 0_px, 0_px));
+            }
+        }
+    }
+}
+
+void test_container::draw_radio(uint_ptr hdc, const position& pos, bool checked, bool disabled,
+                                const clipping* /*clip*/)
+{
+    auto&          cvs  = *(canvas*) hdc;
+    const auto     side = std::min(pos.width, pos.height);
+    const position box(pos.x + (pos.width - side) / 2_px, pos.y + (pos.height - side) / 2_px, side, side);
+    if(box.width <= 0_px || box.height <= 0_px)
+    {
+        return;
+    }
+
+    const color background = disabled ? color(242, 242, 242, 255) : color(255, 255, 255, 255);
+    const color border =
+        checked ? color(11, 94, 215, 255) : (disabled ? color(192, 192, 192, 255) : color(118, 118, 118, 255));
+
+    fill_circle(cvs, box, border);
+    if(box.width > 2_px && box.height > 2_px)
+    {
+        const position inner_box(box.x + 1_px, box.y + 1_px, box.width - 2_px, box.height - 2_px);
+        fill_circle(cvs, inner_box, background);
+        if(checked)
+        {
+            const auto     diameter = std::min(inner_box.width, inner_box.height) / 2_px;
+            const position dot(inner_box.x + (inner_box.width - diameter) / 2_px,
+                               inner_box.y + (inner_box.height - diameter) / 2_px, diameter, diameter);
+            fill_circle(cvs, dot, color(11, 94, 215, 255));
+        }
+    }
 }
 
 string getdir(string filename)
