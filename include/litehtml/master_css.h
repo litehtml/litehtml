@@ -477,7 +477,7 @@ input[type="hidden"] {
 }
 
 input {
-	appearance: textfield;
+	appearance: auto;
 	width: 20ch;
 	height: auto;
 	padding: 0 2px;
@@ -492,7 +492,7 @@ input[type="text"],
 input[type="password"],
 input[type="search"],
 input[type="number"] {
-	appearance: textfield;
+	appearance: auto;
 	width: 20ch;
 	height: auto;
 	padding: 0 2px;
@@ -521,12 +521,12 @@ input[type="radio"] {
 }
 
 input[type="checkbox"] {
-	appearance: checkbox;
+	appearance: auto;
 	border-radius: 3px;
 }
 
 input[type="radio"] {
-	appearance: radio;
+	appearance: auto;
 	border-radius: 50%;
 }
 
@@ -542,7 +542,7 @@ input[type="radio"]:checked {
 input[type="button"],
 input[type="submit"],
 input[type="reset"] {
-	appearance: button;
+	appearance: auto;
 	box-sizing: border-box;
 	width: auto;
 	height: auto;
@@ -561,7 +561,7 @@ input[type="reset"]:hover {
 }
 
 button {
-	appearance: button;
+	appearance: auto;
 	box-sizing: border-box;
 	width: auto;
 	height: auto;
@@ -594,7 +594,7 @@ input[type="image"] {
 }
 
 textarea {
-	appearance: textarea;
+	appearance: auto;
 	box-sizing: border-box;
 	width: 20ch;
 	height: 3.7em;
@@ -608,7 +608,7 @@ textarea {
 }
 
 select {
-	appearance: menulist;
+	appearance: auto;
 	box-sizing: border-box;
 	height: auto;
 	padding: 0 2px;

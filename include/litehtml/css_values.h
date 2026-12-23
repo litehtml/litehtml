@@ -658,29 +658,14 @@ namespace litehtml
 
     // ==========================================================
     // CSS Property: appearance
+    // https://drafts.csswg.org/css-ui-4/#appearance-switching
     // ==========================================================
-    inline constexpr auto appearance_strings = split_css_values<17>(
-        "none;auto;menulist-button;textfield;button;checkbox;listbox;menulist;meter;progress-bar;push-button;radio;"
-        "searchfield;slider-horizontal;square-button;textarea");
+    inline constexpr auto appearance_strings = split_css_values<2>("none;auto");
 
     enum appearance
     {
         appearance_none,
         appearance_auto,
-        appearance_menulist_button,
-        appearance_textfield,
-        appearance_button,
-        appearance_checkbox,
-        appearance_listbox,
-        appearance_menulist,
-        appearance_meter,
-        appearance_progress_bar,
-        appearance_push_button,
-        appearance_radio,
-        appearance_searchfield,
-        appearance_slider_horizontal,
-        appearance_square_button,
-        appearance_textarea,
     };
 
     // ==========================================================

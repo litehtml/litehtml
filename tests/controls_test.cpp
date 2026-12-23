@@ -1169,6 +1169,177 @@ int main()
         ok &= check(white_fills == 5, "each control with a white background should paint it once");
     }
 
+    // appearance supports only none/auto, defaults to auto, and follows CSS-wide keywords.
+    {
+        controls_container container;
+        const auto         doc =
+            document::createFromString("<style>"
+                                       "body{margin:0}"
+                                       "#none{appearance:none}"
+                                       "#auto{appearance:auto}"
+                                       "#legacy{appearance:checkbox}"
+                                       "#none_then_legacy{appearance:none;appearance:textfield}"
+                                       "#legacy_then_none{appearance:textfield;appearance:none}"
+                                       "#parent{appearance:none}"
+                                       "#inherit{appearance:inherit}"
+                                       "#initial{appearance:initial}"
+                                       "#unset{appearance:unset}"
+                                       "</style>"
+                                       "<input id=default type=checkbox>"
+                                       "<input id=none type=checkbox>"
+                                       "<input id=auto type=checkbox>"
+                                       "<input id=legacy type=checkbox>"
+                                       "<input id=none_then_legacy type=checkbox>"
+                                       "<input id=legacy_then_none type=checkbox>"
+                                       "<div id=parent>"
+                                       "<input id=inherit type=checkbox>"
+                                       "<input id=initial type=checkbox>"
+                                       "<input id=unset type=checkbox>"
+                                       "</div>"
+                                       "<div id=noncontrol style='appearance:none;width:37px;height:19px'></div>",
+                                       &container);
+        doc->render(800);
+        const auto appearance_of = [&](const char* selector) {
+            return doc->root()->select_one(selector)->css().get_appearance();
+        };
+        ok &= check(appearance_of("#default") == appearance_auto, "appearance should default to auto");
+        ok &= check(appearance_of("#none") == appearance_none, "appearance:none should be parsed");
+        ok &= check(appearance_of("#auto") == appearance_auto, "appearance:auto should be parsed");
+        ok &= check(appearance_of("#legacy") == appearance_auto, "legacy appearance keywords should be ignored");
+        ok &= check(appearance_of("#none_then_legacy") == appearance_none,
+                    "an invalid legacy appearance value should not override an earlier valid value");
+        ok &= check(appearance_of("#legacy_then_none") == appearance_none,
+                    "a valid appearance value after an ignored legacy value should apply");
+        ok &= check(appearance_of("#inherit") == appearance_none,
+                    "appearance:inherit should take the parent's computed value");
+        ok &= check(appearance_of("#initial") == appearance_auto && appearance_of("#unset") == appearance_auto,
+                    "appearance:initial and unset should reset to auto");
+        const auto noncontrol = doc->root()->select_one("#noncontrol");
+        ok &= check(noncontrol && noncontrol->css().get_appearance() == appearance_none &&
+                        noncontrol->get_placement().width == 37_px && noncontrol->get_placement().height == 19_px,
+                    "appearance on a non-control should not change its layout");
+    }
+
+    // appearance:none suppresses internal control decorations while preserving CSS boxes,
+    // control content, and listbox rows; appearance:auto keeps the existing decorations.
+    {
+        controls_container container;
+        const auto         doc = document::createFromString(
+            "<style>"
+            "body{margin:0;font:16px/20px sans-serif}"
+            "input,select,textarea,button{display:block;margin:0;padding:0;box-sizing:border-box;"
+            "border:1px solid #000;background:#fff;color:#000;font:16px/20px sans-serif}"
+            "input[type=checkbox],input[type=radio]{width:40px;height:40px}"
+            ".auto{appearance:auto}"
+            ".none{appearance:none}"
+            "#wide_none{width:100px;height:40px;border-radius:50%}"
+            "select{width:240px;height:32px}"
+            "textarea{width:120px;height:48px}"
+            "</style>"
+            "<input id=cb_auto class=auto type=checkbox checked>"
+            "<input id=cb_none class=none type=checkbox checked>"
+            "<input id=radio_auto class=auto type=radio checked>"
+            "<input id=radio_none class=none type=radio checked>"
+            "<input id=wide_none class=none type=checkbox checked>"
+            "<input id=legacy style='appearance:textfield' type=checkbox checked>"
+            "<input id=txt_none class=none value=Hello>"
+            "<input id=ph_none class=none placeholder=Hint>"
+            "<textarea id=ta_none class=none>Notes</textarea>"
+            "<button id=btn_none class=none>Action</button>"
+            "<select id=sel_none class=none><option>One</option><option selected>Selected</option></select>"
+            "<select id=sel_auto class=auto><option>One</option><option selected>Selected</option></select>"
+            "<select id=list_none class=none multiple size=2><option selected>Alpha</option>"
+            "<option>Beta</option></select>",
+            &container);
+        doc->render(800);
+        container.clear();
+        container.border_draws.clear();
+        doc->draw(0, 0, 0, nullptr);
+
+        ok &= check(container.checkbox_markers.size() == 2,
+                    "appearance:none should suppress the checkbox tick while auto keeps it");
+        ok &= check(container.marker_draws.size() == 1,
+                    "appearance:none should suppress the combobox marker while auto keeps it");
+
+        size_t blue_fills = 0;
+        for(const auto& fill : container.solid_fills)
+        {
+            if(fill.color == web_color(11, 94, 215))
+            {
+                ++blue_fills;
+            }
+        }
+        ok &= check(blue_fills == 1, "appearance:none should suppress the radio dot while auto keeps it");
+
+        const auto border_box_of = [](const element::ptr& el) {
+            const auto content = el->get_placement();
+            return position(content.x - 1_px, content.y - 1_px, content.width + 2_px, content.height + 2_px);
+        };
+        const auto find_border = [&](const position& box) -> const controls_container::border_event* {
+            const auto it = std::find_if(container.border_draws.begin(), container.border_draws.end(),
+                                         [&](const controls_container::border_event& draw) { return draw.pos == box; });
+            return it == container.border_draws.end() ? nullptr : &*it;
+        };
+        const auto  cb_none    = doc->root()->select_one("#cb_none");
+        const auto  radio_none = doc->root()->select_one("#radio_none");
+        const auto  wide_none  = doc->root()->select_one("#wide_none");
+        const auto  sel_none   = doc->root()->select_one("#sel_none");
+        const auto  wide_box   = border_box_of(wide_none);
+        const auto* wide_bdr   = find_border(wide_box);
+        ok &= check(cb_none && radio_none && wide_none && sel_none, "appearance test controls should exist");
+        ok &= check(find_border(border_box_of(cb_none)) && find_border(border_box_of(radio_none)) && wide_bdr,
+                    "appearance:none controls should still paint their CSS borders");
+        if(wide_bdr)
+        {
+            const auto has_radius = [&](pixel_t x, pixel_t y) {
+                const auto& r = wide_bdr->borders.radius;
+                return r.top_left_x == x && r.top_left_y == y && r.top_right_x == x && r.top_right_y == y &&
+                       r.bottom_right_x == x && r.bottom_right_y == y && r.bottom_left_x == x && r.bottom_left_y == y;
+            };
+            ok &= check(has_radius(50_px, 20_px),
+                        "appearance:none checkbox radius should resolve against the full CSS box");
+        }
+
+        bool wide_white_fill = false;
+        for(const auto& fill : container.solid_fills)
+        {
+            if(fill.color == web_color(255, 255, 255) && fill.pos == wide_box)
+            {
+                wide_white_fill = true;
+            }
+        }
+        ok &= check(wide_white_fill, "appearance:none checkbox background should cover the full CSS box");
+
+        ok &= check(find_text_draw(container, "Hello") != nullptr,
+                    "appearance:none should preserve text input value drawing");
+        ok &=
+            check(find_text_draw(container, "Hint") != nullptr, "appearance:none should preserve placeholder drawing");
+        ok &= check(find_text_draw(container, "Notes") != nullptr,
+                    "appearance:none should preserve textarea text drawing");
+        ok &= check(find_text_draw(container, "Action") != nullptr,
+                    "appearance:none should preserve button content drawing");
+        ok &= check(find_text_draw(container, "Alpha") != nullptr && find_text_draw(container, "Beta") != nullptr,
+                    "appearance:none should preserve listbox option rows");
+
+        std::vector<pixel_t> selected_widths;
+        for(const auto& draw : container.text_draws)
+        {
+            if(draw.text == "Selected")
+            {
+                selected_widths.push_back(draw.pos.width);
+            }
+        }
+        ok &= check(selected_widths.size() == 2, "both auto and none comboboxes should draw the selected label");
+        if(selected_widths.size() == 2)
+        {
+            const auto full_width   = std::max(selected_widths[0], selected_widths[1]);
+            const auto narrow_width = std::min(selected_widths[0], selected_widths[1]);
+            ok &= check(sel_none && full_width == sel_none->get_placement().width && full_width - narrow_width == 22_px,
+                        "appearance:none combobox text should use the full content width without an arrow "
+                        "reservation");
+        }
+    }
+
     // Controls are sized by their CSS box: border-box sizes, min/max bounds and no
     // aspect-ratio coupling between width and height.
     {

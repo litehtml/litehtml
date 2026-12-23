@@ -194,7 +194,7 @@ No-quirks and limited-quirks modes are unaffected.
 | `quotes` | ✅ | `auto` / `none` / `[<string> <string>]+` (inherited) | quotes tests |
 | `counter-reset` / `counter-increment` | ✅ | — | ~240 |
 | `cursor` | ⚠️ | any | ~10 |
-| `appearance` | ❌ | 16 | 0 |
+| `appearance` | ✅ | `auto` (initial), `none` | appearance tests |
 | `container-type` | ❌ | 4, parsed but unused (no container queries) | — |
 
 Properties **not recognized at all** (silently ignored by the parser): `letter-spacing`, `word-spacing`,
@@ -1248,11 +1248,25 @@ static render, so it cannot be verified via PNG. Support depends entirely on the
 Tests: [css21/cursor-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/cursor-002.htm).
 
 #### `appearance`
-❌ Not supported — all values (`none`, `auto`, `button`, `checkbox`, `radio`, `textfield`,
-`menulist`, `listbox`, `meter`, `progress-bar`, `push-button`, `searchfield`,
-`slider-horizontal`, `square-button`, `textarea`, `menulist-button`) are parsed but never
-consumed, so they have no effect on rendering (verified: identical output with/without
-`appearance`).
+✅ Supported — `none` and `auto` (initial value `auto`). The property is not inherited
+and applies to all elements, but only form controls have a rendering effect. It is
+paint-only: layout and intrinsic sizes are unchanged.
+
+- `auto` keeps the built-in control rendering: the checkbox tick and radio dot, the
+  combobox dropdown marker, and the centered-square/circular paint boxes used when a
+  checkbox or radio is stretched.
+- `none` suppresses those internal decorations and paints the control's full CSS border
+  box (background, border, border radius and dimensions). Control content remains:
+  input/textarea text and placeholders, caret and selection, button labels/content, and
+  listbox rows and selection. A dropdown select still draws its selected label, using
+  the full content width without reserving marker space.
+- Only `none` and `auto` are valid. Legacy keywords (`textfield`, `checkbox`, `radio`,
+  `button`, `menulist`, `textarea`, etc.) are invalid declarations and are ignored, so an
+  earlier valid declaration or the initial `auto` value remains in effect. `inherit`
+  takes the parent's computed value; `initial` and `unset` resolve to `auto`.
+
+Tests: [appearance/controls.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/appearance/controls.htm),
+[appearance/values.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/appearance/values.htm).
 
 #### `object-fit`
 

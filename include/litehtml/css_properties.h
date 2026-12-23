@@ -53,7 +53,7 @@ namespace litehtml
         // resolve the static position of out-of-flow boxes in inline formatting contexts.
         style_display    m_display_before_blockification = display_inline;
         visibility       m_visibility  = visibility_visible;
-        appearance       m_appearance  = appearance_none;
+        appearance       m_appearance  = appearance_auto;
         box_sizing       m_box_sizing  = box_sizing_content_box;
         std::optional<int> m_z_index; // nullopt means auto
         float            m_opacity     = 1.0f;

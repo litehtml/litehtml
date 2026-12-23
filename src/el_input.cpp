@@ -488,7 +488,7 @@ namespace litehtml
 
     position el_input::painted_border_box(const position& border_box) const
     {
-        if(m_type != input_type::checkbox && m_type != input_type::radio)
+        if(css().get_appearance() != appearance_auto || (m_type != input_type::checkbox && m_type != input_type::radio))
         {
             return border_box;
         }
@@ -776,7 +776,7 @@ namespace litehtml
 
     void el_input::draw_checkbox(uint_ptr hdc, const position& pos, const clipping* clip_chain)
     {
-        if(!is_checked())
+        if(css().get_appearance() != appearance_auto || !is_checked())
         {
             return;
         }
@@ -788,7 +788,7 @@ namespace litehtml
 
     void el_input::draw_radio(uint_ptr hdc, const position& pos, const clipping* clip_chain)
     {
-        if(!is_checked() || pos.width <= 0_px || pos.height <= 0_px)
+        if(css().get_appearance() != appearance_auto || !is_checked() || pos.width <= 0_px || pos.height <= 0_px)
         {
             return;
         }

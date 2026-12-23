@@ -507,6 +507,13 @@ and extra padding reserve the same space as Chrome's native two-pixel border are
 is 16 by 6 CSS pixels). Native painting and font rasterization remain container-dependent.
 Author styles override these defaults; button-like inputs retain their separate control rendering.
 
+Controls use `appearance: auto` by default. `auto` keeps the built-in checkbox tick, radio dot,
+combobox marker and centered-square/circular checkbox/radio painting. `appearance: none` suppresses
+those internal decorations so the control is painted only from its CSS box (background, border,
+radius and dimensions), while text, placeholders, button content, caret/selection and listbox rows
+remain and layout and intrinsic sizes are unchanged. Only `none` and `auto` are supported; legacy
+keywords are ignored, `initial`/`unset` resolve to `auto`, and `inherit` takes the parent's value.
+
 Controls are focused with the same navigation as links. The container receives the control through
 [document_container::on_focus_change](document_container.md#on_focus_change) with its type and
 current data.

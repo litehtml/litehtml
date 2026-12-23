@@ -683,13 +683,14 @@ namespace litehtml
             return;
         }
 
-        auto       container = get_document()->container();
-        auto       font      = css().get_font();
-        const auto line_h    = select_line_height(*this);
-        const auto arrow_w   = line_h > 0_px ? line_h : pixel_t(12);
-        const auto text      = selected_text();
+        auto       container   = get_document()->container();
+        auto       font        = css().get_font();
+        const auto line_h      = select_line_height(*this);
+        const bool show_marker = css().get_appearance() == appearance_auto;
+        const auto arrow_w     = show_marker ? (line_h > 0_px ? line_h : pixel_t(12)) : 0_px;
+        const auto text        = selected_text();
         position   text_pos(pos.x, pos.y + std::max(0_px, (pos.height - line_h) / 2_px),
-                            std::max(0_px, pos.width - arrow_w - 2_px), line_h);
+                            show_marker ? std::max(0_px, pos.width - arrow_w - 2_px) : pos.width, line_h);
 
         clipping select_clipping(pos, border_radiuses{}, clip_chain, true, true,
                                  get_document()->paint_transform_depth());
@@ -703,16 +704,20 @@ namespace litehtml
             container->draw_text(hdc, text.c_str(), opt);
         }
 
-        // The marker is drawn by the container, so it does not depend on the control font having
-        // the arrow glyph. Like Chrome, it ignores padding: it is anchored to the padding-box
-        // right edge and centred in the border box.
-        const auto marker_w = std::max(6_px, arrow_w / 2_px);
-        const auto marker_h = std::max(4_px, arrow_w / 3_px);
-        position   marker_pos(padding_box.right() - arrow_w - 2_px + std::max(0_px, (arrow_w - marker_w) / 2_px),
-                              border_box.y + std::max(0_px, (border_box.height - marker_h) / 2_px), marker_w, marker_h);
-        clipping   marker_clipping(padding_box, border_radiuses{}, clip_chain, true, true,
-                                   get_document()->paint_transform_depth());
-        container->draw_combobox_marker(hdc, marker_pos, css().get_color(), &marker_clipping);
+        if(show_marker)
+        {
+            // The marker is drawn by the container, so it does not depend on the control font having
+            // the arrow glyph. Like Chrome, it ignores padding: it is anchored to the padding-box
+            // right edge and centred in the border box.
+            const auto marker_w = std::max(6_px, arrow_w / 2_px);
+            const auto marker_h = std::max(4_px, arrow_w / 3_px);
+            position   marker_pos(padding_box.right() - arrow_w - 2_px + std::max(0_px, (arrow_w - marker_w) / 2_px),
+                                  border_box.y + std::max(0_px, (border_box.height - marker_h) / 2_px), marker_w,
+                                  marker_h);
+            clipping   marker_clipping(padding_box, border_radiuses{}, clip_chain, true, true,
+                                       get_document()->paint_transform_depth());
+            container->draw_combobox_marker(hdc, marker_pos, css().get_color(), &marker_clipping);
+        }
     }
 
     std::shared_ptr<render_item> el_select::create_render_item(const std::shared_ptr<render_item>& parent_ri)

@@ -882,12 +882,21 @@ namespace litehtml
             return;
             //  =============================  SINGLE KEYWORD  =============================
 
+        case _appearance_:
+            if(ident == "initial" || ident == "unset")
+            {
+                add_parsed_property(name, property_value(static_cast<int>(appearance_auto), important));
+            } else if(auto index = m_valid_values.at(name).value_index(ident); index.has_value())
+            {
+                add_parsed_property(name, property_value(*index, important));
+            }
+            break;
+
         case _display_:
         case _visibility_:
         case _position_:
         case _float_:
         case _clear_:
-        case _appearance_:
         case _box_sizing_:
         case _box_decoration_break_:
         case _direction_:

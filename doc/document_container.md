@@ -1141,10 +1141,12 @@ virtual void draw_combobox_marker(litehtml::uint_ptr hdc, const litehtml::positi
                                   const litehtml::web_color& color, const litehtml::clipping* clip);
 ```
 Draw the dropdown marker of a one-line select (a down-pointing chevron) inside `pos` using `color`.
-litehtml calls it after drawing the control background, borders and text. The marker rectangle is
-anchored to the select's padding-box right edge and centred in its border box, independent of author
-padding. Draw the marker as a shape, not as a font glyph: the control font may not contain the arrow
-character. Keep the stroke inside `pos` (inset the path by half of the stroke width) and honour `clip`.
+litehtml calls it after drawing the control background, borders and text. It is not called when
+the select computes to `appearance: none`; the selected text then uses the full content width. The
+marker rectangle is anchored to the select's padding-box right edge and centred in its border box,
+independent of author padding. Draw the marker as a shape, not as a font glyph: the control font
+may not contain the arrow character. Keep the stroke inside `pos` (inset the path by half of the
+stroke width) and honour `clip`.
 
 ### draw_checkbox_marker
 ```cpp
@@ -1152,11 +1154,13 @@ virtual void draw_checkbox_marker(litehtml::uint_ptr hdc, const litehtml::positi
                                   const litehtml::web_color& color, const litehtml::clipping* clip);
 ```
 Draw the check mark of a checked checkbox inside `pos` using `color`. litehtml calls it after
-drawing the checkbox background and borders. For a checkbox whose border box is not square litehtml
+drawing the checkbox background and borders. For a checkbox whose border box is not square, litehtml
 paints the control box as a square of the smaller side centred in the border box (matching browsers'
 native control painting), and `pos` is the corresponding content box, so size and centre the tick
-from `pos`. As with the combobox marker, draw a shape instead of a font glyph, keep the stroke
-inside `pos`, and honour `clip`.
+from `pos`. It is not called when the checkbox computes to `appearance: none`; the checkbox then
+paints its background, borders and radius against the full CSS border box (the radio dot is also
+suppressed, and radios paint against their full CSS border box). As with the combobox marker, draw
+a shape instead of a font glyph, keep the stroke inside `pos`, and honour `clip`.
 
 ### Updating a control from the container
 
