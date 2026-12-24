@@ -1762,8 +1762,75 @@ namespace litehtml
             const litehtml::position placement  = ri.get_placement();
             litehtml::position       ret        = box;
             ret.x                              += placement.x - ri.pos().x;
-            ret.y                              += placement.y - ri.pos().y;
+            ret.y                               += placement.y - ri.pos().y;
             return ret;
+        }
+
+        // Builds the clip chain for an element's overlay scrollbars in hdc coordinates. The walk
+        // from the root to the element mirrors draw_children() so positioned elements inherit the
+        // same containing-block clipping boundaries as their content.
+        const litehtml::clipping* build_scrollbar_clipping(litehtml::render_item& target, litehtml::pixel_t x,
+                                                           litehtml::pixel_t y, const litehtml::position* clip,
+                                                           std::vector<litehtml::clipping>& storage)
+        {
+            std::vector<litehtml::render_item*> path;
+            for(auto current = &target; current; current = current->parent().get())
+            {
+                path.push_back(current);
+            }
+            std::reverse(path.begin(), path.end());
+
+            storage.clear();
+            storage.reserve(path.size() + 1);
+            const litehtml::clipping* base = nullptr;
+            if(clip)
+            {
+                storage.emplace_back(*clip, litehtml::border_radiuses{}, nullptr, true, true, 0);
+                base = &storage.back();
+            }
+
+            const litehtml::clipping* chain_cur   = base;
+            const litehtml::clipping* chain_abs   = base;
+            const litehtml::clipping* chain_fixed = base;
+
+            for(size_t i = 0; i + 1 < path.size(); ++i)
+            {
+                auto*                   item      = path[i];
+                const auto              placement = item->get_placement();
+                const litehtml::pixel_t origin_x  = placement.x - item->pos().x + x;
+                const litehtml::pixel_t origin_y  = placement.y - item->pos().y + y;
+
+                const litehtml::clipping* child_cur = chain_cur;
+                if(item->clips_overflow_x() || item->clips_overflow_y())
+                {
+                    storage.emplace_back();
+                    child_cur = item->make_children_clipping(origin_x, origin_y, chain_cur, storage.back());
+                }
+                const litehtml::clipping* child_abs   = item->children_abs_clipping(child_cur, chain_abs);
+                const litehtml::clipping* child_fixed = item->has_transform() ? child_cur : chain_fixed;
+
+                auto*                     child          = path[i + 1];
+                const auto                child_pos      = child->css().get_position();
+                const bool                viewport_fixed = child->is_viewport_fixed();
+                const litehtml::clipping* draw_clipping =
+                    child_pos == litehtml::element_position_fixed
+                        ? (viewport_fixed ? base : child_fixed)
+                        : (child_pos == litehtml::element_position_absolute ? child_abs : child_cur);
+                chain_cur   = viewport_fixed ? base : draw_clipping;
+                chain_abs   = viewport_fixed ? base : child_abs;
+                chain_fixed = child_fixed;
+            }
+
+            auto*                   target_item = path.back();
+            const auto              placement   = target_item->get_placement();
+            const litehtml::pixel_t origin_x    = placement.x - target_item->pos().x + x;
+            const litehtml::pixel_t origin_y    = placement.y - target_item->pos().y + y;
+            if(target_item->clips_overflow_x() || target_item->clips_overflow_y())
+            {
+                storage.emplace_back();
+                return target_item->make_children_clipping(origin_x, origin_y, chain_cur, storage.back());
+            }
+            return chain_cur;
         }
     } // namespace
 
@@ -1985,15 +2052,10 @@ namespace litehtml
                                     : m_scrollbar_default && m_scrollbar_vertical == vertical;
         };
 
-        // The document clip is in the coordinate space of hdc; wrap it into the clipping chain the
-        // container expects.
-        clipping        doc_clipping;
-        const clipping* drawing_clip = nullptr;
-        if(clip)
-        {
-            doc_clipping = clipping(*clip, border_radiuses{}, nullptr, true, true, 0);
-            drawing_clip = &doc_clipping;
-        }
+        // The document clip is in the coordinate space of hdc. Build the ancestor overflow clips
+        // on top of it so the bars stay inside every scrollport that clips this element.
+        std::vector<clipping> clipping_storage;
+        const clipping*       drawing_clip = build_scrollbar_clipping(*ri, x, y, clip, clipping_storage);
 
         const auto draw_one = [&](bool vertical) {
             const bool    default_bar = is_default_bar(vertical);

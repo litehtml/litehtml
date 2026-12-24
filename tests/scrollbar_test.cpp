@@ -17,28 +17,31 @@ namespace
 
     struct drawn_bar
     {
-        litehtml::scrollbar_type type;
-        litehtml::position       pos;
-        litehtml::position       thumb;
+        litehtml::scrollbar_type        type;
+        litehtml::position              pos;
+        litehtml::position              thumb;
+        std::vector<litehtml::position> clips;
     };
 
     class scrollbar_container : public grid_test_container
     {
       public:
-        std::vector<drawn_bar> bars;
+        std::vector<drawn_bar>                               bars;
         const std::function<void(const litehtml::position&)> redraw = [](const litehtml::position&) {};
 
         void draw_scrollbar(litehtml::uint_ptr /*hdc*/, litehtml::scrollbar_type type, const litehtml::position& pos,
                             const litehtml::position& thumb_pos, const litehtml::web_color& /*color_track*/,
-                            const litehtml::web_color& /*color_thumb*/, const litehtml::clipping* /*clip*/) override
+                            const litehtml::web_color& /*color_thumb*/, const litehtml::clipping* clip) override
         {
-            bars.push_back({type, pos, thumb_pos});
+            bars.push_back({type, pos, thumb_pos, {}});
+            litehtml::clipping::apply(
+                clip, [this](const litehtml::clipping& region) { bars.back().clips.push_back(region.pos()); });
         }
 
-        void draw(const litehtml::document::ptr& doc)
+        void draw(const litehtml::document::ptr& doc, const litehtml::position* clip = nullptr)
         {
             bars.clear();
-            doc->draw(0, 0, 0, nullptr);
+            doc->draw(0, 0, 0, clip);
         }
 
         const drawn_bar* find(litehtml::scrollbar_type type) const
@@ -75,13 +78,16 @@ int main()
     doc->on_mouse_over(50, 40, 50, 40, container.redraw);
     container.draw(doc);
     const auto* content_vthin = container.find(scrollbar_vertical_thin);
-    const auto* content_hthin = container.find(scrollbar_horizontal_thin);
-    ok &= check(container.bars.size() == 2 && content_vthin && content_hthin,
-                "hovering the content should show both bars as thin");
+    const auto* content_hthin  = container.find(scrollbar_horizontal_thin);
+    ok                        &= check(container.bars.size() == 2 && content_vthin && content_hthin,
+                                       "hovering the content should show both bars as thin");
     if(content_vthin && content_hthin)
     {
+        const std::vector<position> scrollport_only{position(0, 0, 200, 100)};
         ok &= check(content_vthin->pos.width == 4_px && content_hthin->pos.height == 4_px,
                     "thin bars should use the thin width on their own axis");
+        ok &= check(content_vthin->clips == scrollport_only && content_hthin->clips == scrollport_only,
+                    "hovered scrollbars should be clipped to the scrollport padding box");
     }
 
     // The pointer on the vertical strip makes only the vertical bar default.
@@ -127,6 +133,64 @@ int main()
     doc->on_mouse_leave(container.redraw);
     container.draw(doc);
     ok &= check(container.bars.empty(), "leaving the document should hide both bars");
+
+    {
+        scrollbar_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}#outer{width:200px;height:100px;overflow:auto}"
+            "#spacer{height:60px}#inner{width:150px;height:150px;overflow:auto}"
+            "#content{width:300px;height:400px}</style>"
+            "<div id=outer><div id=spacer></div><div id=inner><div id=content></div></div></div>",
+            &container);
+        doc->render(800);
+        doc->on_mouse_over(20, 70, 20, 70, container.redraw);
+        container.draw(doc);
+        const auto* vertical = container.find(scrollbar_vertical_thin);
+        ok &= check(vertical &&
+                        vertical->clips == std::vector<position>{position(0, 60, 150, 150), position(0, 0, 200, 100)},
+                    "a nested scrollbar should be clipped by the scrollport and ancestor overflow");
+
+        const position doc_clip(0, 0, 300, 150);
+        container.draw(doc, &doc_clip);
+        vertical  = container.find(scrollbar_vertical_thin);
+        ok       &= check(vertical && vertical->clips == std::vector<position>{position(0, 60, 150, 150),
+                                                                               position(0, 0, 200, 100), doc_clip},
+                          "the document clip should remain outermost in the scrollbar clipping chain");
+    }
+
+    {
+        scrollbar_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}#outer{position:relative;width:200px;height:100px;overflow:hidden}"
+            "#between{width:180px;height:90px;overflow:hidden}"
+            "#scroller{position:absolute;left:10px;top:10px;width:100px;height:80px;overflow:auto}"
+            "#content{width:200px;height:200px}</style>"
+            "<div id=outer><div id=between><div id=scroller><div id=content></div></div></div></div>",
+            &container);
+        doc->render(800);
+        doc->on_mouse_over(20, 20, 20, 20, container.redraw);
+        container.draw(doc);
+        const auto* vertical = container.find(scrollbar_vertical_thin);
+        ok &= check(vertical &&
+                        vertical->clips == std::vector<position>{position(10, 10, 100, 80), position(0, 0, 200, 100)},
+                    "an absolute scroll container should skip clips below its containing block");
+    }
+
+    {
+        scrollbar_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}#outer{width:200px;height:100px;overflow:hidden}"
+            "#scroller{position:fixed;left:10px;top:10px;width:100px;height:80px;overflow:auto}"
+            "#content{width:200px;height:200px}</style>"
+            "<div id=outer><div id=scroller><div id=content></div></div></div>",
+            &container);
+        doc->render(800);
+        doc->on_mouse_over(20, 20, 20, 20, container.redraw);
+        container.draw(doc);
+        const auto* vertical  = container.find(scrollbar_vertical_thin);
+        ok                   &= check(vertical && vertical->clips == std::vector<position>{position(10, 10, 100, 80)},
+                                      "a viewport-fixed scroll container should ignore ancestor overflow clips");
+    }
 
     return ok ? 0 : 1;
 }

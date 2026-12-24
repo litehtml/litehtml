@@ -606,7 +606,7 @@ enum scrollbar_type
 * `pos` - the track strip rectangle along the edge of the scrollport (the right edge for vertical bars, the left edge of RTL boxes; the bottom edge for horizontal bars).
 * `thumb_pos` - the thumb rectangle inside `pos`.
 * `color_track`, `color_thumb` - the `scrollbar-color` colors of the element.
-* `clip` - the clipping chain to honour, may be `nullptr`.
+* `clip` - the clipping chain to honour, may be `nullptr`. It contains the document clip (when one was passed to `document::draw()`) followed by every ancestor overflow clip that applies to the scroll container and the scrollport's own clip, in the coordinate space of `hdc`. Apply every node of the chain as described under [clipping](#clipping).
 
 The thin types must draw only `thumb_pos`; the other types draw the `pos` track with `color_track` and
 then `thumb_pos` with `color_thumb` on top of it. The reference Cairo container fills `pos` as a plain
