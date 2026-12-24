@@ -11,6 +11,64 @@
 
 using litehtml::operator""_px;
 
+namespace
+{
+    // Finds where the ray from the outer sharp border corner (p0) through the inner sharp padding corner (p1)
+    // cuts the ellipse centered at (cx, cy) with radii (rx, ry) and returns its parameter angle.
+    bool seam_arc_angle(double p0x, double p0y, double p1x, double p1y, double cx, double cy, double rx, double ry,
+                        double& angle)
+    {
+        if(rx <= 0.0 || ry <= 0.0)
+        {
+            return false;
+        }
+        const double dx = p1x - p0x;
+        const double dy = p1y - p0y;
+        const double ox = p0x - cx;
+        const double oy = p0y - cy;
+        const double a  = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+        if(a <= 0.0)
+        {
+            return false;
+        }
+        const double b    = 2.0 * ((ox * dx) / (rx * rx) + (oy * dy) / (ry * ry));
+        const double c    = (ox * ox) / (rx * rx) + (oy * oy) / (ry * ry) - 1.0;
+        double       disc = b * b - 4.0 * a * c;
+        if(disc < 0.0)
+        {
+            // A tangent ray (an adjacent border of width 0) can lose the exact zero to rounding.
+            if(disc < -1e-12 * (b * b + 4.0 * a * std::abs(c) + 1.0))
+            {
+                return false;
+            }
+            disc = 0.0;
+        }
+        const double root = std::sqrt(disc);
+        double       t    = (-b - root) / (2.0 * a);
+        if(t < 0.0)
+        {
+            t = (-b + root) / (2.0 * a);
+        }
+        if(t < 0.0)
+        {
+            return false;
+        }
+        angle = std::atan2(((p0y + t * dy) - cy) / ry, ((p0x + t * dx) - cx) / rx);
+        return true;
+    }
+
+    // Maps an atan2 result into [0, 2π) for the arc sweeps that start at π.
+    double normalize_arc_angle(double angle)
+    {
+        angle = std::fmod(angle, 2.0 * M_PI);
+        if(angle < 0.0)
+        {
+            angle += 2.0 * M_PI;
+        }
+        return angle;
+    }
+} // namespace
+
 void cairo::add_path_arc(cairo_t* cr, double x, double y, double rx, double ry, double a1, double a2, bool neg)
 {
     if(rx > 0 && ry > 0)
@@ -48,18 +106,44 @@ void cairo::border::draw_border()
 {
     cairo_save(cr);
 
+    const double left_value   = left.value();
+    const double top_value    = top.value();
+    const double bottom_value = bottom.value();
+    const double width        = border_width.value();
+
     if(radius_top_x != 0_px && radius_top_y != 0_px)
     {
-        double start_angle = M_PI;
-        double end_angle =
-            start_angle +
-            M_PI / 2.0 / ((static_cast<double>(top_border_width) / static_cast<double>(border_width)) + 1.0);
+        const double center_x = left + radius_top_x;
+        const double center_y = top + radius_top_y;
+        const double outer_rx = radius_top_x.value();
+        const double outer_ry = radius_top_y.value();
+        // If either inner radius clamps to zero the CSS inner corner is sharp at the padding corner.
+        const double inner_rx = std::max(0.0, static_cast<double>(radius_top_x - border_width));
+        const double inner_ry = std::max(0.0, static_cast<double>(radius_top_y - top_border_width));
 
-        add_path_arc(cr, left + radius_top_x, top + radius_top_y, radius_top_x - border_width,
-                     radius_top_y - border_width + (border_width - top_border_width), start_angle, end_angle, false);
+        double outer_angle = M_PI + M_PI / 4.0;
+        if(seam_arc_angle(left_value, top_value, left_value + width, top_value + top_border_width.value(), center_x,
+                          center_y, outer_rx, outer_ry, outer_angle))
+        {
+            outer_angle = normalize_arc_angle(outer_angle);
+        }
 
-        add_path_arc(cr, left + radius_top_x, top + radius_top_y, radius_top_x, radius_top_y, end_angle, start_angle,
-                     true);
+        if(inner_rx > 0.0 && inner_ry > 0.0)
+        {
+            double inner_angle = outer_angle;
+            if(seam_arc_angle(left_value, top_value, left_value + width, top_value + top_border_width.value(), center_x,
+                              center_y, inner_rx, inner_ry, inner_angle))
+            {
+                inner_angle = normalize_arc_angle(inner_angle);
+            }
+            add_path_arc(cr, center_x, center_y, inner_rx, inner_ry, M_PI, inner_angle, false);
+        } else
+        {
+            cairo_move_to(cr, left_value + width, top_value + top_border_width.value());
+            cairo_line_to(cr, center_x + outer_rx * std::cos(outer_angle), center_y + outer_ry * std::sin(outer_angle));
+        }
+
+        add_path_arc(cr, center_x, center_y, outer_rx, outer_ry, outer_angle, M_PI, true);
     } else
     {
         cairo_move_to(cr, left + border_width, top + top_border_width);
@@ -68,52 +152,83 @@ void cairo::border::draw_border()
 
     if(radius_bottom_x != 0_px && radius_bottom_y != 0_px)
     {
+        const double center_x = left + radius_bottom_x;
+        const double center_y = bottom - radius_bottom_y;
+        const double outer_rx = radius_bottom_x.value();
+        const double outer_ry = radius_bottom_y.value();
+        const double inner_rx = std::max(0.0, static_cast<double>(radius_bottom_x - border_width));
+        const double inner_ry = std::max(0.0, static_cast<double>(radius_bottom_y - bottom_border_width));
+
         cairo_line_to(cr, left, bottom - radius_bottom_y);
 
-        double end_angle = M_PI;
-        double start_angle =
-            end_angle -
-            M_PI / 2.0 / ((static_cast<double>(bottom_border_width) / static_cast<double>(border_width)) + 1.0);
+        double outer_angle = M_PI - M_PI / 4.0;
+        if(seam_arc_angle(left_value, bottom_value, left_value + width, bottom_value - bottom_border_width.value(),
+                          center_x, center_y, outer_rx, outer_ry, outer_angle))
+        {
+            outer_angle = normalize_arc_angle(outer_angle);
+        }
+        add_path_arc(cr, center_x, center_y, outer_rx, outer_ry, M_PI, outer_angle, true);
 
-        add_path_arc(cr, left + radius_bottom_x, bottom - radius_bottom_y, radius_bottom_x, radius_bottom_y, end_angle,
-                     start_angle, true);
-
-        add_path_arc(cr, left + radius_bottom_x, bottom - radius_bottom_y, radius_bottom_x - border_width,
-                     radius_bottom_y - border_width + (border_width - bottom_border_width), start_angle, end_angle,
-                     false);
+        if(inner_rx > 0.0 && inner_ry > 0.0)
+        {
+            double inner_angle = outer_angle;
+            if(seam_arc_angle(left_value, bottom_value, left_value + width, bottom_value - bottom_border_width.value(),
+                              center_x, center_y, inner_rx, inner_ry, inner_angle))
+            {
+                inner_angle = normalize_arc_angle(inner_angle);
+            }
+            add_path_arc(cr, center_x, center_y, inner_rx, inner_ry, inner_angle, M_PI, false);
+        } else
+        {
+            cairo_line_to(cr, left_value + width, bottom_value - bottom_border_width.value());
+        }
     } else
     {
         cairo_line_to(cr, left, bottom);
         cairo_line_to(cr, left + border_width, bottom - bottom_border_width);
     }
-    cairo_clip(cr);
-
-    switch(style)
+    // A rounded corner next to a border of a different width widens the band past this side's stroke,
+    // so fill the exact border region instead of clipping a uniform stroke.
+    const bool exact_fill =
+        style == litehtml::border_style_solid &&
+        ((radius_top_x != 0_px && radius_top_y != 0_px && top_border_width != border_width) ||
+         (radius_bottom_x != 0_px && radius_bottom_y != 0_px && bottom_border_width != border_width));
+    if(exact_fill)
     {
-    case litehtml::border_style_dotted:
-        draw_dotted();
-        break;
-    case litehtml::border_style_dashed:
-        draw_dashed();
-        break;
-    case litehtml::border_style_double:
-        draw_double();
-        break;
-    case litehtml::border_style_inset:
-        draw_inset_outset(true);
-        break;
-    case litehtml::border_style_outset:
-        draw_inset_outset(false);
-        break;
-    case litehtml::border_style_groove:
-        draw_groove_ridge(true);
-        break;
-    case litehtml::border_style_ridge:
-        draw_groove_ridge(false);
-        break;
-    default:
-        draw_solid();
-        break;
+        cairo_close_path(cr);
+        set_color(cr, color);
+        cairo_fill(cr);
+    } else
+    {
+        cairo_clip(cr);
+
+        switch(style)
+        {
+        case litehtml::border_style_dotted:
+            draw_dotted();
+            break;
+        case litehtml::border_style_dashed:
+            draw_dashed();
+            break;
+        case litehtml::border_style_double:
+            draw_double();
+            break;
+        case litehtml::border_style_inset:
+            draw_inset_outset(true);
+            break;
+        case litehtml::border_style_outset:
+            draw_inset_outset(false);
+            break;
+        case litehtml::border_style_groove:
+            draw_groove_ridge(true);
+            break;
+        case litehtml::border_style_ridge:
+            draw_groove_ridge(false);
+            break;
+        default:
+            draw_solid();
+            break;
+        }
     }
 
     cairo_restore(cr);
@@ -121,37 +236,47 @@ void cairo::border::draw_border()
 
 void cairo::border::draw_line(double line_offset, double top_line_offset, double bottom_line_offset)
 {
-    if(radius_top_x != 0_px && radius_top_y != 0_px)
-    {
-        double end_angle = M_PI;
-        double start_angle =
-            end_angle +
-            M_PI / 2.0 / ((static_cast<double>(top_border_width) / static_cast<double>(border_width)) + 1.0);
+    const double left_value   = left.value();
+    const double top_value    = top.value();
+    const double bottom_value = bottom.value();
+    const double width        = border_width.value();
 
-        add_path_arc(cr, left + radius_top_x, top + radius_top_y, radius_top_x.value() - line_offset,
-                     radius_top_y.value() - line_offset + (line_offset - top_line_offset), start_angle, end_angle,
-                     true);
+    const double top_rx = radius_top_x.value() - line_offset;
+    const double top_ry = radius_top_y.value() - top_line_offset;
+    if(radius_top_x != 0_px && radius_top_y != 0_px && top_rx > 0.0 && top_ry > 0.0)
+    {
+        const double center_x = left + radius_top_x;
+        const double center_y = top + radius_top_y;
+        double       angle    = M_PI + M_PI / 4.0;
+        if(seam_arc_angle(left_value, top_value, left_value + width, top_value + top_border_width.value(), center_x,
+                          center_y, top_rx, top_ry, angle))
+        {
+            angle = normalize_arc_angle(angle);
+        }
+        add_path_arc(cr, center_x, center_y, top_rx, top_ry, angle, M_PI, true);
     } else
     {
-        cairo_move_to(cr, left.value() + line_offset, top.value());
+        cairo_move_to(cr, left_value + line_offset, top_value);
     }
 
-    if(radius_bottom_x != 0_px && radius_bottom_y != 0_px)
+    const double bottom_rx = radius_bottom_x.value() - line_offset;
+    const double bottom_ry = radius_bottom_y.value() - bottom_line_offset;
+    if(radius_bottom_x != 0_px && radius_bottom_y != 0_px && bottom_rx > 0.0 && bottom_ry > 0.0)
     {
-        cairo_line_to(cr, left.value() + line_offset, bottom.value() - radius_bottom_y.value());
+        cairo_line_to(cr, left_value + line_offset, bottom_value - radius_bottom_y.value());
 
-        double start_angle = M_PI;
-        double end_angle =
-            start_angle -
-            M_PI / 2.0 / ((static_cast<double>(bottom_border_width) / static_cast<double>(border_width)) + 1.0);
-
-        add_path_arc(cr, left.value() + radius_bottom_x.value(), bottom.value() - radius_bottom_y.value(),
-                     radius_bottom_x.value() - line_offset,
-                     radius_bottom_y.value() - line_offset + (line_offset - bottom_line_offset), start_angle, end_angle,
-                     true);
+        const double center_x = left + radius_bottom_x;
+        const double center_y = bottom - radius_bottom_y;
+        double       angle    = M_PI - M_PI / 4.0;
+        if(seam_arc_angle(left_value, bottom_value, left_value + width, bottom_value - bottom_border_width.value(),
+                          center_x, center_y, bottom_rx, bottom_ry, angle))
+        {
+            angle = normalize_arc_angle(angle);
+        }
+        add_path_arc(cr, center_x, center_y, bottom_rx, bottom_ry, M_PI, angle, true);
     } else
     {
-        cairo_line_to(cr, left.value() + line_offset, bottom.value());
+        cairo_line_to(cr, left_value + line_offset, bottom_value);
     }
 }
 

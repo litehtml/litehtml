@@ -729,10 +729,11 @@ void container_cairo::draw_borders(litehtml::uint_ptr hdc, const litehtml::borde
         border.border_width        = bdr_bottom;
         border.top_border_width    = bdr_left;
         border.bottom_border_width = bdr_right;
-        border.radius_top_x        = borders.radius.bottom_left_x;
-        border.radius_top_y        = borders.radius.bottom_left_y;
-        border.radius_bottom_x     = borders.radius.bottom_right_x;
-        border.radius_bottom_y     = borders.radius.bottom_right_y;
+        // The -90° rotation swaps the box axes, so the elliptical radii swap with them.
+        border.radius_top_x    = borders.radius.bottom_left_y;
+        border.radius_top_y    = borders.radius.bottom_left_x;
+        border.radius_bottom_x = borders.radius.bottom_right_y;
+        border.radius_bottom_y = borders.radius.bottom_right_x;
         border.draw_border();
 
         cairo_set_matrix(cr, &save_matrix);
@@ -754,10 +755,11 @@ void container_cairo::draw_borders(litehtml::uint_ptr hdc, const litehtml::borde
         border.border_width        = bdr_top;
         border.top_border_width    = bdr_right;
         border.bottom_border_width = bdr_left;
-        border.radius_top_x        = borders.radius.top_right_x;
-        border.radius_top_y        = borders.radius.top_right_y;
-        border.radius_bottom_x     = borders.radius.top_left_x;
-        border.radius_bottom_y     = borders.radius.top_left_y;
+        // The +90° rotation swaps the box axes, so the elliptical radii swap with them.
+        border.radius_top_x    = borders.radius.top_right_y;
+        border.radius_top_y    = borders.radius.top_right_x;
+        border.radius_bottom_x = borders.radius.top_left_y;
+        border.radius_bottom_y = borders.radius.top_left_x;
         border.draw_border();
 
         cairo_set_matrix(cr, &save_matrix);
@@ -1654,7 +1656,7 @@ void container_cairo::rounded_rectangle(cairo_t* cr, const litehtml::position& p
                      radius.top_right_y, M_PI * 3.0 / 2.0, 2.0 * M_PI, false);
     }
 
-    cairo_line_to(cr, pos.right(), pos.bottom() - radius.bottom_right_x);
+    cairo_line_to(cr, pos.right(), pos.bottom() - radius.bottom_right_y);
 
     if(radius.bottom_right_x != 0_px && radius.bottom_right_y != 0_px)
     {
@@ -1662,13 +1664,14 @@ void container_cairo::rounded_rectangle(cairo_t* cr, const litehtml::position& p
                      radius.bottom_right_x, radius.bottom_right_y, 0, M_PI / 2.0, false);
     }
 
-    cairo_line_to(cr, pos.left() - radius.bottom_left_x, pos.bottom());
+    cairo_line_to(cr, pos.left() + radius.bottom_left_x, pos.bottom());
 
     if(radius.bottom_left_x != 0_px && radius.bottom_left_y != 0_px)
     {
         add_path_arc(cr, pos.left() + radius.bottom_left_x, pos.bottom() - radius.bottom_left_y, radius.bottom_left_x,
                      radius.bottom_left_y, M_PI / 2.0, M_PI, false);
     }
+    cairo_close_path(cr);
 }
 
 cairo_surface_t* container_cairo::scale_surface(cairo_surface_t* surface, int width, int height)
