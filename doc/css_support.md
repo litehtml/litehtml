@@ -31,6 +31,7 @@
   - [Recognized by the parser but never match](#recognized-by-the-parser-but-never-match)
   - [Pseudo-elements](#pseudo-elements)
   - [Test coverage](#test-coverage-1)
+- [CSS nesting](#css-nesting)
 - [At-rules](#at-rules)
 - [Media queries](#media-queries)
   - [Media types](#media-types)
@@ -41,8 +42,9 @@
 
 ---
 
-This document describes litehtml's CSS support: which CSS properties, selectors, at-rules, and
-media queries are recognized, and how well each one is *actually* supported at render time.
+This document describes litehtml's CSS support: which CSS properties, selectors, CSS nesting,
+at-rules, and media queries are recognized, and how well each one is *actually* supported at render
+time.
 "Recognized" (the parser reads and stores a value) is **not** the same as "supported" (the value
 changes the rendered output). Support claims describe observable effects, not parser acceptance
 alone; they are based on rendering probes where appropriate and stylesheet-processing behavior for
@@ -1477,6 +1479,25 @@ their own:
 No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`,
 `:where()`, `:nth-last-child()`, `:nth-last-of-type()`, `:only-child`, `:first-of-type`,
 `:last-of-type`, or `:only-of-type`.
+
+---
+
+## CSS nesting
+
+- ✅ Nested style rules using the `&` nesting selector are expanded by replacing `&` with
+  `:is(<parent-selector-list>)`. This supports combinators (`& > p`), selector lists, nested chains
+  (`& > ul { & > li { & a { … } } }`), pseudo-classes (`&:first-child`), and pseudo-elements
+  (`&::after`).
+- ✅ A nested rule inherits the enclosing rule's cascade layer, media query context, and source
+  order; specificity follows the expanded `:is()` selector.
+- ❌ Nested at-rules inside a style rule (for example, `@media` inside a selector block) are not
+  supported. Top-level `@media` blocks may contain style rules that themselves use nesting.
+
+### Test coverage
+
+| Feature | Active tests |
+|---|---|
+| CSS nesting | [css-nesting.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-nesting.htm), [archwiki-related-articles.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/archwiki-related-articles.htm), `tests/style_match_test.cpp` (unit) |
 
 ---
 

@@ -485,23 +485,56 @@ namespace litehtml
         return true;
     }
 
+    // Expand CSS nesting relative selectors by replacing every & with :is(<parent-selector-list>).
+    static css_token_vector expand_nested_selector(const css_token_vector& tokens, const css_token_vector& parent)
+    {
+        css_token colon(css_token_type(':'), ":");
+        css_token is_function(CV_FUNCTION, "is");
+        is_function.value = parent;
+
+        css_token_vector result;
+        for(const auto& token : tokens)
+        {
+            if(token.type == '&')
+            {
+                result.push_back(colon);
+                result.push_back(is_function);
+            } else if(token.is_component_value() && !token.value.empty())
+            {
+                css_token copy = token;
+                copy.value     = expand_nested_selector(token.value, parent);
+                result.push_back(std::move(copy));
+            } else
+            {
+                result.push_back(token);
+            }
+        }
+        return result;
+    }
+
     // https://www.w3.org/TR/css-syntax-3/#style-rules
     bool css::parse_style_rule(const raw_rule::ptr& rule, const std::string& baseurl,
                                const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
-                               css_layer* layer)
+                               css_layer* layer, const css_token_vector* parent_selector)
     {
         // The prelude of the qualified rule is parsed as a <selector-list>. If this returns failure, the entire style
         // rule is invalid.
-        auto list = parse_selector_list(rule->prelude, strict_mode, doc ? doc->mode() : no_quirks_mode);
+        css_token_vector selector_tokens =
+            parent_selector ? expand_nested_selector(rule->prelude, *parent_selector) : rule->prelude;
+        auto list = parse_selector_list(selector_tokens, strict_mode, doc ? doc->mode() : no_quirks_mode);
         if(list.empty())
         {
             css_parse_error("invalid selector");
             return false;
         }
 
+        raw_declaration::vector decls;
+        raw_rule::vector        nested_rules;
+        css_parser::borrow_tokens(rule->block.value).consume_style_block_contents(decls, nested_rules);
+
         style::ptr style = std::make_shared<litehtml::style>(); // style block
         // The content of the qualified rule's block is parsed as a style block's contents.
-        style->add(rule->block.value, baseurl, doc ? doc->container() : nullptr, doc ? doc->mode() : no_quirks_mode);
+        style->add_declarations(decls, baseurl, doc ? doc->container() : nullptr, doc ? doc->mode() : no_quirks_mode);
 
         for(const auto& sel : list)
         {
@@ -510,6 +543,16 @@ namespace litehtml
             sel->m_layer       = layer;
             sel->calc_specificity();
             add_selector(sel);
+        }
+
+        for(const auto& nested : nested_rules)
+        {
+            if(nested->type != raw_rule::qualified)
+            {
+                css_parse_error("unsupported nested rule");
+                continue;
+            }
+            parse_style_rule(nested, baseurl, doc, media, layer, &selector_tokens);
         }
         return true;
     }

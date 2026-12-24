@@ -208,6 +208,8 @@ namespace litehtml
         mask_composite    composite = mask_composite_add;
     };
 
+    struct raw_declaration;
+
     // represents a style block, eg. "color: black; display: inline"
     class style
     {
@@ -241,6 +243,8 @@ namespace litehtml
                  document_container* container = nullptr, document_mode mode = no_quirks_mode);
         void add(const std::string& txt, const std::string& baseurl = "", document_container* container = nullptr,
                  document_mode mode = no_quirks_mode);
+        void add_declarations(std::vector<raw_declaration>& decls, const std::string& baseurl = "",
+                              document_container* container = nullptr, document_mode mode = no_quirks_mode);
 
         void add_property(string_id name, const css_token_vector& tokens, const std::string& baseurl = "",
                           bool important = false, document_container* container = nullptr);

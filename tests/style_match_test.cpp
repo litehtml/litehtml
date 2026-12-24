@@ -243,6 +243,96 @@ namespace
         return ok;
     }
 
+    bool check_css_nesting(grid_test_container& container)
+    {
+        bool ok = true;
+
+        // Basic child combinator, nested chains, descendant combinator and selector lists.
+        {
+            const litehtml::document::ptr doc =
+                litehtml::document::createFromString("<style>"
+                                                     ".one, .two {"
+                                                     "  & > p, & > span { color: #123456 }"
+                                                     "  & > ul {"
+                                                     "    & > li {"
+                                                     "      & a { color: #00ffff }"
+                                                     "    }"
+                                                     "  }"
+                                                     "}"
+                                                     "</style>"
+                                                     "<div class=one><p id=p1>a</p><span id=s1>b</span>"
+                                                     "<ul><li><a id=link1>c</a></li></ul></div>"
+                                                     "<div class=two><p id=p2>d</p><span id=s2>e</span>"
+                                                     "<ul><li><a id=link2>f</a></li></ul></div>"
+                                                     "<div class=three><p id=p3>g</p></div>",
+                                                     &container);
+            ok &= check_color(doc, "#p1", 0x123456, "nested & > p applies to the first parent selector");
+            ok &= check_color(doc, "#s1", 0x123456, "nested selector list applies to a sibling child");
+            ok &= check_color(doc, "#p2", 0x123456, "nested & > p applies to the second parent selector");
+            ok &= check_color(doc, "#s2", 0x123456, "nested selector list applies in the second parent");
+            ok &= check_color(doc, "#link1", 0x00ffff, "nested chain & > ul { & > li { & a } } applies");
+            ok &= check_color(doc, "#link2", 0x00ffff, "nested chain applies for the second parent selector");
+            ok &= check_color(doc, "#p3", 0x000000, "unmatched parent does not apply nested rules");
+        }
+
+        // Pseudo-classes, pseudo-elements, specificity/source order and invalid nested rules.
+        {
+            const litehtml::document::ptr doc =
+                litehtml::document::createFromString("<style>"
+                                                     "p.target { color: #0000ff }"
+                                                     "#later { color: #000000 }"
+                                                     ".box {"
+                                                     "  color: #00ff00;"
+                                                     "  & > > p { color: #000000 }"
+                                                     "  & > p { color: #ff0000 }"
+                                                     "  &:first-child { color: #abcdef }"
+                                                     "  &::after { content: \"X\"; color: #ff00ff }"
+                                                     "}"
+                                                     "</style>"
+                                                     "<div class=box><p id=target class=target>a</p></div>"
+                                                     "<div class=box id=second><p id=other>b</p></div>",
+                                                     &container);
+            ok &= check_color(doc, "#target", 0xff0000,
+                              "a valid nested rule applies after an invalid one and wins by specificity/order");
+            ok &= check_color(doc, "#other", 0xff0000, "nested & > p applies to all matching children");
+
+            ok &= check_color(doc, ".box", 0xabcdef, "nested &:first-child matches the first .box");
+            ok &= check_color(doc, "#second", 0x00ff00, "nested &:first-child does not match the second .box");
+
+            const auto second = doc->root()->select_one("#second");
+            if(second)
+            {
+
+                bool has_after = false;
+                for(const auto& child : second->children())
+                {
+                    has_after = has_after || child->tag() == litehtml::__tag_after_;
+                }
+                ok &= check(has_after, "nested &::after creates the generated element");
+            } else
+            {
+                ok &= check(false, "the second .box exists");
+            }
+        }
+
+        // Nested rule inside @media screen.
+        {
+            const litehtml::document::ptr doc =
+                litehtml::document::createFromString("<style>"
+                                                     "@media screen {"
+                                                     "  .media {"
+                                                     "    & > p { color: #654321 }"
+                                                     "  }"
+                                                     "}"
+                                                     "</style>"
+                                                     "<div class=media><p id=media-p>a</p></div>",
+                                                     &container);
+            ok &= check_color(doc, "#media-p", 0x654321, "nested rule inside @media screen applies");
+        }
+
+        return ok;
+    }
+
     bool check_preparsed_stylesheets(grid_test_container& container)
     {
         auto master = std::make_shared<litehtml::css>();
@@ -294,6 +384,7 @@ int main()
     ok &= check_dynamic_pseudo_class(container);
     ok &= check_attribute_matchers(container);
     ok &= check_generated_content(container);
+    ok &= check_css_nesting(container);
     ok &= check_preparsed_stylesheets(container);
 
     if(!ok)

@@ -412,11 +412,12 @@ namespace litehtml
         {
             css_parse_error("rule inside a style block");
         }
-        if(decls.empty())
-        {
-            return;
-        }
+        add_declarations(decls, baseurl, container, mode);
+    }
 
+    void style::add_declarations(raw_declaration::vector& decls, const std::string& baseurl,
+                                 document_container* container, document_mode mode)
+    {
         // Parse each declaration
         for(auto& decl : decls)
         {

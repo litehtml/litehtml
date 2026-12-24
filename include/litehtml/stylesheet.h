@@ -177,7 +177,7 @@ namespace litehtml
                              bool top_level, css_layer* layer);
         bool parse_style_rule(const raw_rule::ptr& rule, const std::string& baseurl,
                               const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
-                              css_layer* layer);
+                              css_layer* layer, const css_token_vector* parent_selector = nullptr);
         bool parse_import_rule(const raw_rule::ptr& rule, const std::string& baseurl,
                                const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
                                css_layer* layer);
