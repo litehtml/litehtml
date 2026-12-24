@@ -60,26 +60,26 @@ namespace litehtml
         using weak_ptr = std::weak_ptr<document>;
 
       private:
-        std::shared_ptr<element>      m_root;
-        std::shared_ptr<render_item>  m_root_render;
-        document_container*           m_container;
-        fonts_map                     m_fonts;
-        css_text::vector              m_css;
-        litehtml::css                 m_styles;
-        litehtml::web_color           m_def_color;
+        std::shared_ptr<element>             m_root;
+        std::shared_ptr<render_item>         m_root_render;
+        document_container*                  m_container;
+        fonts_map                            m_fonts;
+        css_text::vector                     m_css;
+        litehtml::css                        m_styles;
+        litehtml::web_color                  m_def_color;
         std::shared_ptr<const litehtml::css> m_master_css;
         std::shared_ptr<const litehtml::css> m_user_css;
-        litehtml::size                m_size;
-        std::optional<pixel_t>        m_render_width;
-        position::vector              m_fixed_boxes;
-        std::shared_ptr<element>      m_over_element;
-        std::shared_ptr<element>      m_active_element;
-        std::weak_ptr<element>        m_focused_element;
+        litehtml::size                       m_size;
+        std::optional<pixel_t>               m_render_width;
+        position::vector                     m_fixed_boxes;
+        std::shared_ptr<element>             m_over_element;
+        std::shared_ptr<element>             m_active_element;
+        std::weak_ptr<element>               m_focused_element;
         // Element carrying the title attribute currently shown as a tooltip (the hovered element
         // or its nearest ancestor with a title) and the tooltip text; empty when no tooltip is
         // active.
-        std::shared_ptr<element>      m_tooltip_element;
-        std::string                   m_tooltip_text;
+        std::shared_ptr<element> m_tooltip_element;
+        std::string              m_tooltip_text;
         // Overlay scrollbars: the scroll container under the pointer shows thin bars; the bar
         // whose strip contains the pointer (or whose thumb is being dragged) shows the default
         // style with a track while the other axis stays thin.
@@ -88,12 +88,12 @@ namespace litehtml
         // scrollable element and by focus moving into one; cleared when a click or focus lands
         // outside every scrollable container.
         std::weak_ptr<element>        m_current_scroll_el;
-        bool                   m_scrollbar_default  = false;
-        bool                   m_scrollbar_vertical = false;
-        bool                   m_thumb_dragging     = false;
-        bool                   m_drag_vertical      = false;
-        std::weak_ptr<element> m_drag_scroll_el;
-        pixel_t                m_drag_grab_offset = 0_px;
+        bool                          m_scrollbar_default  = false;
+        bool                          m_scrollbar_vertical = false;
+        bool                          m_thumb_dragging     = false;
+        bool                          m_drag_vertical      = false;
+        std::weak_ptr<element>        m_drag_scroll_el;
+        pixel_t                       m_drag_grab_offset = 0_px;
         media_query_list_list::vector m_media_lists;
         media_features                m_media;
         std::string                   m_lang;
@@ -185,8 +185,8 @@ namespace litehtml
         }
         // Marks the cached layout state stale after a style, DOM, media or font change, or after an
         // image used by the layout finished loading.
-        void      invalidate_layout_cache();
-        void      draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip);
+        void invalidate_layout_cache();
+        void draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip);
         // Number of container paint transforms active for the subtree being drawn.
         int paint_transform_depth() const noexcept
         {
@@ -219,8 +219,7 @@ namespace litehtml
         {
             return on_mouse_over(x, y, client_x, client_y, mouse_modifier_none, redraw_box);
         }
-        std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,
-                                             pixel_t client_y) const;
+        scroll_values on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
         // Scrolls the current scrollable element (the innermost scrollable overflow container clicked
         // inside or containing the focused element). Arrow keys scroll by 40px, Page Up/Down by the
         // scrollport height, Home/End move vertically to the top/bottom. Returns true when the element
@@ -335,29 +334,31 @@ namespace litehtml
         void finalize_from_external_root(const std::shared_ptr<element>& root,
                                          const std::string&              master_styles = litehtml::master_css,
                                          const std::string&              user_styles   = {});
-        void finalize_from_external_root(const std::shared_ptr<element>& root,
-                                         const std::shared_ptr<css>&     master_css,
-                                         const std::shared_ptr<css>&     user_css = nullptr);
+        void finalize_from_external_root(const std::shared_ptr<element>& root, const std::shared_ptr<css>& master_css,
+                                         const std::shared_ptr<css>& user_css = nullptr);
 
       private:
-        static std::pair<document::ptr, std::shared_ptr<element>> parse_document_from_string(const estring&      str,
-                                                                                             document_container* container);
+        static std::pair<document::ptr, std::shared_ptr<element>> parse_document_from_string(
+            const estring& str, document_container* container);
         uint_ptr add_font(const font_description& descr, font_metrics* fm);
+
+        std::shared_ptr<element> get_scrollable_element(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
+        std::shared_ptr<element> get_scrollable_ancestor(const std::shared_ptr<element>& el) const;
 
         GumboOutput* parse_html(estring str);
         void         create_node(void* gnode, elements_list& elements, bool parseTextNode, bool process_root,
                                  const std::string* source);
         std::shared_ptr<element> create_gumbo_element(void* gnode, bool& parseTextNode, const std::string* source);
-        void         append_node_to_parent(void* gnode, element& parent, bool parseTextNode, const std::string* source);
-        bool         update_media_lists(const media_features& features);
-        bool         update_styles(const std::function<void(const position&)>& redraw_box);
-        bool         change_focus(const std::shared_ptr<element>& el, bool focus_visible);
-        bool         is_focusable(const std::shared_ptr<element>& el) const;
+        void append_node_to_parent(void* gnode, element& parent, bool parseTextNode, const std::string* source);
+        bool update_media_lists(const media_features& features);
+        bool update_styles(const std::function<void(const position&)>& redraw_box);
+        bool change_focus(const std::shared_ptr<element>& el, bool focus_visible);
+        bool is_focusable(const std::shared_ptr<element>& el) const;
         // Sets the keyboard scroll target to el's innermost scrollable overflow ancestor (or el
         // itself), or clears it when el has none.
         void                                  update_current_scroll_element(const std::shared_ptr<element>& el);
-        void         collect_tabbable(const std::shared_ptr<element>& el, bool inert,
-                                      std::vector<std::shared_ptr<element>>& result) const;
+        void                                  collect_tabbable(const std::shared_ptr<element>& el, bool inert,
+                                                               std::vector<std::shared_ptr<element>>& result) const;
         std::vector<std::shared_ptr<element>> tabbable_elements() const;
         position                              element_document_position(const std::shared_ptr<element>& el) const;
         std::optional<position> focus_step(bool forward, const std::function<void(const position&)>& redraw_box);
@@ -372,21 +373,19 @@ namespace litehtml
         // Overlay scrollbar helpers.
         struct scrollbar_hit
         {
-            std::shared_ptr<element> el;                // scroll container under the pointer (thin bars)
-            bool                     on_strip = false;  // the pointer is inside a scrollbar strip (default bar)
-            bool                     vertical = false;  // orientation of the strip under the pointer
+            std::shared_ptr<element> el;               // scroll container under the pointer (thin bars)
+            bool                     on_strip = false; // the pointer is inside a scrollbar strip (default bar)
+            bool                     vertical = false; // orientation of the strip under the pointer
         };
         scrollbar_hit scrollbar_hit_test(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
-        bool          update_scrollbar_state(const scrollbar_hit&                        hit,
-                                             const std::function<void(const position&)>& redraw_box);
-        bool          start_scrollbar_drag(const scrollbar_hit& hit, pixel_t x, pixel_t y,
-                                           const std::function<void(const position&)>& redraw_box);
-        bool          update_scrollbar_drag(pixel_t x, pixel_t y,
-                                            const std::function<void(const position&)>& redraw_box);
-        void          stop_scrollbar_drag();
-        void          scroll_container_redraw_box(const std::shared_ptr<element>&             el,
-                                                  const std::function<void(const position&)>& redraw_box) const;
-        void          draw_scrollbars(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip);
+        bool update_scrollbar_state(const scrollbar_hit& hit, const std::function<void(const position&)>& redraw_box);
+        bool start_scrollbar_drag(const scrollbar_hit& hit, pixel_t x, pixel_t y,
+                                  const std::function<void(const position&)>& redraw_box);
+        bool update_scrollbar_drag(pixel_t x, pixel_t y, const std::function<void(const position&)>& redraw_box);
+        void stop_scrollbar_drag();
+        void scroll_container_redraw_box(const std::shared_ptr<element>&             el,
+                                         const std::function<void(const position&)>& redraw_box) const;
+        void draw_scrollbars(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip);
 
         void collect_text_elements(const std::shared_ptr<element>&        root,
                                    std::vector<std::shared_ptr<element>>& texts) const;

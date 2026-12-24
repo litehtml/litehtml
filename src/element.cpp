@@ -974,9 +974,9 @@ namespace litehtml
 
         if(requires_styles_update())
         {
-            const size_t  first_changed_render     = update.changed_renders.size();
-            const pixel_t old_outline_extent       = css().outline_extent();
-            const margins old_text_shadow_extents  = css().text_shadow_extents();
+            const size_t  first_changed_render    = update.changed_renders.size();
+            const pixel_t old_outline_extent      = css().outline_extent();
+            const margins old_text_shadow_extents = css().text_shadow_extents();
 
             auto process_boxes = [&](const std::shared_ptr<element>& el, const auto& self) -> void {
                 for(const auto& weak_ri : el->m_renders)
@@ -1047,11 +1047,10 @@ namespace litehtml
                 update.layout_changed = true;
             }
             const margins new_text_shadow_extents = css().text_shadow_extents();
-            const bool    text_shadow_changed =
-                new_text_shadow_extents.left != old_text_shadow_extents.left ||
-                new_text_shadow_extents.right != old_text_shadow_extents.right ||
-                new_text_shadow_extents.top != old_text_shadow_extents.top ||
-                new_text_shadow_extents.bottom != old_text_shadow_extents.bottom;
+            const bool    text_shadow_changed     = new_text_shadow_extents.left != old_text_shadow_extents.left ||
+                                                    new_text_shadow_extents.right != old_text_shadow_extents.right ||
+                                                    new_text_shadow_extents.top != old_text_shadow_extents.top ||
+                                                    new_text_shadow_extents.bottom != old_text_shadow_extents.bottom;
             if(text_shadow_changed)
             {
                 update.bounds_changed = true;
@@ -1435,6 +1434,7 @@ namespace litehtml
         return on_lbutton_down();
     }
     bool    element::can_scroll_content(pixel_t /*dy*/) const LITEHTML_RETURN_FUNC(false);
+    bool    element::can_scroll_content() const LITEHTML_RETURN_FUNC(false);
     pixel_t element::scroll_content(pixel_t /*dy*/) LITEHTML_RETURN_FUNC(0_px);
     bool    element::on_lbutton_up(const bool /*is_click*/) LITEHTML_RETURN_FUNC(false);
     bool    element::set_pseudo_class(string_id /*cls*/, bool /*add*/) LITEHTML_RETURN_FUNC(false);

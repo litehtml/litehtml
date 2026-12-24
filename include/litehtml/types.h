@@ -24,9 +24,9 @@ namespace litehtml
     using string_map      = std::map<std::string, std::string>;
     using attributes_list = std::vector<std::pair<std::string, std::string>>;
     using elements_list   = std::vector<std::shared_ptr<element>>;
-    using int_vector    = std::vector<int>;
-    using string_vector = std::vector<std::string>;
-    using pixel_vector  = std::vector<pixel_t>;
+    using int_vector      = std::vector<int>;
+    using string_vector   = std::vector<std::string>;
+    using pixel_vector    = std::vector<pixel_t>;
 
     template <class... Types> struct variant : std::variant<Types...>
     {
@@ -329,6 +329,7 @@ namespace litehtml
         pixel_t  dx;
         pixel_t  dy;
         position scroll_box; // Padding-box repaint area in document coordinates.
+        bool     prevent_document_scroll = false;
 
         scroll_values()
         {

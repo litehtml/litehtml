@@ -340,6 +340,15 @@ namespace litehtml
         return dy < 0_px ? m_scroll_pos > 0_px : m_scroll_pos < max_scroll();
     }
 
+    bool el_select::can_scroll_content() const
+    {
+        if(!is_listbox())
+        {
+            return false;
+        }
+        return max_scroll() > 0_px;
+    }
+
     pixel_t el_select::scroll_content(pixel_t dy)
     {
         if(!is_listbox())
@@ -489,8 +498,8 @@ namespace litehtml
             {
                 if(font && !row.label.empty())
                 {
-                    position text_pos(pos.x + listbox_option_padding, y,
-                                      std::max(0_px, pos.width - listbox_option_padding), line_h);
+                    position      text_pos(pos.x + listbox_option_padding, y,
+                                           std::max(0_px, pos.width - listbox_option_padding), line_h);
                     draw_text_opt opt;
                     opt.font  = bold_font ? bold_font : font;
                     opt.color = row.disabled ? listbox_disabled_color : text;

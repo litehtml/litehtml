@@ -124,6 +124,10 @@ its [window integration](https://github.com/litehtml/litebrowser-linux/blob/mast
   document only when the page declines the key.
   Ctrl+A/C/X/V provide select-all and clipboard operations. The widget blinks
   the caret while a text control is focused.
+- Mouse wheel scrolling scrolls the scrollable element under the pointer and
+  redraws its damaged padding box. If the element does not scroll, the widget
+  scrolls the document viewport unless `prevent_document_scroll` is true; that
+  flag is set for out-of-flow elements such as fixed menus or sidebars.
 - A focused listbox select (`multiple` or `size > 1`) uses Up/Down to move the
   selection, Home/End for the first/last option, and Page Up/Page Down by a
   page (`size - 1` rows). Shift extends a range in a multiple listbox, Ctrl

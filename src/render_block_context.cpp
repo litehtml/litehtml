@@ -71,12 +71,12 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                 // Collapse top margin
                 if(collapse_first)
                 {
-                    top_margin = collapse_margins(m_margins.top, el_margin_top);
-                    child_top -= el_margin_top;
+                    top_margin  = collapse_margins(m_margins.top, el_margin_top);
+                    child_top  -= el_margin_top;
                 } else
                 {
-                    const pixel_t collapsed = collapse_margins(last_margin, el_margin_top);
-                    child_top += collapsed - last_margin - el_margin_top;
+                    const pixel_t collapsed  = collapse_margins(last_margin, el_margin_top);
+                    child_top               += collapsed - last_margin - el_margin_top;
                 }
 
                 pixel_t rw                = 0_px;
@@ -132,10 +132,10 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                         } else
                         {
                             const pixel_t collapsed = collapse_margins(last_margin, actual_margin_top);
-                            corrected_top = cleared_top + collapsed - last_margin - actual_margin_top;
+                            corrected_top           = cleared_top + collapsed - last_margin - actual_margin_top;
                         }
                         el->pos().y += corrected_top - child_top;
-                        child_top = corrected_top;
+                        child_top    = corrected_top;
                     }
                 }
 
@@ -187,24 +187,12 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
     return ret_width;
 }
 
-namespace
-{
-    // A box whose own contents take part in the normal flow of its parent.
-    bool in_flow(const litehtml::render_item& item)
-    {
-        const auto& style = item.css();
-        return style.get_display() != litehtml::display_none && style.get_float() == litehtml::float_none &&
-               !litehtml::is_one_of(style.get_position(), litehtml::element_position_absolute,
-                                    litehtml::element_position_fixed);
-    }
-} // namespace
-
 litehtml::pixel_t litehtml::render_item_block_context::get_first_baseline()
 {
     ensure_layout();
     for(const auto& item : m_children)
     {
-        if(in_flow(*item) && item->has_in_flow_line_boxes())
+        if(item->in_flow() && item->has_in_flow_line_boxes())
         {
             return content_offset_top() + item->top() + item->get_first_baseline();
         }
@@ -217,7 +205,7 @@ litehtml::pixel_t litehtml::render_item_block_context::get_last_baseline()
     ensure_layout();
     for(auto item = m_children.rbegin(); item != m_children.rend(); ++item)
     {
-        if(in_flow(*(*item)) && (*item)->has_in_flow_line_boxes())
+        if((*item)->in_flow() && (*item)->has_in_flow_line_boxes())
         {
             return content_offset_top() + (*item)->top() + (*item)->get_last_baseline();
         }
@@ -228,7 +216,7 @@ litehtml::pixel_t litehtml::render_item_block_context::get_last_baseline()
 bool litehtml::render_item_block_context::has_in_flow_line_boxes() const
 {
     return std::any_of(m_children.begin(), m_children.end(), [](const std::shared_ptr<render_item>& item) {
-        return in_flow(*item) && item->has_in_flow_line_boxes();
+        return item->in_flow() && item->has_in_flow_line_boxes();
     });
 }
 

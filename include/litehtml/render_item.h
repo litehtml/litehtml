@@ -87,19 +87,19 @@ namespace litehtml
         size m_translation;
         // Arguments of the last render(): the item can be laid out again in place without the
         // parent once its own box is known to be definite.
-        containing_block_context m_cb_context;
-        position                 m_render_origin;
-        bool                     m_outer_floats = false;
-        size                     m_intrinsic_min_size;
-        size                     m_intrinsic_max_size;
-        pixel_t                  m_intrinsic_content_min_width = 0_px;
-        pixel_t                  m_intrinsic_content_max_width = 0_px;
-        pixel_t                  m_intrinsic_content_height    = 0_px;
-        position                 m_bounds; // bounding box of the element
-        bool                     m_skip                         = false;
+        containing_block_context   m_cb_context;
+        position                   m_render_origin;
+        bool                       m_outer_floats = false;
+        size                       m_intrinsic_min_size;
+        size                       m_intrinsic_max_size;
+        pixel_t                    m_intrinsic_content_min_width = 0_px;
+        pixel_t                    m_intrinsic_content_max_width = 0_px;
+        pixel_t                    m_intrinsic_content_height    = 0_px;
+        position                   m_bounds; // bounding box of the element
+        bool                       m_skip = false;
         std::optional<std::string> m_ellipsis_text;
-        bool                     m_height_dependent             = false;
-        uint64_t                 m_height_dependency_generation = 0;
+        bool                       m_height_dependent             = false;
+        uint64_t                   m_height_dependency_generation = 0;
 
         // Results of recent layouts of a subtree with its own formatting context, valid during one
         // document render. A hit restores the item's own box; when the hit is not the layout the
@@ -134,8 +134,8 @@ namespace litehtml
         std::unique_ptr<std::vector<wrapped_text_fragment>> m_text_fragments;
         bool                                                m_is_text_fragment = false;
         // Byte range in display_text() painted by a wrapped text-fragment render item.
-        size_t                                              m_text_fragment_offset = 0;
-        size_t                                              m_text_fragment_length = 0;
+        size_t m_text_fragment_offset = 0;
+        size_t m_text_fragment_length = 0;
         // Resolved bidi direction of this text run on the line it was placed on; a text fragment carries the
         // direction resolved for its line item, a plain inline-text item the direction of the whole run.
         css_direction m_text_direction = css_direction_ltr;
@@ -150,7 +150,7 @@ namespace litehtml
         void render_positioned_element(const std::shared_ptr<render_item>& el, const position& viewport);
         void reset_translations();
         void apply_translations(render_type rt);
-        int                     stacking_z_index() const;
+        int  stacking_z_index() const;
         const std::vector<int>& stacking_z_order();
         // CSS Flexbox 5.4.5 / CSS Grid 5.4: flex and grid items paint in order-modified document
         // order. Returns m_children when no reordering is needed; otherwise fills `storage` with
@@ -317,8 +317,17 @@ namespace litehtml
                    m_scroll_view->is_v_scrollable(dy);
         }
 
+        // A box whose own contents take part in the normal flow of its parent.
+        bool in_flow() const
+        {
+            const auto& style = css();
+            return style.get_display() != litehtml::display_none && style.get_float() == litehtml::float_none &&
+                   !litehtml::is_one_of(style.get_position(), litehtml::element_position_absolute,
+                                        litehtml::element_position_fixed);
+        }
+
         // Whether the axis has a scroll range for an overlay scrollbar to represent.
-        bool can_scroll_vertically() const
+        virtual bool can_scroll_vertically() const
         {
             return m_scroll_view && is_visible() && is_one_of(css().get_overflow_y(), overflow_auto, overflow_scroll) &&
                    m_scroll_view->get_max_v_scroll() > 0_px;
@@ -864,7 +873,7 @@ namespace litehtml
         // How far position: relative moves this element (0, 0 when it isn't relatively positioned)
         position relative_shift(const containing_block_context& containing_block_size) const;
         void     calc_outlines(pixel_t parent_width);
-        pixel_t  calc_auto_margins(pixel_t parent_width, bool containing_block_rtl = false); // returns left margin delta
+        pixel_t calc_auto_margins(pixel_t parent_width, bool containing_block_rtl = false); // returns left margin delta
 
         virtual std::shared_ptr<render_item> init();
         /**

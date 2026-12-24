@@ -31,6 +31,11 @@ namespace litehtml
             return src_el()->can_scroll_content(dy);
         }
 
+        bool can_scroll_vertically() const override
+        {
+            return src_el()->can_scroll_content();
+        }
+
         // A control that paints a vertically centred text label (a button, a text-like input or a
         // combobox) is aligned by the text baseline of that label, not by the bottom of its box. The
         // label is centred in the content box (see el_button::draw, el_input::draw and el_select::draw),

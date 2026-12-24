@@ -309,12 +309,11 @@ namespace litebrowser
             return m_requests_pool.is_downloading();
         }
 
-        std::vector<litehtml::scroll_values> on_scroll(litehtml::pixel_t dx, litehtml::pixel_t dy, int x, int y,
-                                                       int client_x, int client_y)
+        litehtml::scroll_values on_scroll(litehtml::pixel_t dx, litehtml::pixel_t dy, int x, int y, int client_x,
+                                          int client_y)
         {
             std::lock_guard<std::recursive_mutex> html_lock(m_html_mutex);
-            return m_html ? m_html->on_scroll(dx, dy, x, y, client_x, client_y)
-                          : std::vector<litehtml::scroll_values>();
+            return m_html ? m_html->on_scroll(dx, dy, x, y, client_x, client_y) : litehtml::scroll_values{};
         }
 
         void run_with_document(const std::function<void(const std::shared_ptr<litehtml::document>)>& func)

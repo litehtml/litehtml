@@ -43,9 +43,9 @@ namespace litehtml
         // (see m_text_css): their styles only depend on the parent chain, so siblings would hold identical copies.
         std::shared_ptr<css_properties> m_css;
         // Computed styles shared by this element's text children. Created on demand by el_text::compute_styles.
-        std::shared_ptr<css_properties>       m_text_css;
+        std::shared_ptr<css_properties>         m_text_css;
         std::vector<std::weak_ptr<render_item>> m_renders;
-        used_selector::vector                 m_used_styles;
+        used_selector::vector                   m_used_styles;
         // True when this element or one of its ancestors has display:none, so it is not rendered.
         bool m_in_display_none_subtree = false;
 
@@ -64,8 +64,8 @@ namespace litehtml
         const css_properties& css() const;
         css_properties&       css();
 
-        bool     in_normal_flow() const;
-        bool     is_in_display_none_subtree() const
+        bool in_normal_flow() const;
+        bool is_in_display_none_subtree() const
         {
             return m_in_display_none_subtree;
         }
@@ -92,6 +92,7 @@ namespace litehtml
         // Replaced controls that keep their own scroll position (listbox selects) report and apply scrolling
         // through these hooks. dy is the requested scroll delta; scroll_content returns the consumed delta.
         virtual bool    can_scroll_content(pixel_t dy) const;
+        virtual bool    can_scroll_content() const;
         virtual pixel_t scroll_content(pixel_t dy);
 
         bool         is_root() const;
@@ -101,7 +102,7 @@ namespace litehtml
         // returns true for elements inside a table (but outside cells) that don't participate in table rendering
         bool is_table_skip() const;
 
-        std::shared_ptr<document>                  get_document() const;
+        std::shared_ptr<document>                    get_document() const;
         const std::vector<std::shared_ptr<element>>& children() const;
 
         std::shared_ptr<render_item> get_render_item();
@@ -138,7 +139,7 @@ namespace litehtml
         virtual bool        is_break() const;
         virtual bool        is_text() const;
         // True when a split text run created a soft-wrap opportunity immediately before this piece.
-        virtual bool        allows_soft_wrap_before() const;
+        virtual bool allows_soft_wrap_before() const;
 
         // Returns true when the element's kind and attributes allow it to receive the focus. The document
         // additionally requires the element to generate a visible box. Override this in elements that can
@@ -217,8 +218,8 @@ namespace litehtml
         virtual void compute_styles(bool recursive = true);
         virtual void draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                           const std::shared_ptr<render_item>& ri);
-        virtual void draw_outline(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
-                                  const clipping* clip_chain, const std::shared_ptr<render_item>& ri);
+        virtual void draw_outline(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
+                                  const std::shared_ptr<render_item>& ri);
         virtual void draw_background(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
                                      const clipping* clip_chain, const std::shared_ptr<render_item>& ri);
         virtual void draw_inline_box_background(uint_ptr hdc, size_t box_index, pixel_t x, pixel_t y,

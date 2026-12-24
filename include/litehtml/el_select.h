@@ -27,6 +27,7 @@ namespace litehtml
         void    on_click() override;
         bool    on_lbutton_down_at(pixel_t x, pixel_t y) override;
         bool    can_scroll_content(pixel_t dy) const override;
+        bool    can_scroll_content() const override;
         pixel_t scroll_content(pixel_t dy) override;
 
         void                    reset() override;

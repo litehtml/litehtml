@@ -607,8 +607,7 @@ namespace litehtml
                     m_container->split_text(
                         node->v.text.text,
                         [this, &parent, &first_word](const char* text) {
-                            parent.appendChild(
-                                std::make_shared<el_text>(text, shared_from_this(), !first_word));
+                            parent.appendChild(std::make_shared<el_text>(text, shared_from_this(), !first_word));
                             first_word = false;
                         },
                         [this, &parent](const char* text) {
@@ -686,8 +685,7 @@ namespace litehtml
                     m_container->split_text(
                         node->v.text.text,
                         [this, &elements, &first_word](const char* text) {
-                            elements.push_back(
-                                std::make_shared<el_text>(text, shared_from_this(), !first_word));
+                            elements.push_back(std::make_shared<el_text>(text, shared_from_this(), !first_word));
                             first_word = false;
                         },
                         [this, &elements](const char* text) {
@@ -1650,9 +1648,9 @@ namespace litehtml
         position viewport;
         m_container->get_viewport(viewport);
         const auto client_box = [&viewport](const element::ptr& el) {
-            position box = el->get_placement();
-            box.x       -= viewport.x;
-            box.y       -= viewport.y;
+            position box  = el->get_placement();
+            box.x        -= viewport.x;
+            box.y        -= viewport.y;
             return box;
         };
 
@@ -1761,16 +1759,15 @@ namespace litehtml
         // coordinates, applying the containing ancestors' scroll offsets like draw_children().
         litehtml::position to_document_position(litehtml::render_item& ri, const litehtml::position& box)
         {
-            const litehtml::position placement = ri.get_placement();
-            litehtml::position       ret       = box;
-            ret.x += placement.x - ri.pos().x;
-            ret.y += placement.y - ri.pos().y;
+            const litehtml::position placement  = ri.get_placement();
+            litehtml::position       ret        = box;
+            ret.x                              += placement.x - ri.pos().x;
+            ret.y                              += placement.y - ri.pos().y;
             return ret;
         }
     } // namespace
 
-    document::scrollbar_hit document::scrollbar_hit_test(pixel_t x, pixel_t y, pixel_t client_x,
-                                                         pixel_t client_y) const
+    document::scrollbar_hit document::scrollbar_hit_test(pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const
     {
         scrollbar_hit hit;
         if(!m_root_render)
@@ -1778,10 +1775,7 @@ namespace litehtml
             return hit;
         }
         // The innermost scroll container under the pointer shows the thin bars.
-        hit.el = m_root_render->get_element_by_point(
-            x, y, client_x, client_y, x, y, [](const std::shared_ptr<render_item>& el) {
-                return el->can_scroll_vertically() || el->can_scroll_horizontally();
-            });
+        hit.el = get_scrollable_element(x, y, client_x, client_y);
         if(!hit.el)
         {
             return hit;
@@ -1801,8 +1795,8 @@ namespace litehtml
                 {
                     continue;
                 }
-                position       strip, thumb;
-                const pixel_t  width = el->css().get_scrollbar_default_width();
+                position      strip, thumb;
+                const pixel_t width = el->css().get_scrollbar_default_width();
                 if(ri->get_scrollbar_rect(vertical, width, strip, thumb) &&
                    to_document_position(*ri, strip).is_point_inside(x, y))
                 {
@@ -1870,12 +1864,12 @@ namespace litehtml
             const pixel_t track_len   = hit.vertical ? doc_strip.height : doc_strip.width;
             const pixel_t travel      = std::max(0_px, track_len - thumb_len);
             const pixel_t target      = std::clamp(pos - track_start - thumb_len / 2, 0_px, travel);
-            const pixel_t max_scroll  = hit.vertical ? ri->get_max_v_scroll()
-                                                     : ri->get_max_h_scroll() - ri->get_min_h_scroll();
-            const pixel_t new_offset  = travel > 0_px ? target / travel * max_scroll : 0_px;
-            const pixel_t cur_offset  = hit.vertical ? ri->get_scroll_top()
-                                                     : ri->get_scroll_left() - ri->get_min_h_scroll();
-            const pixel_t delta       = new_offset - cur_offset;
+            const pixel_t max_scroll =
+                hit.vertical ? ri->get_max_v_scroll() : ri->get_max_h_scroll() - ri->get_min_h_scroll();
+            const pixel_t new_offset = travel > 0_px ? target / travel * max_scroll : 0_px;
+            const pixel_t cur_offset =
+                hit.vertical ? ri->get_scroll_top() : ri->get_scroll_left() - ri->get_min_h_scroll();
+            const pixel_t delta = new_offset - cur_offset;
             if(delta != 0_px)
             {
                 if(hit.vertical)
@@ -1902,11 +1896,10 @@ namespace litehtml
         return true;
     }
 
-    bool document::update_scrollbar_drag(pixel_t x, pixel_t y,
-                                         const std::function<void(const position&)>& redraw_box)
+    bool document::update_scrollbar_drag(pixel_t x, pixel_t y, const std::function<void(const position&)>& redraw_box)
     {
-        auto el = m_drag_scroll_el.lock();
-        auto ri = el ? el->get_render_item() : nullptr;
+        auto     el = m_drag_scroll_el.lock();
+        auto     ri = el ? el->get_render_item() : nullptr;
         position strip, thumb;
         if(!ri || !ri->get_scrollbar_rect(m_drag_vertical, el->css().get_scrollbar_default_width(), strip, thumb))
         {
@@ -1922,12 +1915,12 @@ namespace litehtml
         const pixel_t thumb_len   = m_drag_vertical ? doc_thumb.height : doc_thumb.width;
         const pixel_t travel      = std::max(0_px, track_len - thumb_len);
         const pixel_t target      = std::clamp(pos - track_start - m_drag_grab_offset, 0_px, travel);
-        const pixel_t max_scroll  = m_drag_vertical ? ri->get_max_v_scroll()
-                                                    : ri->get_max_h_scroll() - ri->get_min_h_scroll();
-        const pixel_t new_offset  = travel > 0_px ? target / travel * max_scroll : 0_px;
-        const pixel_t cur_offset  = m_drag_vertical ? ri->get_scroll_top()
-                                                    : ri->get_scroll_left() - ri->get_min_h_scroll();
-        const pixel_t delta       = new_offset - cur_offset;
+        const pixel_t max_scroll =
+            m_drag_vertical ? ri->get_max_v_scroll() : ri->get_max_h_scroll() - ri->get_min_h_scroll();
+        const pixel_t new_offset = travel > 0_px ? target / travel * max_scroll : 0_px;
+        const pixel_t cur_offset =
+            m_drag_vertical ? ri->get_scroll_top() : ri->get_scroll_left() - ri->get_min_h_scroll();
+        const pixel_t delta = new_offset - cur_offset;
         if(delta == 0_px)
         {
             return false;
@@ -1966,8 +1959,8 @@ namespace litehtml
         }
         if(auto ri = el->get_render_item())
         {
-            auto box = el->get_placement();
-            box += ri->get_paddings();
+            auto box  = el->get_placement();
+            box      += ri->get_paddings();
             redraw_box(box);
         }
     }
@@ -1984,8 +1977,8 @@ namespace litehtml
         {
             return;
         }
-        const web_color& track_color  = el->css().get_scrollbar_track_color();
-        const web_color& thumb_color  = el->css().get_scrollbar_thumb_color();
+        const web_color& track_color = el->css().get_scrollbar_track_color();
+        const web_color& thumb_color = el->css().get_scrollbar_thumb_color();
 
         const auto is_default_bar = [&](bool vertical) {
             return m_thumb_dragging ? m_drag_vertical == vertical
@@ -2004,55 +1997,65 @@ namespace litehtml
 
         const auto draw_one = [&](bool vertical) {
             const bool    default_bar = is_default_bar(vertical);
-            const pixel_t width       = default_bar ? el->css().get_scrollbar_default_width()
-                                                    : el->css().get_scrollbar_thin_width();
-            position      strip, thumb;
+            const pixel_t width =
+                default_bar ? el->css().get_scrollbar_default_width() : el->css().get_scrollbar_thin_width();
+            position strip, thumb;
             if(!ri->get_scrollbar_rect(vertical, width, strip, thumb))
             {
                 return;
             }
-            const position placement = ri->get_placement();
-            const pixel_t  dx        = placement.x - ri->pos().x + x;
-            const pixel_t  dy        = placement.y - ri->pos().y + y;
-            strip.x += dx;
-            strip.y += dy;
-            thumb.x += dx;
-            thumb.y += dy;
-            const scrollbar_type type = vertical
-                                            ? (default_bar ? scrollbar_vertical : scrollbar_vertical_thin)
-                                            : (default_bar ? scrollbar_horizontal : scrollbar_horizontal_thin);
+            const position placement   = ri->get_placement();
+            const pixel_t  dx          = placement.x - ri->pos().x + x;
+            const pixel_t  dy          = placement.y - ri->pos().y + y;
+            strip.x                   += dx;
+            strip.y                   += dy;
+            thumb.x                   += dx;
+            thumb.y                   += dy;
+            const scrollbar_type type  = vertical ? (default_bar ? scrollbar_vertical : scrollbar_vertical_thin)
+                                                  : (default_bar ? scrollbar_horizontal : scrollbar_horizontal_thin);
             m_container->draw_scrollbar(hdc, type, strip, thumb, track_color, thumb_color, drawing_clip);
         };
         draw_one(true);
         draw_one(false);
     }
 
-    std::vector<scroll_values> document::on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,
-                                                   pixel_t client_y) const
+    std::shared_ptr<element> document::get_scrollable_ancestor(const std::shared_ptr<element>& el) const
+    {
+        auto current = el;
+        while(current)
+        {
+            const auto ri = current->get_render_item();
+            if(ri && (ri->can_scroll_vertically() || ri->can_scroll_horizontally()))
+            {
+                return current;
+            }
+            current = current->parent();
+        }
+        return nullptr;
+    }
+
+    std::shared_ptr<element> document::get_scrollable_element(pixel_t x, pixel_t y, pixel_t client_x,
+                                                              pixel_t client_y) const
+    {
+        element::ptr over_el = m_root_render->get_element_by_point(x, y, client_x, client_y, x, y, nullptr);
+        if(!over_el)
+        {
+            return nullptr;
+        }
+
+        return get_scrollable_ancestor(over_el);
+    }
+
+    scroll_values document::on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x,
+                                      pixel_t client_y) const
     {
         if(dy == 0_px && dx == 0_px)
         {
             return {};
         }
 
-        element::ptr vscroll_el;
-        element::ptr hscroll_el;
-
-        if(dy != 0_px)
-        {
-            vscroll_el = m_root_render->get_element_by_point(
-                x, y, client_x, client_y, x, y,
-                [dy](const std::shared_ptr<render_item>& el) -> bool { return el->is_v_scrollable(dy); });
-        }
-
-        if(dx != 0_px)
-        {
-            hscroll_el = m_root_render->get_element_by_point(
-                x, y, client_x, client_y, x, y,
-                [dx](const std::shared_ptr<render_item>& el) -> bool { return el->is_h_scrollable(dx); });
-        }
-
-        if(!vscroll_el && !hscroll_el)
+        element::ptr scroll_el = get_scrollable_element(x, y, client_x, client_y);
+        if(!scroll_el)
         {
             return {};
         }
@@ -2063,35 +2066,44 @@ namespace litehtml
             return box;
         };
 
-        if(vscroll_el == hscroll_el)
+        const auto    ri = scroll_el->get_render_item();
+        scroll_values sv;
+        if(ri)
         {
-            scroll_values sv;
-            sv.dx         = hscroll_el->h_scroll(dx);
-            sv.dy         = vscroll_el->v_scroll(dy);
-            sv.scroll_box = scroll_box(hscroll_el);
-            return {sv};
+            if(ri->is_h_scrollable(dx))
+            {
+                sv.dx = scroll_el->h_scroll(dx);
+            }
+            if(ri->is_v_scrollable(dy))
+            {
+                sv.dy = scroll_el->v_scroll(dy);
+            }
+        }
+        sv.scroll_box              = scroll_box(scroll_el);
+        sv.prevent_document_scroll = !scroll_el->in_normal_flow();
+
+        if(!sv.prevent_document_scroll && sv.dx == 0_px && sv.dy == 0_px)
+        {
+            scroll_el = scroll_el->parent();
+            while(scroll_el)
+            {
+                const auto ri = scroll_el->get_render_item();
+                if(ri && (ri->is_h_scrollable(dx) || ri->is_v_scrollable(dy)))
+                {
+                    sv.dx                      = scroll_el->h_scroll(dx);
+                    sv.dy                      = scroll_el->v_scroll(dy);
+                    sv.scroll_box              = scroll_box(scroll_el);
+                    sv.prevent_document_scroll = !scroll_el->in_normal_flow();
+                    if(sv.prevent_document_scroll || sv.dx != 0_px || sv.dy != 0_px)
+                    {
+                        return sv;
+                    }
+                }
+                scroll_el = scroll_el->parent();
+            }
         }
 
-        std::vector<scroll_values> ret;
-        ret.reserve(2);
-
-        if(vscroll_el)
-        {
-            scroll_values sv;
-            sv.dy         = vscroll_el->v_scroll(dy);
-            sv.scroll_box = scroll_box(vscroll_el);
-            ret.push_back(sv);
-        }
-
-        if(hscroll_el)
-        {
-            scroll_values sv;
-            sv.dx         = hscroll_el->h_scroll(dx);
-            sv.scroll_box = scroll_box(hscroll_el);
-            ret.push_back(sv);
-        }
-
-        return ret;
+        return sv;
     }
 
     bool document::scroll(scroll_type type, const std::function<void(const position&)>& redraw_box)
@@ -2219,8 +2231,8 @@ namespace litehtml
 
         element::ptr over_el = m_root_render->get_element_by_point(x, y, client_x, client_y, x, y, nullptr);
 
-        const scrollbar_hit scrollbar  = scrollbar_hit_test(x, y, client_x, client_y);
-        const bool          bar_press  = scrollbar.on_strip;
+        const scrollbar_hit scrollbar          = scrollbar_hit_test(x, y, client_x, client_y);
+        const bool          bar_press          = scrollbar.on_strip;
         bool                scrollbars_changed = update_scrollbar_state(scrollbar, redraw_box);
 
         // A press on a scrollbar never starts :active, never moves the focus and never starts a
@@ -3218,11 +3230,9 @@ namespace litehtml
         // when iterated in reverse), skipping non-tabular leaf nodes (e.g. text runs) and avoiding
         // shared_ptr refcount churn on the traversal stack.
         template <class Fn>
-        bool walk_table_boxes(const std::shared_ptr<render_item>&              root,
+        bool walk_table_boxes(const std::shared_ptr<render_item>&               root,
                               std::vector<const std::shared_ptr<render_item>*>& stack,
-                              std::vector<std::shared_ptr<render_item>>&        order,
-                              bool&                                             any_table_box,
-                              Fn&&                                              process)
+                              std::vector<std::shared_ptr<render_item>>& order, bool& any_table_box, Fn&& process)
         {
             stack.clear();
             order.clear();
@@ -3281,26 +3291,22 @@ namespace litehtml
         for(int round = 0; round < 100; round++)
         {
             bool any_table = false;
-            bool changed   = walk_table_boxes(m_root_render, stack, order, any_table,
-                                              [this](const std::shared_ptr<render_item>& box) {
-                                                  return drop_irrelevant_table_boxes(box);
-                                              });
+            bool changed   = walk_table_boxes(
+                m_root_render, stack, order, any_table,
+                [this](const std::shared_ptr<render_item>& box) { return drop_irrelevant_table_boxes(box); });
             if(!any_table)
             {
                 break;
             }
-            changed |= walk_table_boxes(m_root_render, stack, order, any_table,
-                                        [this](const std::shared_ptr<render_item>& box) {
-                                            return fix_table_child_wrappers(box);
-                                        });
-            changed |= walk_table_boxes(m_root_render, stack, order, any_table,
-                                        [this](const std::shared_ptr<render_item>& box) {
-                                            return fix_table_cell_rows(box);
-                                        });
-            changed |= walk_table_boxes(m_root_render, stack, order, any_table,
-                                        [this](const std::shared_ptr<render_item>& box) {
-                                            return fix_table_parents(box);
-                                        });
+            changed |= walk_table_boxes(
+                m_root_render, stack, order, any_table,
+                [this](const std::shared_ptr<render_item>& box) { return fix_table_child_wrappers(box); });
+            changed |=
+                walk_table_boxes(m_root_render, stack, order, any_table,
+                                 [this](const std::shared_ptr<render_item>& box) { return fix_table_cell_rows(box); });
+            changed |=
+                walk_table_boxes(m_root_render, stack, order, any_table,
+                                 [this](const std::shared_ptr<render_item>& box) { return fix_table_parents(box); });
             if(!changed)
             {
                 break;

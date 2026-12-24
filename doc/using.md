@@ -218,9 +218,11 @@ Note, the ```x``` and ```y``` parameters are screen relative. The ```clip``` par
 
 ## Scrolling of the internal elements
 
-`document::on_scroll` scrolls a block in each axis whose computed overflow is `auto` or `scroll`.
-The existing `element::h_scroll` and `element::v_scroll` functions also allow programmatic scrolling
-on a `hidden` axis. Neither path scrolls a `visible` or `clip` axis.
+`document::on_scroll` scrolls the innermost scrollable element under the given point in each axis
+whose computed overflow is `auto` or `scroll`. If nothing was scrolled and that element is in the
+normal flow, its scrollable ancestors are tried in turn. The existing
+`element::h_scroll` and `element::v_scroll` functions also allow programmatic scrolling on a
+`hidden` axis. Neither path scrolls a `visible` or `clip` axis.
 
 `element::ensure_visible()` scrolls the applicable scrollable overflow ancestors of an element so the
 element becomes visible. It scrolls nested containers from the innermost to the outermost and only
@@ -233,7 +235,7 @@ scrollable ancestor applies. The returned rectangle list contains the padding bo
 containers whose offsets changed, in document coordinates, so the host can invalidate them for
 repainting.
 ```cpp
-std::vector<scroll_values> on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
+scroll_values on_scroll(pixel_t dx, pixel_t dy, pixel_t x, pixel_t y, pixel_t client_x, pixel_t client_y) const;
 ```
 
 Arguments:
@@ -242,20 +244,28 @@ Arguments:
 * **x, y** - cursor position in the document coordinates
 * **client_x, client_y** - cursor position in the window/view port coordinates (for fixed elements)
 
-If something has been scrolled the function returns non-empty array of ```scroll_values```. The structure ```scroll_values``` defined as:
+The function returns a ```scroll_values``` structure describing the scroll. When nothing was scrolled,
+`dx` and `dy` are zero. The structure ```scroll_values``` is defined as:
 ```cpp
 struct scroll_values
 {
-    pixel_t	dx;
-    pixel_t dy;
+    pixel_t  dx;
+    pixel_t  dy;
     position scroll_box;
+    bool     prevent_document_scroll;
 };
 ```
 
 Members:
 
 * **dx, dy** - number of pixels scrolled horizontally and/or vertically. Note, these values can differ from arguments with the same names.
-* **scroll_box** - position of the box that has been scrolled.
+* **scroll_box** - padding box of the element that has been scrolled, in document coordinates.
+* **prevent_document_scroll** - `true` when the scrollable element is out of the normal flow
+  (for example an absolutely or fixed-positioned menu or sidebar). The scrollable ancestors of an
+  out-of-flow element are not tried. The client must not scroll the document when this field is
+  `true`, even if `dx` and `dy` are zero. It is `false` for in-flow elements, so the client scrolls
+  the document when nothing was scrolled as before. Out-of-flow elements are usually menus or
+  sidebars, and scrolling the document when such an element cannot scroll is not required.
 
 ## Keyboard scrolling of the internal elements
 

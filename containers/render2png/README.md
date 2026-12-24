@@ -185,11 +185,12 @@ button at that position with `document::on_lbutton_up`. This drives scrollbar
 thumb drags and other press-drag-release interactions.
 
 When `wheelx` or `wheely` is nonzero, the converter requests a scroll before
-drawing. It selects a scrollable element for each nonzero axis at
-`(wheelatx, wheelaty)` in viewport coordinates. The corresponding document
-coordinates are `(wheelatx - drawx, wheelaty - drawy)`. The actual movement is
-limited by the element's scrollable area; if no suitable element is at that
-point, nothing scrolls.
+drawing with `document::on_scroll()` at `(wheelatx - drawx, wheelaty - drawy)` in
+document coordinates, corresponding to viewport `(wheelatx, wheelaty)`.
+`document::on_scroll()` scrolls the innermost scrollable element at that point,
+falling back to a scrollable ancestor for in-flow elements when it does not
+scroll; the actual movement is limited by the element's scrollable area. If no
+scrollable element applies, nothing scrolls.
 
 When `focus` is nonempty, the converter selects the first element matching
 the CSS selector and focuses it before drawing. With `focusvisible` true (the

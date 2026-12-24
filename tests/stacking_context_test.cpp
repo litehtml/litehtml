@@ -189,8 +189,7 @@ int main()
                     "z-index maximum integer with a plus sign is preserved");
         ok &= check(neg_el && neg_el->css().get_z_index() == -2147483646,
                     "negative z-index near the minimum is preserved");
-        ok &= check(floor_el && floor_el->css().get_z_index() == min_int,
-                    "z-index minimum integer is preserved");
+        ok &= check(floor_el && floor_el->css().get_z_index() == min_int, "z-index minimum integer is preserved");
         ok &= check(underflow_el && underflow_el->css().get_z_index() == min_int,
                     "z-index below the signed 32-bit range clamps to the minimum");
         ok &= check(auto_el && auto_el->css().z_index_is_auto() && auto_el->css().get_z_index() == 0,
@@ -436,7 +435,7 @@ int main()
         // order. Negative margins make the two items overlap regardless of their layout order.
         for(const auto* stacking : {"", "z-index:0;", "z-index:-1;"})
         {
-            const std::string z = stacking;
+            const std::string z    = stacking;
             std::string       html = "<!doctype html><style>body{margin:0}";
             if(is_flex)
             {
@@ -480,13 +479,13 @@ int main()
         }
 
         // Absolutely positioned children are not flex/grid items; order must not reorder them.
-        std::string html = "<!doctype html><style>body{margin:0}";
-        html += is_flex ? ".layout{display:flex;width:40px;height:20px}"
-                        : ".layout{display:grid;width:40px;height:20px;grid-template:20px/40px}";
-        html += ".layout{position:relative}"
-                ".abs{position:absolute;left:0;top:0;width:40px;height:20px}"
-                "#a{background:#ff0000;order:2}#b{background:#0000ff;order:-1}</style>"
-                "<div class=layout><div id=a class=abs></div><div id=b class=abs></div></div>";
+        std::string html  = "<!doctype html><style>body{margin:0}";
+        html             += is_flex ? ".layout{display:flex;width:40px;height:20px}"
+                                    : ".layout{display:grid;width:40px;height:20px;grid-template:20px/40px}";
+        html             += ".layout{position:relative}"
+                            ".abs{position:absolute;left:0;top:0;width:40px;height:20px}"
+                            "#a{background:#ff0000;order:2}#b{background:#0000ff;order:-1}</style>"
+                            "<div class=layout><div id=a class=abs></div><div id=b class=abs></div></div>";
         click_container container;
         auto            doc = document::createFromString(html, &container);
         doc->render(800);
@@ -722,17 +721,17 @@ int main()
         // CSS 2.1 E.2 step 7.2.1: an atomic inline-level box paints as if it created a stacking
         // context, so its content paints in the inline pass, above the block backgrounds.
         click_container container;
-        auto            doc = document::createFromString(
-            std::string("<!doctype html><style>body{margin:0}"
-                        ".wrapper{width:40px;height:40px}"
-                        ".atomic{display:") +
-                atomic +
-                ";width:40px;height:40px;vertical-align:top}"
-                ".atomic > div{width:40px;height:40px;background:#00ff00}"
-                "#after{width:40px;height:40px;margin-top:-40px;background:#ff0000}</style>"
-                "<div class=wrapper><span class=atomic><div></div></span></div>"
-                "<div id=after></div>",
-            &container);
+        auto            doc =
+            document::createFromString(std::string("<!doctype html><style>body{margin:0}"
+                                                   ".wrapper{width:40px;height:40px}"
+                                                   ".atomic{display:") +
+                                           atomic +
+                                           ";width:40px;height:40px;vertical-align:top}"
+                                           ".atomic > div{width:40px;height:40px;background:#00ff00}"
+                                           "#after{width:40px;height:40px;margin-top:-40px;background:#ff0000}</style>"
+                                           "<div class=wrapper><span class=atomic><div></div></span></div>"
+                                           "<div id=after></div>",
+                                       &container);
         doc->render(800);
         container.fills.clear();
         doc->draw(0, 0, 0, nullptr);
@@ -1026,12 +1025,12 @@ int main()
         ok &= check(first && second && first->get_placement().x == 30_px && second->get_placement().x == -40_px,
                     std::string("RTL ") + layout + " overflows to the left");
         ok &= check(hover_id(doc, 35, 5) == "first", std::string("initial RTL ") + layout + " hit testing");
-        const auto moved  = doc->on_scroll(-1000_px, 0_px, 5_px, 5_px, 5_px, 5_px);
-        ok               &= check(moved.size() == 1 && moved.front().dx == -40_px && hover_id(doc, 35, 5) == "second",
-                                  std::string("RTL ") + layout + " scrolls left and updates hit testing");
-        const auto returned = doc->on_scroll(1000_px, 0_px, 5_px, 5_px, 5_px, 5_px);
-        ok &= check(returned.size() == 1 && returned.front().dx == 40_px && hover_id(doc, 35, 5) == "first",
-                    std::string("RTL ") + layout + " scrolls back to its initial position");
+        const auto moved     = doc->on_scroll(-1000_px, 0_px, 5_px, 5_px, 5_px, 5_px);
+        ok                  &= check(moved.dx == -40_px && hover_id(doc, 35, 5) == "second",
+                                     std::string("RTL ") + layout + " scrolls left and updates hit testing");
+        const auto returned  = doc->on_scroll(1000_px, 0_px, 5_px, 5_px, 5_px, 5_px);
+        ok                  &= check(returned.dx == 40_px && hover_id(doc, 35, 5) == "first",
+                                     std::string("RTL ") + layout + " scrolls back to its initial position");
     }
 
     struct horizontal_scroll_case
@@ -1088,11 +1087,11 @@ int main()
                     "}</style><div id=scroll><div id=item></div></div>",
                 &container);
             doc->render(800);
-            const auto scroll   = doc->root()->select_one("#scroll");
-            const bool rtl      = std::string(direction) == "rtl";
-            const auto expected = rtl ? -20_px : 20_px;
-            ok &= check(scroll && scroll->h_scroll(rtl ? -1000_px : 1000_px) == expected,
-                        std::string(direction) + " flex overflow remains scrollable with " + margin);
+            const auto scroll    = doc->root()->select_one("#scroll");
+            const bool rtl       = std::string(direction) == "rtl";
+            const auto expected  = rtl ? -20_px : 20_px;
+            ok                  &= check(scroll && scroll->h_scroll(rtl ? -1000_px : 1000_px) == expected,
+                                         std::string(direction) + " flex overflow remains scrollable with " + margin);
         }
     }
 
@@ -1117,7 +1116,7 @@ int main()
     for(const bool clip_x : {false, true})
     {
         click_container container;
-        const auto doc = document::createFromString(
+        const auto      doc = document::createFromString(
             std::string("<!doctype html><style>body{margin:0}#clip{width:40px;height:40px;padding:8px;"
                         "border:4px solid transparent;position:relative;overflow:") +
                 (clip_x ? "clip visible" : "visible clip") +
@@ -1129,18 +1128,17 @@ int main()
                     "only the visible axis contributes descendant overflow to the document size");
         ok &= check(hover_id(doc, 59, 59) == "link" && hover_id(doc, 60, 60) != "link",
                     "overflow clips the positioned descendant at the end of the padding box");
-        ok &= check((hover_id(doc, 70, 10) == "link") == !clip_x &&
-                        (hover_id(doc, 10, 70) == "link") == clip_x,
+        ok &= check((hover_id(doc, 70, 10) == "link") == !clip_x && (hover_id(doc, 10, 70) == "link") == clip_x,
                     "a positioned descendant remains a hit target only in the open axis");
-        const auto box = doc->root()->select_one("#clip");
-        ok &= check(box && box->h_scroll(20_px) == 0_px && box->v_scroll(20_px) == 0_px,
-                    "clip and visible cannot be scrolled programmatically");
+        const auto box  = doc->root()->select_one("#clip");
+        ok             &= check(box && box->h_scroll(20_px) == 0_px && box->v_scroll(20_px) == 0_px,
+                                "clip and visible cannot be scrolled programmatically");
     }
 
     for(const bool horizontal : {false, true})
     {
         click_container container;
-        const auto doc = document::createFromString(
+        const auto      doc = document::createFromString(
             std::string("<!doctype html><style>body{margin:0}#scroll{width:50px;height:50px;overflow:") +
                 (horizontal ? "overlay clip" : "clip auto") +
                 "}#child{width:90px;height:100px;overflow:inherit}</style><div id=scroll><div id=child></div></div>",
@@ -1152,8 +1150,7 @@ int main()
         ok &= check(child && child->css().get_overflow_x() == (horizontal ? overflow_auto : overflow_clip) &&
                         child->css().get_overflow_y() == (horizontal ? overflow_clip : overflow_auto),
                     "the inherited scrollable axis computes to auto and the other axis stays clip");
-        ok &= check(wheel.size() == 1 && wheel.front().dx == (horizontal ? 40_px : 0_px) &&
-                        wheel.front().dy == (horizontal ? 0_px : 50_px),
+        ok &= check(wheel.dx == (horizontal ? 40_px : 0_px) && wheel.dy == (horizontal ? 0_px : 50_px),
                     "the wheel only scrolls the auto axis");
         ok &= check(scroll && (horizontal ? scroll->v_scroll(100_px) : scroll->h_scroll(100_px)) == 0_px,
                     "the clip axis cannot scroll programmatically even when the other axis scrolls");
@@ -1161,7 +1158,7 @@ int main()
 
     {
         click_container container;
-        const auto doc = document::createFromString(
+        const auto      doc = document::createFromString(
             "<!doctype html><style>body{margin:0}#scroll{width:50px;height:50px;overflow:auto hidden}"
             "#scroll:hover{overflow-y:clip}#child{width:90px;height:100px}</style>"
             "<div id=scroll><div id=child></div></div>",
@@ -1169,8 +1166,7 @@ int main()
         doc->render(800);
         const auto scroll = doc->root()->select_one("#scroll");
         const auto wheel  = doc->on_scroll(10, 100, 5, 5, 5, 5);
-        ok &= check(wheel.size() == 1 && wheel.front().dx == 10_px && wheel.front().dy == 0_px,
-                    "the hidden axis cannot be scrolled with the wheel");
+        ok &= check(wheel.dx == 10_px && wheel.dy == 0_px, "the hidden axis cannot be scrolled with the wheel");
         if(scroll)
         {
             ok &= check(scroll->v_scroll(100_px) == 50_px, "the hidden axis is programmatically scrollable");
@@ -1190,7 +1186,7 @@ int main()
         for(const bool padded : {false, true})
         {
             click_container container;
-            const auto doc = document::createFromString(
+            const auto      doc = document::createFromString(
                 std::string("<!doctype html><style>body{margin:0}#scroll{position:absolute;left:40px;top:50px;"
                             "width:100px;height:80px;border:3px solid black;overflow:auto;padding:") +
                     (padded ? "11px 13px 17px 19px" : "0") +
@@ -1200,53 +1196,45 @@ int main()
             doc->render(800);
             for(const int sign : {1, -1})
             {
-                const auto wheel = doc->on_scroll(delta.width * sign, delta.height * sign, 70, 80, 70, 80);
-                ok &= check(wheel.size() == 1, "a padded scroller returns one damage box for either or both axes");
-                if(wheel.size() == 1)
-                {
-                    const auto& box = wheel.front().scroll_box;
-                    ok &= check(box.x == 43_px && box.y == 53_px &&
-                                    box.width == (padded ? 132_px : 100_px) &&
-                                    box.height == (padded ? 108_px : 80_px),
-                                "scroll damage covers the padding box, excludes borders, and stays put on reverse scroll");
-                    ok &= check(wheel.front().dx == delta.width * sign && wheel.front().dy == delta.height * sign,
-                                "padding-box damage does not change the requested scroll increments");
-                }
+                const auto  wheel = doc->on_scroll(delta.width * sign, delta.height * sign, 70, 80, 70, 80);
+                const auto& box   = wheel.scroll_box;
+                ok &= check(box.x == 43_px && box.y == 53_px && box.width == (padded ? 132_px : 100_px) &&
+                                box.height == (padded ? 108_px : 80_px),
+                            "scroll damage covers the padding box, excludes borders, and stays put on reverse scroll");
+                ok &= check(wheel.dx == delta.width * sign && wheel.dy == delta.height * sign,
+                            "padding-box damage does not change the requested scroll increments");
             }
         }
     }
 
     {
         click_container container;
-        const auto doc = document::createFromString(
+        const auto      doc = document::createFromString(
             "<!doctype html><style>body{margin:0}#scroll{position:absolute;left:40.75px;top:50.25px;"
             "width:100.5px;height:80.5px;padding:16px;border:1px solid black;overflow:auto}"
             "#child{width:300px;height:300px}</style><div id=scroll><div id=child></div></div>",
             &container);
         doc->render(800);
         const auto wheel = doc->on_scroll(0, 20, 70, 80, 70, 80);
-        ok &= check(wheel.size() == 1 && wheel.front().scroll_box.x == pixel_t(41.75f) &&
-                        wheel.front().scroll_box.y == pixel_t(51.25f) &&
-                        wheel.front().scroll_box.width == pixel_t(132.5f) &&
-                        wheel.front().scroll_box.height == pixel_t(112.5f),
+        ok &= check(wheel.scroll_box.x == pixel_t(41.75f) && wheel.scroll_box.y == pixel_t(51.25f) &&
+                        wheel.scroll_box.width == pixel_t(132.5f) && wheel.scroll_box.height == pixel_t(112.5f),
                     "scroll damage preserves fractional padding-box edges for outward rounding by the host");
     }
 
     {
         click_container container;
-        const auto doc = document::createFromString(
+        const auto      doc = document::createFromString(
             "<!doctype html><style>body{margin:0}#outer{width:300px;height:200px;overflow:auto}"
             "#scroll{margin:20px 0 0 30px;width:100px;height:80px;padding:11px 13px 17px 19px;"
             "border:3px solid black;overflow:auto}#child{width:300px;height:300px}</style>"
             "<div id=outer><div id=scroll><div id=child></div></div><div style='height:500px'></div></div>",
             &container);
         doc->render(800);
-        const auto outer = doc->root()->select_one("#outer");
-        ok &= check(outer && outer->v_scroll(40_px) == 40_px, "the nested scroller's ancestor scrolls");
-        const auto wheel = doc->on_scroll(0, 20, 60, 40, 60, 40);
-        ok &= check(wheel.size() == 1 && wheel.front().scroll_box.x == 33_px &&
-                        wheel.front().scroll_box.y == -17_px && wheel.front().scroll_box.width == 132_px &&
-                        wheel.front().scroll_box.height == 108_px,
+        const auto outer  = doc->root()->select_one("#outer");
+        ok               &= check(outer && outer->v_scroll(40_px) == 40_px, "the nested scroller's ancestor scrolls");
+        const auto wheel  = doc->on_scroll(0, 20, 60, 40, 60, 40);
+        ok &= check(wheel.scroll_box.x == 33_px && wheel.scroll_box.y == -17_px && wheel.scroll_box.width == 132_px &&
+                        wheel.scroll_box.height == 108_px,
                     "nested scroll damage includes padding and applies ancestor scroll offsets");
     }
 
@@ -1265,9 +1253,8 @@ int main()
             &container);
         doc->render(800);
         const auto wheel = doc->on_scroll(20, 20, 190, 240, 70, 80);
-        ok &= check(wheel.size() == 1 && wheel.front().scroll_box.x == 163_px &&
-                        wheel.front().scroll_box.y == 213_px && wheel.front().scroll_box.width == 132_px &&
-                        wheel.front().scroll_box.height == 108_px,
+        ok &= check(wheel.scroll_box.x == 163_px && wheel.scroll_box.y == 213_px && wheel.scroll_box.width == 132_px &&
+                        wheel.scroll_box.height == 108_px,
                     "fixed scroll damage reports the padding box in document coordinates");
     }
 
@@ -1306,12 +1293,12 @@ int main()
 
     {
         click_container container;
-        auto            doc = document::createFromString(
-            "<style>body{margin:0}#clip{overflow:hidden;width:120px;height:80px}"
-            "#a{width:100px;height:60px;transform:rotate(5deg);overflow:hidden}"
-            "#b{width:80px;height:40px;transform:scale(1.5);background:#ff0000}</style>"
-            "<div id=clip><div id=a><div id=b></div></div></div>",
-            &container);
+        auto            doc =
+            document::createFromString("<style>body{margin:0}#clip{overflow:hidden;width:120px;height:80px}"
+                                       "#a{width:100px;height:60px;transform:rotate(5deg);overflow:hidden}"
+                                       "#b{width:80px;height:40px;transform:scale(1.5);background:#ff0000}</style>"
+                                       "<div id=clip><div id=a><div id=b></div></div></div>",
+                                       &container);
         doc->render(800);
         doc->draw(0, 0, 0, nullptr);
         ok &= check(container.transform_pushes.size() == 2 && container.transform_depth == 0,
@@ -1323,17 +1310,16 @@ int main()
 
     {
         click_container container;
-        auto            doc = document::createFromString(
-            "<style>body{margin:0}#clip{overflow:hidden;width:100px;height:60px}"
-            "#kid{width:80px;height:40px;background:#ff0000}</style>"
-            "<div id=clip><div id=kid></div></div>",
-            &container);
+        auto doc = document::createFromString("<style>body{margin:0}#clip{overflow:hidden;width:100px;height:60px}"
+                                              "#kid{width:80px;height:40px;background:#ff0000}</style>"
+                                              "<div id=clip><div id=kid></div></div>",
+                                              &container);
         doc->render(800);
         doc->draw(0, 0, 0, nullptr);
-        ok &= check(container.transform_pushes.empty() && container.fill_clip_depths.size() == 1 &&
-                        container.fill_clip_depths.front().size() == 1 &&
-                        container.fill_clip_depths.front().front() == 0,
-                    "without transforms every clip region keeps depth 0");
+        ok &=
+            check(container.transform_pushes.empty() && container.fill_clip_depths.size() == 1 &&
+                      container.fill_clip_depths.front().size() == 1 && container.fill_clip_depths.front().front() == 0,
+                  "without transforms every clip region keeps depth 0");
     }
 
     // CSS 2.1 E.2 step 7.3: an in-flow block outline paints after in-flow blocks, floats and inline
@@ -1352,8 +1338,7 @@ int main()
         doc->render(800);
         container.paint_events.clear();
         doc->draw(0, 0, 0, nullptr);
-        ok &= check(container.paint_events ==
-                        std::vector<std::string>{"fill", "fill", "fill", "border", "fill"},
+        ok &= check(container.paint_events == std::vector<std::string>{"fill", "fill", "fill", "border", "fill"},
                     "an in-flow block outline paints above floats and in-flow content before positioned "
                     "descendants");
     }
@@ -1361,12 +1346,12 @@ int main()
     // CSS 2.1 11.2: a descendant of a hidden element restores visibility and is painted and hit-tested.
     {
         click_container container;
-        auto            doc = document::createFromString(
-            "<!doctype html><style>body{margin:0}"
-            "#hidden{width:60px;height:60px;background:#ff0000;visibility:hidden}"
-            "#shown{width:20px;height:20px;background:#0000ff;visibility:visible}</style>"
-            "<div id=hidden><div id=shown></div></div>",
-            &container);
+        auto            doc =
+            document::createFromString("<!doctype html><style>body{margin:0}"
+                                       "#hidden{width:60px;height:60px;background:#ff0000;visibility:hidden}"
+                                       "#shown{width:20px;height:20px;background:#0000ff;visibility:visible}</style>"
+                                       "<div id=hidden><div id=shown></div></div>",
+                                       &container);
         doc->render(800);
         doc->draw(0, 0, 0, nullptr);
         ok &= check(container.fills == std::vector<web_color>{web_color(0, 0, 255)},
@@ -1378,12 +1363,11 @@ int main()
     // The visibility override also works inside an inline formatting context.
     {
         click_container container;
-        auto            doc = document::createFromString(
-            "<!doctype html><style>body{margin:0}"
-            "#hidden{background:#ff0000;visibility:hidden}"
-            "#shown{background:#00ff00;visibility:visible}</style>"
-            "<div id=hidden><span id=shown>X</span></div>",
-            &container);
+        auto            doc = document::createFromString("<!doctype html><style>body{margin:0}"
+                                                         "#hidden{background:#ff0000;visibility:hidden}"
+                                                         "#shown{background:#00ff00;visibility:visible}</style>"
+                                                         "<div id=hidden><span id=shown>X</span></div>",
+                                                         &container);
         doc->render(800);
         doc->draw(0, 0, 0, nullptr);
         ok &= check(container.fills == std::vector<web_color>{web_color(0, 255, 0)},
@@ -1410,28 +1394,27 @@ int main()
                     "a visible descendant of a hidden opacity element paints inside the element's layer");
         ok &= check(hover_id(doc, 15, 15) == "shown",
                     "a visible descendant of a hidden positioned element must be hit-testable");
-        ok &= check(hover_id(doc, 55, 55) != "hidden",
-                    "a hidden positioned element must not be hit-tested itself");
+        ok &= check(hover_id(doc, 55, 55) != "hidden", "a hidden positioned element must not be hit-tested itself");
     }
 
     // visibility:collapse removes table columns from painting (CSS 2.1 17.5.5).
     {
         click_container container;
-        auto            doc = document::createFromString(
-            "<!doctype html><style>body{margin:0}"
-            "#table{display:table;table-layout:fixed;border-spacing:0}"
-            "#col{display:table-column;visibility:collapse}"
-            "#row{display:table-row}"
-            "#cell{display:table-cell;width:50px;height:40px;background:#ff0000}</style>"
-            "<div id=table><div id=col></div><div id=row><div id=cell></div></div></div>",
-            &container);
+        auto            doc =
+            document::createFromString("<!doctype html><style>body{margin:0}"
+                                       "#table{display:table;table-layout:fixed;border-spacing:0}"
+                                       "#col{display:table-column;visibility:collapse}"
+                                       "#row{display:table-row}"
+                                       "#cell{display:table-cell;width:50px;height:40px;background:#ff0000}</style>"
+                                       "<div id=table><div id=col></div><div id=row><div id=cell></div></div></div>",
+                                       &container);
         doc->render(800);
         doc->draw(0, 0, 0, nullptr);
-        ok &= check(container.fills.empty(), "a cell in a collapsed column must not be painted");
-        const auto cell = doc->root()->select_one("#cell");
-        ok &= check(cell && cell->get_placement().width == 0_px && cell->get_placement().height == 40_px,
-                    "a collapsed column takes no width while the row keeps the cell's height");
-        ok &= check(hover_id(doc, 5, 5) != "cell", "a cell in a collapsed column must not be hit-tested");
+        ok              &= check(container.fills.empty(), "a cell in a collapsed column must not be painted");
+        const auto cell  = doc->root()->select_one("#cell");
+        ok              &= check(cell && cell->get_placement().width == 0_px && cell->get_placement().height == 40_px,
+                                 "a collapsed column takes no width while the row keeps the cell's height");
+        ok              &= check(hover_id(doc, 5, 5) != "cell", "a cell in a collapsed column must not be hit-tested");
     }
 
     // A hidden row or cell still paints its visibility:visible descendants.
@@ -1452,8 +1435,7 @@ int main()
         ok &= check(container.fills == std::vector<web_color>{web_color(0, 255, 0), web_color(0, 0, 255)},
                     "a hidden row and cell must paint visible-override cells and descendants");
         ok &= check(hover_id(doc, 5, 5) == "v", "a visible cell in a hidden row must be hit-testable");
-        ok &= check(hover_id(doc, 25, 12) == "s",
-                    "a visible descendant of a hidden cell must be hit-testable");
+        ok &= check(hover_id(doc, 25, 12) == "s", "a visible descendant of a hidden cell must be hit-testable");
         ok &= check(hover_id(doc, 35, 15) != "h", "a hidden cell must not be hit-tested itself");
     }
 

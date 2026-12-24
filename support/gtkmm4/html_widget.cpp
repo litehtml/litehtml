@@ -1239,38 +1239,21 @@ bool html_widget::on_frame_tick(const Glib::RefPtr<Gdk::FrameClock>& /* frame_cl
     auto page = current_page();
     if(page)
     {
-        bool dx_used = false;
-        bool dy_used = false;
-        auto values  = page->on_scroll(static_cast<float>(final_dx), static_cast<float>(final_dy),
-                                       static_cast<int>(m_mouse_x + m_draw_buffer.get_left()),
-                                       static_cast<int>(m_mouse_y + m_draw_buffer.get_top()),
-                                       static_cast<int>(m_mouse_x), static_cast<int>(m_mouse_y));
-        if(!values.empty())
+        auto values = page->on_scroll(static_cast<float>(final_dx), static_cast<float>(final_dy),
+                                      static_cast<int>(m_mouse_x + m_draw_buffer.get_left()),
+                                      static_cast<int>(m_mouse_y + m_draw_buffer.get_top()),
+                                      static_cast<int>(m_mouse_x), static_cast<int>(m_mouse_y));
+        if(values.dx != 0_px || values.dy != 0_px)
         {
-            for(const auto& val : values)
-            {
-                if(val.dx != 0_px)
-                {
-                    dx_used = true;
-                }
-                if(val.dy != 0_px)
-                {
-                    dy_used = true;
-                }
-                const int left   = static_cast<int>(std::floor(val.scroll_box.left().value()));
-                const int top    = static_cast<int>(std::floor(val.scroll_box.top().value()));
-                const int right  = static_cast<int>(std::ceil(val.scroll_box.right().value()));
-                const int bottom = static_cast<int>(std::ceil(val.scroll_box.bottom().value()));
-                m_draw_buffer.redraw_area(get_draw_function(current_page()), left, top, right - left, bottom - top);
-            }
+            const int left   = static_cast<int>(std::floor(values.scroll_box.left().value()));
+            const int top    = static_cast<int>(std::floor(values.scroll_box.top().value()));
+            const int right  = static_cast<int>(std::ceil(values.scroll_box.right().value()));
+            const int bottom = static_cast<int>(std::ceil(values.scroll_box.bottom().value()));
+            m_draw_buffer.redraw_area(get_draw_function(current_page()), left, top, right - left, bottom - top);
             queue_draw();
-        }
-        if(!dx_used)
+        } else if(!values.prevent_document_scroll)
         {
             m_hadjustment->set_value(m_hadjustment->get_value() + final_dx);
-        }
-        if(!dy_used)
-        {
             m_vadjustment->set_value(m_vadjustment->get_value() + final_dy);
         }
     }
