@@ -216,6 +216,12 @@ namespace litehtml
             {
                 return value->get<Type>();
             }
+            if(value->is<initial_value>())
+            {
+                return default_value;
+            }
+            // `unset` has no branch: inherited properties take the parent's value below and
+            // non-inherited properties fall through to the initial default_value.
             if(inherited || value->is<inherit>())
             {
                 if(auto _parent = parent())

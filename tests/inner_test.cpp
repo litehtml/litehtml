@@ -1,5 +1,6 @@
 #include "litehtml/document.h"
 #include "litehtml/element.h"
+#include "litehtml/style.h"
 #include "grid_test_container.h"
 #include <algorithm>
 #include <cmath>
@@ -217,6 +218,75 @@ int main()
                         "background-color: unset should reset a button background to transparent");
             ok &= check(inherited->css().get_bg().m_color == web_color(0x12, 0x34, 0x56),
                         "background-color: inherit should continue to use the parent color");
+        }
+    }
+    // CSS-wide initial/unset apply to every property, including shorthands not handled by a
+    // property-specific parser.
+    {
+        style declarations;
+        declarations.add("flex-basis:220px;flex-basis:unset;margin:8px;margin:initial;"
+                         "text-decoration:unset;border-radius:10px;border-radius:unset;"
+                         "background-position:center;background-position:unset");
+        ok &= check(declarations.get_property(_flex_basis_).is<unset_value>(),
+                    "flex-basis: unset should store an unset marker");
+        ok &= check(declarations.get_property(_margin_top_).is<initial_value>(),
+                    "margin: initial should expand initial markers to every side");
+        ok &= check(declarations.get_property(_text_decoration_line_).is<unset_value>() &&
+                        declarations.get_property(_text_decoration_color_).is<unset_value>() &&
+                        declarations.get_property(_text_decoration_style_).is<unset_value>() &&
+                        declarations.get_property(_text_decoration_thickness_).is<unset_value>(),
+                    "text-decoration: unset should reset every text-decoration longhand");
+        ok &= check(declarations.get_property(_border_top_left_radius_x_).is<unset_value>() &&
+                        declarations.get_property(_border_bottom_right_radius_y_).is<unset_value>(),
+                    "border-radius: unset should reset both radius axes");
+        ok &= check(declarations.get_property(_background_position_x_).is<unset_value>() &&
+                        declarations.get_property(_background_position_y_).is<unset_value>(),
+                    "background-position: unset should reset both position axes");
+    }
+    {
+        inner_test_container container;
+        const auto doc = make_document(
+            container,
+            "<!DOCTYPE html><style>"
+            ".row{display:flex;width:400px}"
+            ".parent{color:#ff0000}"
+            ".color-unset{color:unset}.color-initial{color:initial}"
+            ".item{flex:1 0 50px}.item.unset{flex:unset}"
+            ".box{width:120px;max-width:40px;margin:12px}"
+            ".box.unset{width:unset;max-width:unset;margin:unset}"
+            ".box.initial{width:initial;max-width:initial;margin:initial}"
+            "</style>"
+            "<div class=\"parent\"><div id=\"color-unset\" class=\"color-unset\"></div>"
+            "<div id=\"color-initial\" class=\"color-initial\"></div></div>"
+            "<div class=\"row\"><div id=\"flex-unset\" class=\"item unset\"></div></div>"
+            "<div id=\"box-unset\" class=\"box unset\"></div>"
+            "<div id=\"box-initial\" class=\"box initial\"></div>");
+        const auto color_unset  = doc->root()->select_one("#color-unset");
+        const auto color_initial = doc->root()->select_one("#color-initial");
+        const auto flex_unset   = doc->root()->select_one("#flex-unset");
+        const auto box_unset    = doc->root()->select_one("#box-unset");
+        const auto box_initial  = doc->root()->select_one("#box-initial");
+        ok &= check(color_unset && color_initial && flex_unset && box_unset && box_initial,
+                    "CSS-wide keyword test elements should exist");
+        if(color_unset && color_initial && flex_unset && box_unset && box_initial)
+        {
+            ok &= check(color_unset->css().get_color() == web_color(0xff, 0, 0),
+                        "color: unset should inherit the parent's color");
+            ok &= check(color_initial->css().get_color() == web_color::black,
+                        "color: initial should reset to the initial black color");
+            ok &= check(flex_unset->css().get_flex_grow() == 0.0f && flex_unset->css().get_flex_shrink() == 1.0f &&
+                            flex_unset->css().get_flex_basis().is_auto_or_none(),
+                        "flex: unset should reset grow/shrink/basis to 0/1/auto");
+            ok &= check(box_unset->css().get_width().is_auto_or_none() &&
+                            box_unset->css().get_max_width().is_auto_or_none() &&
+                            box_unset->css().get_margins().left.val() == 0.0f &&
+                            box_unset->css().get_margins().top.val() == 0.0f,
+                        "unset should reset width, max-width and the margin shorthand to initial values");
+            ok &= check(box_initial->css().get_width().is_auto_or_none() &&
+                            box_initial->css().get_max_width().is_auto_or_none() &&
+                            box_initial->css().get_margins().left.val() == 0.0f &&
+                            box_initial->css().get_margins().top.val() == 0.0f,
+                        "initial should reset width, max-width and the margin shorthand to initial values");
         }
     }
 

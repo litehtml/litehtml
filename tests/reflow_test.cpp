@@ -674,5 +674,49 @@ int main()
                     "an inline-block width:100% child of a padded border-box resolves against its content box");
     }
 
+    // CSS-wide unset/initial reset earlier flex-basis values; the CNET author card relies on
+    // flex-basis: unset overriding the 220px basis from the wider media-query layout.
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".wrap{display:flex;flex-direction:row;flex-wrap:wrap;gap:12px;width:640px}"
+            ".card{display:flex;flex-direction:row;align-items:center;width:100%;flex-shrink:0;"
+            "flex-basis:auto;gap:12px}"
+            "@media(min-width: 640px){.card{width:180px;flex-basis:220px}}"
+            ".card:has(.bio){width:unset;flex-basis:unset}"
+            "@media(min-width: 640px){.card:has(.bio){width:100%;flex-basis:unset}}"
+            "@media(min-width: 640px){.card:not(:has(.bio,.names)){width:auto;max-width:220px;flex:0 1 auto}}"
+            ".header{width:120px;height:48px;flex-shrink:0}.wide{width:260px}"
+            ".bio{flex:1;height:60px;padding-left:12px}"
+            ".row{display:flex;width:400px}"
+            ".ib{width:100%;flex-basis:220px;flex-basis:initial;flex-shrink:0;height:10px}"
+            "</style>"
+            "<div class=\"wrap\">"
+            "<div class=\"card\" id=\"card\"><div class=\"header\"></div><div class=\"bio\" id=\"bio\"></div></div>"
+            "<div class=\"card\" id=\"control\"><div class=\"header wide\"></div></div>"
+            "</div>"
+            "<div class=\"row\"><div class=\"ib\" id=\"initial-item\"></div></div>",
+            &container);
+        doc->render(800);
+        const auto card         = doc->root()->select_one("#card");
+        const auto bio          = doc->root()->select_one("#bio");
+        const auto control      = doc->root()->select_one("#control");
+        const auto initial_item = doc->root()->select_one("#initial-item");
+        ok &= check(card && bio && control && initial_item,
+                    "flex-basis unset/initial test elements should exist");
+        if(card && bio && control && initial_item)
+        {
+            ok &= check(card->get_placement().width == 640_px,
+                        "flex-basis: unset should reset the earlier 220px basis so width: 100% wins");
+            ok &= check(bio->get_placement().width == 496_px,
+                        "the bio flex item should fill the remaining card width");
+            ok &= check(control->get_placement().width == 220_px,
+                        "a card without a bio should keep the 220px max-width");
+            ok &= check(initial_item->get_placement().width == 400_px,
+                        "flex-basis: initial should reset the earlier 220px basis to auto");
+        }
+    }
+
     return ok ? 0 : 1;
 }

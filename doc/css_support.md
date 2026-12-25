@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [CSS math values](#css-math-values)
+- [CSS-wide keywords](#css-wide-keywords)
 - [Quirks-mode lengths](#quirks-mode-lengths)
 - [Properties](#properties)
   - [Summary](#summary)
@@ -110,6 +111,26 @@ Local coverage is provided by `tests/css_math_test.cpp`, enabled with
 `LITEHTML_BUILD_UNIT_TESTS`. It checks parsing and measured output across
 multiple percentage bases, fonts, backgrounds/gradients, Flexbox, Grid, and
 tables. The separate rendering suite remains the golden-image regression check.
+
+---
+
+## CSS-wide keywords
+
+`inherit` is supported for every supported property and expands shorthands to their longhands.
+`initial` and `unset` are also supported for every supported longhand or shorthand:
+`initial` resets to the property's initial value, while `unset` inherits for inherited
+properties and resets to the initial value for non-inherited properties. Declarations
+participate in the cascade like any others, so a later `initial`/`unset` overrides an
+earlier declaration, including a value set by an earlier media-query rule. Custom
+properties keep their separate semantics (`--x: initial` is the guaranteed-invalid value).
+
+Shorthands that already expanded CSS-wide keywords to concrete initial values (for
+example Grid) keep that behavior. `revert` and `revert-layer` are not implemented as
+cascade-origin rollbacks.
+
+Coverage: `tests/inner_test.cpp` and `tests/reflow_test.cpp` cover marker parsing and
+computed/layout results; `render/css-wide-keywords.htm` and
+`render/flex/flex-basis-unset.htm` cover rendered reset behavior.
 
 ---
 
@@ -978,7 +999,9 @@ Shorthands: `flex` (→ `flex-grow`, `flex-shrink`, `flex-basis`), `flex-flow` (
 Percentage bases use the flex container's inner main size: in column layouts,
 `border-box` container padding and borders are excluded from the height base.
 An indefinite container height leaves percentage `flex-basis` content-sized,
-in both standards and quirks mode.
+in both standards and quirks mode. CSS-wide `initial` and `unset` resolve to
+`auto` (the initial value), which also overrides an earlier `flex-basis` value;
+see [flex/flex-basis-unset.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-basis-unset.htm).
 
 Tests:
 [flex/percentage-basis-border-box-height-standards.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/percentage-basis-border-box-height-standards.htm),

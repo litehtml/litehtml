@@ -501,8 +501,103 @@ namespace litehtml
     }
 
     // `value` is a list of component values with all whitespace tokens removed, including those inside component values
-    void style::add_property(string_id name, const css_token_vector& value, const std::string& baseurl, bool important,
-                             document_container* container)
+    void style::add_css_wide_keyword(string_id name, const property_value& value)
+    {
+        if(name == _background_position_ || name == _mask_position_)
+        {
+            const bool background = name == _background_position_;
+            add_parsed_property(background ? _background_position_x_ : _mask_position_x_, value);
+            add_parsed_property(background ? _background_position_y_ : _mask_position_y_, value);
+            return;
+        }
+        if(name == _border_radius_)
+        {
+            for(const auto corner : {_border_top_left_radius_x_, _border_top_left_radius_y_,
+                                     _border_top_right_radius_x_, _border_top_right_radius_y_,
+                                     _border_bottom_right_radius_x_, _border_bottom_right_radius_y_,
+                                     _border_bottom_left_radius_x_, _border_bottom_left_radius_y_})
+            {
+                add_parsed_property(corner, value);
+            }
+            return;
+        }
+        if(name == _border_radius_x_ || name == _border_radius_y_)
+        {
+            const auto suffix = name == _border_radius_x_ ? "-x" : "-y";
+            for(const auto side : {_border_top_left_radius_, _border_top_right_radius_, _border_bottom_right_radius_,
+                                   _border_bottom_left_radius_})
+            {
+                add_parsed_property(_id(_s(side) + suffix), value);
+            }
+            return;
+        }
+        if(is_one_of(name, _border_top_left_radius_, _border_top_right_radius_, _border_bottom_right_radius_,
+                     _border_bottom_left_radius_))
+        {
+            add_parsed_property(_id(_s(name) + "-x"), value);
+            add_parsed_property(_id(_s(name) + "-y"), value);
+            return;
+        }
+        if(name == _border_spacing_)
+        {
+            add_parsed_property(__litehtml_border_spacing_x_, value);
+            add_parsed_property(__litehtml_border_spacing_y_, value);
+            return;
+        }
+        const auto& longhands = at(shorthands, name);
+        if(longhands.empty())
+        {
+            add_parsed_property(name, value);
+            return;
+        }
+        for(auto longhand : longhands)
+        {
+            add_parsed_property(longhand, value);
+        }
+    }
+
+    void style::add_property(string_id name, const css_token_vector& value, const std::string& baseurl,
+                             bool important, document_container* container)
+    {
+        if(name == _grid_gap_)
+        {
+            name = _gap_;
+        } else if(name == _grid_row_gap_)
+        {
+            name = _row_gap_;
+        } else if(name == _grid_column_gap_)
+        {
+            name = _column_gap_;
+        } else if(name == _word_wrap_)
+        {
+            name = _overflow_wrap_;
+        }
+
+        if(value.size() == 1 && value[0].type == IDENT && _s(name).substr(0, 2) != "--")
+        {
+            const std::string ident = value[0].ident();
+            if(ident == "initial" || ident == "unset")
+            {
+                const auto alias = logical_property_alias(name);
+                const bool inline_logical =
+                    alias != name && logical_inline_for_physical(alias, css_direction_ltr) == name;
+                const auto mapped = inline_logical ? name : alias;
+                // parse_grid already expands grid/grid-template CSS-wide keywords to concrete initial values.
+                if(!inline_logical && !logical_property_pair_of(mapped).has_value() &&
+                   !is_one_of(mapped, _grid_, _grid_template_))
+                {
+                    const property_value keyword = ident == "initial" ? property_value(initial_value{}, important)
+                                                                      : property_value(unset_value{}, important);
+                    add_css_wide_keyword(mapped, keyword);
+                    return;
+                }
+            }
+        }
+        add_property_value(name, value, baseurl, important, container);
+    }
+
+    void style::add_property_value(string_id name, const css_token_vector& value, const std::string& baseurl,
+                                   bool important, document_container* container)
     {
         if(name == _grid_gap_)
         {

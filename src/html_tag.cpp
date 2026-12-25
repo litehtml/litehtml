@@ -434,7 +434,12 @@ namespace litehtml
             {
                 return value->get<css_quotes>();
             }
-            // `inherit`, or a declaration that is invalid at computed-value time, takes the parent's value.
+            if(value->is<initial_value>())
+            {
+                return {};
+            }
+            // `inherit`, `unset`, or a declaration that is invalid at computed-value time takes
+            // the parent's value.
         }
         if(auto parent_tag = parent())
         {

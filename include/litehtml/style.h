@@ -27,6 +27,12 @@ namespace litehtml
     struct inherit
     {
     }; // "inherit" was specified as the value of this property
+    struct initial_value
+    {
+    }; // "initial" was specified as the value of this property
+    struct unset_value
+    {
+    }; // "unset" was specified as the value of this property
 
     // https://drafts.csswg.org/css-cascade-5/#cascade-sort
     // Cascade scopes (origins and other separately sorted sources) in ascending precedence. Declarations from
@@ -41,10 +47,11 @@ namespace litehtml
     };
 
     struct property_value
-        : variant<invalid, inherit, int, std::optional<int>, int_vector, css_length, length_vector, float, web_color,
-                  color_vector, std::vector<image>, std::string, std::vector<std::string>, size_vector,
-                  css_token_vector, grid_track_list, grid_track_size, grid_line, grid_template_areas, css_quotes,
-                  svg_paint, text_shadow_vector, transform_vector, scrollbar_colors, css_aspect_ratio>
+        : variant<invalid, inherit, initial_value, unset_value, int, std::optional<int>, int_vector, css_length,
+                  length_vector, float, web_color, color_vector, std::vector<image>, std::string,
+                  std::vector<std::string>, size_vector, css_token_vector, grid_track_list, grid_track_size,
+                  grid_line, grid_template_areas, css_quotes, svg_paint, text_shadow_vector, transform_vector,
+                  scrollbar_colors, css_aspect_ratio>
     {
         bool                     m_important = false;
         bool                     m_has_var   = false; // css_token_vector, parsing is delayed because of var()
@@ -286,6 +293,9 @@ namespace litehtml
 
       private:
         void inherit_property(string_id name, bool important);
+        void add_property_value(string_id name, const css_token_vector& tokens, const std::string& baseurl,
+                                bool important, document_container* container);
+        void add_css_wide_keyword(string_id name, const property_value& value);
 
         void parse_background(const css_token_vector& tokens, const std::string& baseurl, bool important,
                               document_container* container);
