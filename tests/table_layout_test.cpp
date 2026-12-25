@@ -1495,6 +1495,34 @@ int main()
         }
     }
 
+    // A percentage column width is a share of the table width for the whole column, including the
+    // padding of its cells. Pixel widths still are content widths.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            std::string(page_style) +
+                "<style>table{border-spacing:0}td{padding:0}</style>"
+                "<table width=600><tr><td id=a1 width='50%'></td>"
+                "<td id=b1 width='50%' style='padding-left:20px'></td></tr></table>"
+                "<table width=600><tr><td id=a2 width='25%' style='padding:0 10px'></td>"
+                "<td id=b2 style='padding:0 10px'></td></tr></table>"
+                "<table width=600><tr><td id=a3 width=150 style='padding:0 10px'></td>"
+                "<td id=b3 style='padding:0 10px'></td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto width_of = [&doc](const char* selector) {
+            const auto el = doc->root()->select_one(selector);
+            return el ? el->get_placement().width : -1_px;
+        };
+        ok &= check(width_of("#a1") == 300_px && width_of("#b1") == 280_px,
+                    "50% columns must be equally wide when only one of them has padding");
+        ok &= check(width_of("#a2") == 130_px && width_of("#b2") == 430_px,
+                    "a 25% column must include the cell padding");
+        ok &= check(width_of("#a3") == 150_px && width_of("#b3") == 410_px,
+                    "a pixel column width must not include the cell padding");
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";

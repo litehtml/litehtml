@@ -49,6 +49,11 @@ namespace
                                          litehtml::display_table_header_group, litehtml::display_table_footer_group);
     }
 
+    bool is_plain_percentage(const litehtml::css_length& length)
+    {
+        return !length.is_predefined() && !length.is_expression() && length.has_percentage();
+    }
+
     // A <col>/<colgroup> width competes with a cell width in automatic layout. The larger
     // comparable width wins; mixed units and expressions keep the cell's existing precedence.
     bool width_exceeds(const litehtml::css_length& candidate, litehtml::pixel_t candidate_offset,
@@ -363,10 +368,13 @@ void litehtml::table_grid::finish(table_layout layout)
                        m_columns[col].css_width.is_predefined())
                     {
                         // The specified cell width is a content width: the cell's padding and its
-                        // borders are part of the column (CSS 2.1 17.6.2).
-                        m_columns[col].css_width        = cell(col, row)->el->src_el()->css().get_width();
-                        m_columns[col].width_from_cell  = true;
-                        m_columns[col].css_width_offset = cell(col, row)->el->render_offset_width();
+                        // borders are part of the column (CSS 2.1 17.6.2). A percentage is a share of
+                        // the table width for the whole column, so the padding is already inside it.
+                        const auto& width               = cell(col, row)->el->src_el()->css().get_width();
+                        m_columns[col].css_width        = width;
+                        m_columns[col].width_from_cell  = !is_plain_percentage(width);
+                        m_columns[col].css_width_offset =
+                            m_columns[col].width_from_cell ? cell(col, row)->el->render_offset_width() : 0_px;
                     }
                 }
             }
