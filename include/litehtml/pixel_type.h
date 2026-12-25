@@ -1,7 +1,9 @@
 #ifndef LITEHTML_PIXEL_TYPE_H
 #define LITEHTML_PIXEL_TYPE_H
 
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 namespace litehtml
 {
     // A class that represents a pixel value as a float. It provides arithmetic and comparison operators for easy
@@ -9,6 +11,14 @@ namespace litehtml
     class pixel_float_t
     {
         constexpr static float epsilon = 0.0001f;
+
+        // Float32 resolution exceeds epsilon beyond ~1024 px, so allow a few ULPs at large coordinates.
+        constexpr static float tolerance(float a, float b)
+        {
+            const float scale    = std::abs(a) > std::abs(b) ? std::abs(a) : std::abs(b);
+            const float relative = scale * std::numeric_limits<float>::epsilon() * 8.0f;
+            return relative > epsilon ? relative : epsilon;
+        }
 
         float m_value = 0.0f;
 
@@ -118,7 +128,7 @@ namespace litehtml
         // Comparison operators
         bool operator==(pixel_float_t other) const
         {
-            return std::abs(m_value - other.m_value) < epsilon;
+            return std::abs(m_value - other.m_value) < tolerance(m_value, other.m_value);
         }
         bool operator!=(pixel_float_t other) const
         {
@@ -126,11 +136,11 @@ namespace litehtml
         }
         constexpr bool operator<(pixel_float_t other) const
         {
-            return m_value < other.m_value && std::abs(m_value - other.m_value) >= epsilon;
+            return m_value < other.m_value && std::abs(m_value - other.m_value) >= tolerance(m_value, other.m_value);
         }
         constexpr bool operator>(pixel_float_t other) const
         {
-            return m_value > other.m_value && std::abs(m_value - other.m_value) >= epsilon;
+            return m_value > other.m_value && std::abs(m_value - other.m_value) >= tolerance(m_value, other.m_value);
         }
         constexpr bool operator<=(pixel_float_t other) const
         {

@@ -1255,6 +1255,46 @@ int main()
         }
     }
 
+    // Adjacent rows at a large document offset: a float's bottom only touches the next float's
+    // top mathematically. At y > 1024px a float's ULP exceeds the absolute comparison epsilon,
+    // so a small arithmetic round-off must not be treated as a vertical overlap that shifts the
+    // next row sideways.
+    {
+        auto check_adjacent_float_rows = [&](const char* float_side, pixel_t expected_x, const std::string& label) {
+            grid_test_container container;
+            std::string         rows;
+            for(int i = 0; i < 10; ++i)
+            {
+                rows += "<dt>2026-01-01</dt><dd><a href='#'>News item requires manual intervention</a></dd>";
+            }
+            const std::string html =
+                "<!doctype html><style>body{margin:0;font-size:16px}"
+                "*{margin:0;padding:0;line-height:1.4}"
+                "#spacer{height:900px}"
+                "dl{clear:both;font-size:0.812em}"
+                "dl dt,dl dd{margin-bottom:4px;padding:8px 0 4px;font-weight:bold;border-top:1px solid #bbb}"
+                "dl dt{float:" +
+                std::string(float_side) +
+                ";width:64px;padding-right:15px}</style>"
+                "<div id=spacer></div><dl>" +
+                rows + "</dl>";
+            const auto doc = document::createFromString(html, &container);
+            doc->render(800);
+            const auto    dts        = doc->root()->select_all("dt");
+            const pixel_t row_pitch  = 35.1888_px;
+            ok                      &= check(dts.size() == 10, label + " (rows missing)");
+            for(size_t i = 0; i < dts.size(); ++i)
+            {
+                const auto p = dts[i]->get_placement();
+                ok &= check(p.x == expected_x, label + " (row " + std::to_string(i + 1) + " shifted horizontally)");
+                ok &= check(p.y == 900_px + 9_px + row_pitch * static_cast<int>(i),
+                            label + " (row " + std::to_string(i + 1) + " has the wrong vertical position)");
+            }
+        };
+        check_adjacent_float_rows("left", 0_px, "left floats at a large document offset");
+        check_adjacent_float_rows("right", 721_px, "right floats at a large document offset");
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";
