@@ -687,8 +687,16 @@ Shorthands: `border` (all sides), `border-top/right/bottom/left`; longhands
 ✅ Supported.
 
 #### `border-radius` (shorthand), `border-*-radius`, `border-*-*-radius-{x,y}`
-✅ Supported — `<length-percentage>{1,4} [/ <length-percentage>{1,4}]?`. **No dedicated test
-coverage** in the suite.
+✅ Supported — `<length-percentage>{1,4} [/ <length-percentage>{1,4}]?`.
+
+Radii that overflow the box are scaled down per corner by
+`min(half-width / x-radius, half-height / y-radius)` so no radius exceeds the shorter axis; the
+scale factor is computed from raw float values instead of the tolerant `pixel_t` comparisons, so
+huge values such as Tailwind's `rounded-full` (`2147483647px`) still clamp to the box.
+
+Tests: [border-radius/huge-radius.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/border-radius/huge-radius.htm),
+[border-radius/ellipse-percent.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/border-radius/ellipse-percent.htm),
+[nixos-search-box.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/nixos-search-box.htm).
 
 #### `border-collapse`
 ✅ Supported — `collapse`, `separate`.

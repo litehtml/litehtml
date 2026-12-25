@@ -243,6 +243,47 @@ int main()
                         declarations.get_property(_background_position_y_).is<unset_value>(),
                     "background-position: unset should reset both position axes");
     }
+    // Huge border radii clamp against the shorter box axis. The scale ratio must be compared as
+    // raw floats: pixel_t's comparison tolerance treats tiny ratios as equal and would scale the
+    // radius by the width ratio only (a 2147483647px radius on a 480x58 box became 240px tall).
+    {
+        const auto clamp_all = [](float radius, pixel_t width, pixel_t height) {
+            const css_length  value(radius, css_units_px);
+            css_border_radius css_radius;
+            css_radius.top_left_x     = value;
+            css_radius.top_left_y     = value;
+            css_radius.top_right_x    = value;
+            css_radius.top_right_y    = value;
+            css_radius.bottom_right_x = value;
+            css_radius.bottom_right_y = value;
+            css_radius.bottom_left_x  = value;
+            css_radius.bottom_left_y  = value;
+            return css_radius.calc_percents(width, height);
+        };
+        const auto has_uniform_radius = [](const border_radiuses& r, pixel_t x, pixel_t y) {
+            return r.top_left_x == x && r.top_left_y == y && r.top_right_x == x && r.top_right_y == y &&
+                   r.bottom_right_x == x && r.bottom_right_y == y && r.bottom_left_x == x && r.bottom_left_y == y;
+        };
+        ok &= check(has_uniform_radius(clamp_all(2147483647.0f, 480_px, 58_px), 29_px, 29_px),
+                    "rounded-full on a wide box should clamp to half its height");
+        ok &= check(has_uniform_radius(clamp_all(2147483647.0f, 58_px, 480_px), 29_px, 29_px),
+                    "rounded-full on a tall box should clamp to half its width");
+        ok &= check(has_uniform_radius(clamp_all(2147483647.0f, 100_px, 100_px), 50_px, 50_px),
+                    "rounded-full on a square box should stay circular");
+        ok &= check(has_uniform_radius(clamp_all(16777215.0f, 480_px, 58_px), 29_px, 29_px),
+                    "calc(infinity * 1px) censored radius should clamp to half the height");
+        ok &= check(has_uniform_radius(clamp_all(30.0f, 480_px, 60_px), 30_px, 30_px),
+                    "a radius that fits in the box should not be clamped");
+
+        css_border_radius one_corner;
+        one_corner.top_left_x = one_corner.top_left_y = css_length(2147483647.0f, css_units_px);
+        const auto one_clamped                        = one_corner.calc_percents(480_px, 58_px);
+        ok &= check(one_clamped.top_left_x == 29_px && one_clamped.top_left_y == 29_px &&
+                        one_clamped.top_right_x == 0_px && one_clamped.top_right_y == 0_px &&
+                        one_clamped.bottom_right_x == 0_px && one_clamped.bottom_right_y == 0_px &&
+                        one_clamped.bottom_left_x == 0_px && one_clamped.bottom_left_y == 0_px,
+                    "a single huge corner should clamp without dividing by a zero radius");
+    }
     {
         inner_test_container container;
         const auto doc = make_document(

@@ -2,6 +2,7 @@
 #define LITEHTML_BORDERS_H
 
 #include <algorithm>
+#include <limits>
 #include <string>
 
 #include "css_length.h"
@@ -100,27 +101,33 @@ namespace litehtml
         void fix_values(pixel_t width, pixel_t height)
         {
             fix_values();
-            pixel_t half_width  = width / 2.0_px;
-            pixel_t half_height = height / 2.0_px;
-            auto    fix_one     = [&](pixel_t& radii_x, pixel_t& radii_y) {
-                pixel_t factor  = std::min(half_width / radii_x, half_height / radii_y);
-                radii_x        *= factor;
-                radii_y        *= factor;
+            const float half_width  = width.value() / 2.0f;
+            const float half_height = height.value() / 2.0f;
+            auto        fix_one     = [&](pixel_t& radii_x, pixel_t& radii_y) {
+                // Ratio math uses raw floats: the pixel_t comparison tolerance is larger than
+                // these ratios for huge radii and would compare the two axes as equal.
+                const float scale_x =
+                    radii_x.value() > 0.0f ? half_width / radii_x.value() : std::numeric_limits<float>::infinity();
+                const float scale_y =
+                    radii_y.value() > 0.0f ? half_height / radii_y.value() : std::numeric_limits<float>::infinity();
+                const float factor  = std::min(scale_x, scale_y);
+                radii_x            *= factor;
+                radii_y            *= factor;
             };
 
-            if(top_left_x > half_width || top_left_y > half_height)
+            if(top_left_x.value() > half_width || top_left_y.value() > half_height)
             {
                 fix_one(top_left_x, top_left_y);
             }
-            if(top_right_x > half_width || top_right_y > half_height)
+            if(top_right_x.value() > half_width || top_right_y.value() > half_height)
             {
                 fix_one(top_right_x, top_right_y);
             }
-            if(bottom_right_x > half_width || bottom_right_y > half_height)
+            if(bottom_right_x.value() > half_width || bottom_right_y.value() > half_height)
             {
                 fix_one(bottom_right_x, bottom_right_y);
             }
-            if(bottom_left_x > half_width || bottom_left_y > half_height)
+            if(bottom_left_x.value() > half_width || bottom_left_y.value() > half_height)
             {
                 fix_one(bottom_left_x, bottom_left_y);
             }
