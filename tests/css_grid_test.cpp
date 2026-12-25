@@ -635,6 +635,43 @@ int main()
                                  third.x == 180_px && third.width == 120_px && fourth.x == 0_px && fourth.y == 30_px,
                              "grid should size fractional columns, gaps and implicit rows");
     }
+    const auto auto_fit_gap_doc = document::createFromString(
+        "<style>body{margin:0}.grid{display:grid;width:400px;margin-bottom:10px;"
+        "grid-template-columns:repeat(auto-fit,minmax(0,1fr));column-gap:48px}"
+        ".control{column-gap:0}.positive{grid-template-columns:repeat(auto-fit,minmax(80px,1fr));column-gap:20px}"
+        ".fill{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));column-gap:20px}"
+        ".grid div{height:10px}</style>"
+        "<div class='grid' id='fit-zero'><div id='fit-zero-item'></div></div>"
+        "<div class='grid control' id='fit-zero-no-gap'><div id='fit-zero-no-gap-item'></div></div>"
+        "<div class='grid positive' id='fit-positive'><div id='fit-a'></div><div id='fit-b'></div>"
+        "<div id='fit-c'></div></div>"
+        "<div class='grid fill' id='fill-positive'><div id='fill-a'></div><div id='fill-b'></div>"
+        "<div id='fill-c'></div></div>",
+        &container);
+    auto_fit_gap_doc->render(800);
+    const auto fit_zero        = auto_fit_gap_doc->root()->select_one("#fit-zero-item");
+    const auto fit_zero_no_gap = auto_fit_gap_doc->root()->select_one("#fit-zero-no-gap-item");
+    const auto fit_a           = auto_fit_gap_doc->root()->select_one("#fit-a");
+    const auto fit_b           = auto_fit_gap_doc->root()->select_one("#fit-b");
+    const auto fit_c           = auto_fit_gap_doc->root()->select_one("#fit-c");
+    const auto fill_a          = auto_fit_gap_doc->root()->select_one("#fill-a");
+    const auto fill_b          = auto_fit_gap_doc->root()->select_one("#fill-b");
+    const auto fill_c          = auto_fit_gap_doc->root()->select_one("#fill-c");
+    ok &= check(fit_zero && fit_zero->get_placement().x == 0_px && fit_zero->get_placement().width == 400_px,
+                "auto-fit should collapse gutters behind empty minimum-size tracks around the used column");
+    ok &= check(fit_zero_no_gap && fit_zero_no_gap->get_placement().x == 0_px &&
+                    fit_zero_no_gap->get_placement().width == 400_px,
+                "auto-fit without gaps should keep the used column at the grid width");
+    ok &= check(fit_a && fit_b && fit_c && fit_a->get_placement().x == 0_px && fit_a->get_placement().width == 120_px &&
+                    fit_b->get_placement().x == 140_px && fit_b->get_placement().width == 120_px &&
+                    fit_c->get_placement().x == 280_px && fit_c->get_placement().width == 120_px &&
+                    fit_c->get_placement().right() == 400_px,
+                "auto-fit should not reserve gutters for collapsed trailing tracks");
+    ok &= check(fill_a && fill_b && fill_c && fill_a->get_placement().x == 0_px &&
+                    fill_a->get_placement().width == 85_px && fill_b->get_placement().x == 105_px &&
+                    fill_b->get_placement().width == 85_px && fill_c->get_placement().x == 210_px &&
+                    fill_c->get_placement().width == 85_px,
+                "auto-fill should keep gutters for its empty tracks");
     const auto subgrid_doc = document::createFromString(
         "<style>body{margin:0}.parent{display:grid;width:230px;grid-template-columns:40px 70px 100px;"
         "grid-template-rows:20px 30px;gap:10px}.sub{display:grid;grid-column:2 / 4;grid-row:1 / 3;"

@@ -1040,8 +1040,8 @@ sizes. Implicit track sizes can use repeating patterns. Intrinsic and spanning t
 is an approximation and may differ from browsers in complex cases.
 
 The `grid` and `grid-template` shorthands support track lists, named-area strings, and, for
-`grid`, auto-flow forms. `auto-fill`/`auto-fit` support fixed-size repeat patterns; `auto-fit`
-collapses empty repeated tracks, though their gutters are not removed. Subgrid has partial
+`grid`, auto-flow forms. `auto-fill`/`auto-fit` support fixed-size repeat patterns, and
+`auto-fit` collapses empty repeated tracks and their gutters. Subgrid has partial
 support for inherited tracks, line names, gaps, and basic descendant contributions on both
 axes. Complex intrinsic sizing, automatic spans, box-edge adjustments, and inherited named
 areas may differ from browsers. Vertical writing modes are not supported; affected subgrid

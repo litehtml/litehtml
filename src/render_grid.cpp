@@ -54,7 +54,28 @@ namespace litehtml
             grid_track_size definition;
             pixel_t         size;
             pixel_t         target;
+            bool            collapsed = false;
         };
+
+        pixel_t gap_before(const std::vector<track_state>& tracks, int index, pixel_t gap)
+        {
+            if(index <= 0 || index >= static_cast<int>(tracks.size()) ||
+               tracks[static_cast<size_t>(index - 1)].collapsed || tracks[static_cast<size_t>(index)].collapsed)
+            {
+                return 0_px;
+            }
+            return gap;
+        }
+
+        pixel_t gap_extent(const std::vector<track_state>& tracks, pixel_t gap)
+        {
+            pixel_t extent = 0_px;
+            for(int index = 1; index < static_cast<int>(tracks.size()); ++index)
+            {
+                extent += gap_before(tracks, index, gap);
+            }
+            return extent;
+        }
 
         bool spans_flexible_track(const std::vector<track_state>& tracks, int first, int last)
         {
@@ -149,7 +170,7 @@ namespace litehtml
                     definition               = &implicit[static_cast<size_t>(pattern_index)];
                 }
                 auto initial = breadth_length(definition->min, available, definite);
-                tracks.push_back({*definition, initial, initial});
+                tracks.push_back({*definition, initial, initial, false});
             }
             return tracks;
         }
@@ -301,7 +322,7 @@ namespace litehtml
                 }
                 return;
             }
-            auto                 space     = std::max(0_px, available - gap * static_cast<int>(tracks.size() - 1));
+            auto                 space     = std::max(0_px, available - gap_extent(tracks, gap));
             pixel_t              remaining = space;
             std::vector<pixel_t> limits;
             for(const auto& track : tracks)
@@ -367,9 +388,13 @@ namespace litehtml
 
         pixel_t track_extent(const std::vector<track_state>& tracks, int first, int last, pixel_t gap)
         {
-            pixel_t extent = gap * std::max(0, last - first - 1);
+            pixel_t extent = 0_px;
             for(int index = first; index < last; ++index)
             {
+                if(index > first)
+                {
+                    extent += gap_before(tracks, index, gap);
+                }
                 extent += tracks[static_cast<size_t>(index)].size;
             }
             return extent;
@@ -377,11 +402,14 @@ namespace litehtml
 
         pixel_t track_position(const std::vector<track_state>& tracks, int index, pixel_t gap)
         {
-            return track_extent(tracks, 0, index, gap) + (index > 0 ? gap : 0_px);
+            return track_extent(tracks, 0, index, gap) + gap_before(tracks, index, gap);
         }
 
-        std::pair<pixel_t, pixel_t> align_tracks(pixel_t free_space, size_t count, pixel_t gap, int alignment)
+        std::pair<pixel_t, pixel_t> align_tracks(pixel_t free_space, const std::vector<track_state>& tracks,
+                                                 pixel_t gap, int alignment)
         {
+            const auto count = static_cast<size_t>(
+                std::count_if(tracks.begin(), tracks.end(), [](const track_state& track) { return !track.collapsed; }));
             pixel_t offset = 0_px;
             if(alignment == 1)
             {
@@ -444,6 +472,7 @@ namespace litehtml
                     tracks[static_cast<size_t>(track_index)].definition = zero_track;
                     tracks[static_cast<size_t>(track_index)].size       = 0_px;
                     tracks[static_cast<size_t>(track_index)].target     = 0_px;
+                    tracks[static_cast<size_t>(track_index)].collapsed  = true;
                 }
             }
         }
@@ -1002,11 +1031,11 @@ namespace litehtml
         }
         const auto column_alignment = align_tracks(
             subgrid_columns ? 0_px : width - track_extent(columns, 0, static_cast<int>(columns.size()), column_gap),
-            columns.size(), column_gap, justify_mode);
+            columns, column_gap, justify_mode);
         const auto row_alignment = align_tracks(
             definite_height && !subgrid_rows ? height - track_extent(rows, 0, static_cast<int>(rows.size()), row_gap)
                                              : 0_px,
-            rows.size(), row_gap, align_mode);
+            rows, row_gap, align_mode);
         column_gap               = column_alignment.second;
         row_gap                  = row_alignment.second;
         auto positioned_geometry = [](const std::vector<track_state>& tracks, grid_track_list names,
@@ -1022,7 +1051,7 @@ namespace litehtml
             {
                 axis.starts[index]   = cursor;
                 axis.ends[index + 1] = cursor + tracks[index].size;
-                cursor               = axis.ends[index + 1] + gap;
+                cursor               = axis.ends[index + 1] + gap_before(tracks, static_cast<int>(index) + 1, gap);
             }
             axis.starts.back() = axis.ends.back();
             return axis;
