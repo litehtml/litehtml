@@ -82,8 +82,9 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_container_type = static_cast<container_type>(
         el->get_property<int>(_container_type_, false, container_type_normal, offset(m_container_type)));
 
-    if(el->tag() == _button_ && !is_one_of(m_display, display_none, display_contents, display_flex, display_inline_flex,
-                                           display_grid, display_inline_grid))
+    // Buttons and fieldsets are blockified per the HTML rendering standard.
+    if(is_one_of(el->tag(), _button_, _fieldset_) && !is_one_of(m_display, display_none, display_contents, display_flex,
+                                                                display_inline_flex, display_grid, display_inline_grid))
     {
         m_display = is_one_of(m_display, display_inline, display_inline_block, display_inline_table)
                         ? display_inline_block

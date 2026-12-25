@@ -511,6 +511,12 @@ height; `value` is used for submission, not display. Ordinary button content is 
 when it fits, while flex/grid buttons use their own alignment rules. See the HTML standard's
 [button rendering rules](https://html.spec.whatwg.org/multipage/rendering.html#button-layout).
 
+A `<fieldset>` establishes an independent formatting context for its contents, so floated
+descendants contribute to its auto height. Like `<button>`, its display is blockified per the HTML
+standard's [fieldset rendering rules](https://html.spec.whatwg.org/multipage/rendering.html#the-fieldset-and-legend-elements):
+an inline fieldset behaves as `inline-block`, block displays establish a block formatting context
+(flow-root), and flex/grid displays keep their own layout.
+
 Buttons, inputs, selects and textareas default to 13.333333px Arial unless styled by the author.
 The default button style approximates Chrome's Linux light theme. Its one-pixel painted border
 and extra padding reserve the same space as Chrome's native two-pixel border area (an empty button

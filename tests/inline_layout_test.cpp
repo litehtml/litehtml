@@ -473,6 +473,36 @@ int main()
         check_third_float("float:right;", 160_px, "right third float");
     }
 
+    // HTML rendering: a fieldset establishes a formatting context, so floated children contribute
+    // to its auto height; an inline fieldset is blockified to inline-block.
+    {
+        grid_test_container container;
+        const auto doc = document::createFromString("<!doctype html><style>body{margin:0}"
+                                                    "fieldset{margin:0;padding:0;border:0}"
+                                                    "fieldset div{float:left;width:100px;height:40px}"
+                                                    "#after{height:20px}</style>"
+                                                    "<fieldset id=fs><legend style='display:none'>hidden</legend>"
+                                                    "<div id=flt></div></fieldset><div id=after></div>"
+                                                    "<fieldset id=inline style='display:inline'></fieldset>",
+                                                    &container);
+        doc->render(800);
+        const auto fs      = doc->root()->select_one("#fs");
+        const auto flt     = doc->root()->select_one("#flt");
+        const auto after   = doc->root()->select_one("#after");
+        const auto inl_fs  = doc->root()->select_one("#inline");
+        ok                &= check(fs && flt && after && inl_fs, "fieldset float test elements missing");
+        if(fs && flt && after && inl_fs)
+        {
+            const auto p_fs     = fs->get_placement();
+            const auto p_after  = after->get_placement();
+            ok                 &= check(p_fs.height == 40_px, "fieldset auto height must include its floated children");
+            ok                 &= check(p_after.y == p_fs.y + p_fs.height,
+                                        "following block must start below the fieldset's floated children");
+            ok                 &= check(inl_fs->css().get_display() == display_inline_block,
+                                        "fieldset display:inline must blockify to inline-block");
+        }
+    }
+
     // CSS 2.1 9.5: a float that follows inline content is placed on the current line box and the
     // inline content before it is reflowed around the float. A mixed inline/block container
     // wraps the inline run in an anonymous block, which must keep the float.

@@ -1049,6 +1049,9 @@ used for submission. Button-like inputs retain their label-based rendering.
 Interactive descendants are not allowed by the HTML specification, but a button tree that
 contains them is still laid out rather than rejected.
 
+A `<fieldset>` establishes an independent formatting context and is blockified per the HTML
+standard, so floated descendants contribute to its auto height.
+
 The callbacks below have default implementations, so existing containers keep working. A container
 that supports form controls should implement them. The select combobox marker and the full native
 checkbox/radio controls are drawn by the container through [draw_combobox_marker](#draw_combobox_marker),

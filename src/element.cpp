@@ -1094,7 +1094,8 @@ namespace litehtml
 
     bool element::is_block_formatting_context() const
     {
-        if(tag() == _button_)
+        // HTML buttons and fieldsets establish their own formatting context.
+        if(is_one_of(tag(), _button_, _fieldset_))
         {
             return true;
         }
