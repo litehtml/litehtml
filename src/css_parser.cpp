@@ -296,7 +296,7 @@ namespace litehtml
     }
 
     // https://www.w3.org/TR/css-syntax-3/#consume-qualified-rule
-    raw_rule::ptr css_parser::consume_qualified_rule()
+    raw_rule::ptr css_parser::consume_qualified_rule(bool nested)
     {
         // Create a new qualified rule with its prelude initially set to an empty list, and its value initially set to
         // nothing.
@@ -306,6 +306,11 @@ namespace litehtml
         {
             // Repeatedly consume the next input token:
             const css_token& token = next_token();
+
+            if(nested && is_one_of(token.type, ';', '}'))
+            {
+                return nullptr;
+            }
 
             switch(token.type)
             {
@@ -473,14 +478,19 @@ namespace litehtml
     }
 
     // https://www.w3.org/TR/css-syntax-3/#consume-declaration
-    // next token is guaranteed to be IDENT
-    raw_declaration css_parser::consume_declaration()
+    // next token must be IDENT unless this is a speculative parse
+    raw_declaration css_parser::consume_declaration(bool nested)
     {
         // Consume the next input token. Create a new declaration with its name set to the value of
         // the current input token and its value initially set to an empty list.
         const css_token& token = next_token();
-        raw_declaration  decl  = {token.name(), {}};
-        auto&            value = decl.value;
+        if(token.type != IDENT)
+        {
+            css_parse_error("consume_declaration: ident expected");
+            return {};
+        }
+        raw_declaration decl  = {token.name(), {}};
+        auto&           value = decl.value;
 
         // 1. While the next input token is a <whitespace-token>, consume the next input token.
         while(peek_token().type == ' ')
@@ -503,9 +513,9 @@ namespace litehtml
             next_token();
         }
 
-        // 4. As long as the next input token is anything other than an <EOF-token>,
+        // 4. As long as the next input token is anything other than an <EOF-token> (or the nested rule's stop token),
         //    consume a component value and append it to the declaration’s value.
-        while(peek_token().type != EOF)
+        while(peek_token().type != EOF && (!nested || peek_token().type != ';'))
         {
             value.push_back(consume_component_value());
         }
@@ -536,6 +546,33 @@ namespace litehtml
         // 6. While the last token in the declaration’s value is a <whitespace-token>, remove that token.
         trim_whitespace(value);
 
+        // A non-custom property cannot contain a top-level {} block together with other value tokens. Such input is a
+        // nested qualified rule (for example "a:hover { ... }"), not a declaration.
+        if(decl.name.substr(0, 2) != "--")
+        {
+            bool has_block = false;
+            bool has_other = false;
+            for(const auto& tok : value)
+            {
+                if(tok.type == ' ')
+                {
+                    continue;
+                }
+                if(tok.type == CURLY_BLOCK)
+                {
+                    has_block = true;
+                } else
+                {
+                    has_other = true;
+                }
+            }
+            if(has_block && has_other)
+            {
+                css_parse_error("consume_declaration: top-level {} block inside a value");
+                return {};
+            }
+        }
+
         // 7. Return the declaration.
         return decl;
     }
@@ -544,77 +581,61 @@ namespace litehtml
     void css_parser::consume_style_block_contents(/*out*/ raw_declaration::vector& decls,
                                                   /*out*/ raw_rule::vector&        rules)
     {
+        // Keep tokens stable while speculatively parsing declarations and rules so a failed declaration can be
+        // reparsed as a nested style rule.
+        const css_token_vector* previous_input = m_input;
+        if(!m_input)
+        {
+            m_input = &m_tokens;
+        }
+
         while(true)
         {
-            // Repeatedly consume the next input token:
-            const css_token& token = next_token();
+            const css_token& token = peek_token();
 
-            switch(token.type)
+            if(token.type == WHITESPACE || token.type == ';')
             {
-            case WHITESPACE:
-            case ';':
-                break; // Do nothing.
-
-            case EOF:
-                // "Extend decls with rules, then return decls."
-                // NOTE: I just return decls and rules separately
+                next_token();
+                continue;
+            }
+            if(token.type == EOF)
+            {
+                m_input = previous_input;
                 return;
+            }
+            if(token.type == AT_KEYWORD)
+            {
+                // Consume an at-rule, and append the result to rules.
+                auto rule = consume_at_rule();
+                if(rule)
+                {
+                    rules.push_back(rule);
+                }
+                continue;
+            }
+            if(token.type == IDENT)
+            {
+                // Try to consume a declaration first, then fall back to a qualified rule.
+                const int start = m_index;
+                auto      decl  = consume_declaration(true);
+                if(decl)
+                {
+                    decls.push_back(std::move(decl));
+                    continue;
+                }
+                m_index = start;
+            }
 
-            case AT_KEYWORD:
-                {
-                    // Reconsume the current input token. Consume an at-rule, and append the result to rules.
-                    m_index--;
-                    auto rule = consume_at_rule();
-                    if(rule)
-                    {
-                        rules.push_back(rule);
-                    }
-                    break;
-                }
-            case IDENT:
-                {
-                    // Initialize a temporary list initially filled with the current input token.
-                    css_token_vector temp;
-                    temp.push_back(take(token));
-                    // As long as the next input token is anything other than a <semicolon-token> or <EOF-token>,
-                    // consume a component value and append it to the temporary list.
-                    while(!is_one_of(peek_token().type, ';', EOF))
-                    {
-                        temp.push_back(consume_component_value());
-                    }
-
-                    css_parser parser(std::move(temp));
-                    // Consume a declaration from the temporary list.
-                    auto decl = parser.consume_declaration();
-                    // If anything was returned, append it to decls.
-                    if(decl)
-                    {
-                        decls.push_back(std::move(decl));
-                    }
-                    break;
-                }
-            case '&':
-                {
-                    // Reconsume the current input token. Consume a qualified rule. If anything was returned, append it
-                    // to rules.
-                    m_index--;
-                    auto rule = consume_qualified_rule();
-                    if(rule)
-                    {
-                        rules.push_back(rule);
-                    }
-                    break;
-                }
-            default:
-                // This is a parse error. Reconsume the current input token. As long as the next input token is
-                // anything other than a <;> or <EOF>, consume a component value and throw away the returned value.
-                css_parse_error("unexpected token in a style block");
-                m_index--;
-                while(!is_one_of(peek_token().type, ';', EOF))
-                {
-                    consume_component_value();
-                }
-                break;
+            // Reconsume the current input token. Consume a qualified rule. If anything was returned, append it to
+            // rules.
+            const int start = m_index;
+            auto      rule  = consume_qualified_rule(true);
+            if(rule)
+            {
+                rules.push_back(std::move(rule));
+            } else if(m_index == start)
+            {
+                next_token();
             }
         }
     }

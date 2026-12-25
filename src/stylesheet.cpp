@@ -485,8 +485,25 @@ namespace litehtml
         return true;
     }
 
-    // Expand CSS nesting relative selectors by replacing every & with :is(<parent-selector-list>).
-    static css_token_vector expand_nested_selector(const css_token_vector& tokens, const css_token_vector& parent)
+    static bool contains_nesting_selector(const css_token_vector& tokens)
+    {
+        for(const auto& token : tokens)
+        {
+            if(token.type == '&')
+            {
+                return true;
+            }
+            if(token.is_component_value() && contains_nesting_selector(token.value))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Replace every & with :is(<parent-selector-list>).
+    static css_token_vector expand_nesting_selector_tokens(const css_token_vector& tokens,
+                                                           const css_token_vector& parent)
     {
         css_token colon(css_token_type(':'), ":");
         css_token is_function(CV_FUNCTION, "is");
@@ -502,11 +519,59 @@ namespace litehtml
             } else if(token.is_component_value() && !token.value.empty())
             {
                 css_token copy = token;
-                copy.value     = expand_nested_selector(token.value, parent);
+                copy.value     = expand_nesting_selector_tokens(token.value, parent);
                 result.push_back(std::move(copy));
             } else
             {
                 result.push_back(token);
+            }
+        }
+        return result;
+    }
+
+    // Expand CSS nesting relative selectors. Selectors without & are implicitly relative to the parent; selectors
+    // starting with a combinator get an implicit & before it.
+    static css_token_vector expand_nested_selector(const css_token_vector& tokens, const css_token_vector& parent)
+    {
+        css_token_vector result;
+        const auto       selectors = parse_comma_separated_list(tokens);
+        for(size_t i = 0; i < selectors.size(); ++i)
+        {
+            if(i > 0)
+            {
+                result.emplace_back(css_token_type(COMMA), ",");
+            }
+
+            const auto& selector = selectors[i];
+            size_t      first    = 0;
+            while(first < selector.size() && selector[first].type == WHITESPACE)
+            {
+                ++first;
+            }
+            if(first == selector.size())
+            {
+                result.insert(result.end(), selector.begin(), selector.end());
+                continue;
+            }
+            const bool leading_combinator = is_one_of(selector[first].ch, '>', '+', '~');
+
+            css_token_vector prefixed;
+            if(leading_combinator || !contains_nesting_selector(selector))
+            {
+                prefixed.emplace_back(css_token_type(AMPERSAND), "&");
+                if(!leading_combinator)
+                {
+                    css_token whitespace(WHITESPACE);
+                    whitespace.repr = " ";
+                    prefixed.push_back(whitespace);
+                }
+            }
+            prefixed.insert(prefixed.end(), selector.begin(), selector.end());
+
+            auto expanded = expand_nesting_selector_tokens(prefixed, parent);
+            for(auto& token : expanded)
+            {
+                result.push_back(std::move(token));
             }
         }
         return result;

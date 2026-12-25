@@ -1514,12 +1514,18 @@ No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`,
 
 ## CSS nesting
 
-- ✅ Nested style rules using the `&` nesting selector are expanded by replacing `&` with
-  `:is(<parent-selector-list>)`. This supports combinators (`& > p`), selector lists, nested chains
-  (`& > ul { & > li { & a { … } } }`), pseudo-classes (`&:first-child`), and pseudo-elements
-  (`&::after`).
+- ✅ Nested style rules are expanded relative to the parent selector. Every `&` nesting selector is
+  replaced with `:is(<parent-selector-list>)`; a nested selector without `&` is implicitly relative
+  to the parent, using a descendant combinator (or placing the implicit parent before a leading
+  combinator). A selector that contains `&` anywhere without a leading combinator, such as
+  `:not(&)` or `.ancestor &`, is interpreted as a non-relative selector and is not implicitly
+  prefixed. This supports combinators (`& > p`, `> p`, `+ .next`), implicit descendant selectors
+  (`ul`, `.child`, `#logo`, `[attr]`), selector lists, nested chains
+  (`& > ul { & > li { & a { … } } }`), pseudo-classes (`&:first-child`, `a:hover`), and
+  pseudo-elements (`&::after`).
 - ✅ A nested rule inherits the enclosing rule's cascade layer, media query context, and source
-  order; specificity follows the expanded `:is()` selector.
+  order; specificity follows the expanded `:is()` selector, including the parent specificity of
+  implicitly relative nested selectors.
 - ❌ Nested at-rules inside a style rule (for example, `@media` inside a selector block) are not
   supported. Top-level `@media` blocks may contain style rules that themselves use nesting.
 
@@ -1527,7 +1533,7 @@ No dedicated active tests exist for `:root`, `:empty`, `:visited`, `:checked`,
 
 | Feature | Active tests |
 |---|---|
-| CSS nesting | [css-nesting.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-nesting.htm), [archwiki-related-articles.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/archwiki-related-articles.htm), `tests/style_match_test.cpp` (unit) |
+| CSS nesting | [css-nesting.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-nesting.htm), [archwiki-related-articles.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/archwiki-related-articles.htm), [archlinux-navbar.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/archlinux-navbar.htm), [css-nesting-implicit.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-nesting-implicit.htm), `tests/style_match_test.cpp` and `tests/css_math_test.cpp` (unit) |
 
 ---
 

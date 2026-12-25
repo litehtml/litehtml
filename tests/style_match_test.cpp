@@ -1,6 +1,7 @@
 #include "litehtml/document.h"
 #include "litehtml/element.h"
 #include "grid_test_container.h"
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -333,6 +334,155 @@ namespace
         return ok;
     }
 
+    bool check_implicit_css_nesting(grid_test_container& container)
+    {
+        bool ok = true;
+
+        // Arch navbar shape: a bare nested selector followed by explicit nested rules.
+        {
+            const litehtml::document::ptr doc = litehtml::document::createFromString(
+                "<style>"
+                "#archnavbar {"
+                "  --archnavbar-logo-width: 190px;"
+                "  #logo { width: var(--archnavbar-logo-width); height: 40px; float: left; background-color: #08c; }"
+                "  & #archnavbarlist li a { color: #999999; font-weight: bold; }"
+                "  & ul { display: block; list-style: none; margin: 0; padding: 0; text-align: right; font-size: 0;"
+                "    & li { display: inline-block; font-size: 14px; padding-top: 14px; }"
+                "  }"
+                "}"
+                "</style>"
+                "<div id=archnavbar>"
+                "<div id=logo><a id=logo-link href=#>Arch Linux</a></div>"
+                "<ul id=archnavbarlist><li id=nav-home><a id=nav-home-link href=#>Home</a></li>"
+                "<li id=nav-packages><a id=nav-packages-link href=#>Packages</a></li></ul>"
+                "</div>",
+                &container);
+            const auto logo     = doc->root()->select_one("#logo");
+            const auto list     = doc->root()->select_one("#archnavbarlist");
+            const auto home     = doc->root()->select_one("#nav-home");
+            const auto packages = doc->root()->select_one("#nav-packages");
+
+            ok &= check_color(doc, "#nav-home-link", 0x999999,
+                              "the rule after the implicit nested #logo rule still applies");
+            ok &= check(logo && logo->css().get_float() == litehtml::float_left &&
+                            std::abs(logo->css().get_width().calc_percent(0).value() - 190.0f) < 0.001f,
+                        "the implicit #logo nested rule applies");
+            ok &= check(list && list->css().get_display() == litehtml::display_block &&
+                            list->css().get_list_style_type() == litehtml::list_style_type_none &&
+                            list->css().get_text_align() == litehtml::text_align_right,
+                        "the & ul nested rule applies after the bare nested selector");
+            ok &= check(home && packages && home->css().get_display() == litehtml::display_inline_block &&
+                            packages->css().get_display() == litehtml::display_inline_block &&
+                            home->css().get_font_size() == litehtml::pixel_t{14},
+                        "the nested & li rule makes the menu items inline blocks");
+            if(home && packages)
+            {
+                doc->render(800);
+                const auto home_box     = home->get_placement();
+                const auto package_box  = packages->get_placement();
+                ok                     &= check(home_box.y == package_box.y && package_box.x > home_box.x,
+                                                "inline-block menu items are laid out horizontally");
+            }
+        }
+
+        // Implicit descendants, leading combinators, selector lists, specificity, type selectors with pseudo-classes,
+        // & in non-leading positions, and invalid-rule recovery.
+        {
+            const litehtml::document::ptr doc = litehtml::document::createFromString(
+                "<style>"
+                ".scope {"
+                "  .child { color: #112233 }"
+                "  p { color: #334455 }"
+                "  [data-flag] { color: #445566 }"
+                "  #inside-id { color: #223344 }"
+                "  > .direct { color: #556677 }"
+                "  + .adjacent { color: #667788 }"
+                "  ~ .sibling { color: #778899 }"
+                "}"
+                ".child { color: #ff0000 }"
+                ".one, .two { > .a, .b { color: #0a0b0c } }"
+                ".card { a:first-child { color: #abcdef } }"
+                ".outer { .target & { color: #123abc } }"
+                ".invalid-parent { .bad > > .x { color: #ff0000 } .good { color: #00ff00 } }"
+                "#empty-nested { color: #000000; { color: #ff0000 } }"
+                "</style>"
+                "<div id=parent>"
+                "  <div class=scope>"
+                "    <span id=inside-class class=child>a</span>"
+                "    <p id=inside-p>b</p>"
+                "    <div id=inside-attr data-flag>c</div>"
+                "    <div id=inside-id>d</div>"
+                "    <div id=inside-direct class=direct>e</div>"
+                "  </div>"
+                "  <div id=adjacent class=adjacent>f</div>"
+                "  <div id=sibling class=sibling>g</div>"
+                "</div>"
+                "<div class=outside>"
+                "  <span id=outside-class class=child>h</span>"
+                "  <p id=outside-p>i</p>"
+                "  <div id=outside-attr data-flag>j</div>"
+                "  <div id=outside-direct class=direct>k</div>"
+                "</div>"
+                "<div class=one><p id=list-direct class=a>l</p><div><p id=list-desc class=b>m</p></div></div>"
+                "<div class=two><p id=list-direct-two class=a>n</p><p id=list-desc-two class=b>o</p></div>"
+                "<div class=three><p id=list-control class=a>p</p></div>"
+                "<div class=card><a id=pseudo-link href=#>q</a></div>"
+                "<div class=target><div id=nested-outer class=outer>r</div></div>"
+                "<div id=outer-control class=outer>s</div>"
+                "<div class=invalid-parent><div id=invalid-good class=good>t</div></div>"
+                "<div id=empty-nested>u</div>",
+                &container);
+
+            ok &= check_color(doc, "#inside-class", 0x112233, "a bare nested class applies to the parent's descendant");
+            ok &= check_color(doc, "#outside-class", 0xff0000,
+                              "the implicit parent adds specificity and keeps the nested class scoped");
+            ok &= check_color(doc, "#inside-p", 0x334455, "a bare nested type selector applies");
+            ok &= check_color(doc, "#outside-p", 0x000000, "a bare nested type selector does not escape the parent");
+            ok &= check_color(doc, "#inside-attr", 0x445566, "a bare nested attribute selector applies");
+            ok &= check_color(doc, "#outside-attr", 0x000000,
+                              "a bare nested attribute selector does not escape the parent");
+            ok &= check_color(doc, "#inside-id", 0x223344, "a bare nested id selector applies");
+            ok &= check_color(doc, "#inside-direct", 0x556677, "a nested child combinator applies");
+            ok &= check_color(doc, "#outside-direct", 0x000000,
+                              "a nested child combinator does not match outside the parent");
+            ok &= check_color(doc, "#adjacent", 0x667788, "a nested adjacent sibling combinator applies");
+            ok &= check_color(doc, "#sibling", 0x778899, "a nested general sibling combinator applies");
+            ok &= check_color(doc, "#list-direct", 0x0a0b0c, "the first parent selector list item applies");
+            ok &= check_color(doc, "#list-desc", 0x0a0b0c, "the nested descendant in the selector list applies");
+            ok &= check_color(doc, "#list-direct-two", 0x0a0b0c, "the second parent selector list item applies");
+            ok &= check_color(doc, "#list-desc-two", 0x0a0b0c,
+                              "the nested descendant applies in the second parent selector");
+            ok &= check_color(doc, "#list-control", 0x000000, "the selector list is scoped to its parents");
+            ok &= check_color(doc, "#pseudo-link", 0xabcdef,
+                              "a nested type selector with a pseudo-class falls back from declaration parsing");
+            ok &= check_color(doc, "#nested-outer", 0x123abc,
+                              "a nested selector with & after another selector keeps its explicit placement");
+            ok &= check_color(doc, "#outer-control", 0x000000,
+                              "a non-leading & selector does not get an implicit descendant prefix");
+            ok &= check_color(doc, "#invalid-good", 0x00ff00,
+                              "an invalid implicit nested rule does not drop the following nested rule");
+            ok &= check_color(doc, "#empty-nested", 0x000000,
+                              "an empty nested rule prelude is ignored instead of matching the parent");
+        }
+
+        // A function containing & is still recognized as a nesting selector and is not implicitly prefixed.
+        {
+            const litehtml::document::ptr doc =
+                litehtml::document::createFromString("<style>"
+                                                     ".parent { color: #000000; :not(&) { color: #123456 } }"
+                                                     "</style>"
+                                                     "<div id=parent class=parent><span id=child>a</span></div>"
+                                                     "<span id=outside-not>b</span>",
+                                                     &container);
+            ok &= check_color(doc, "#child", 0x123456, ":not(&) expands inside its function argument");
+            ok &= check_color(doc, "#outside-not", 0x123456,
+                              ":not(&) is not implicitly prefixed with the parent selector");
+            ok &= check_color(doc, "#parent", 0x000000, ":not(&) still excludes the parent element");
+        }
+
+        return ok;
+    }
+
     bool check_preparsed_stylesheets(grid_test_container& container)
     {
         auto master = std::make_shared<litehtml::css>();
@@ -385,6 +535,7 @@ int main()
     ok &= check_attribute_matchers(container);
     ok &= check_generated_content(container);
     ok &= check_css_nesting(container);
+    ok &= check_implicit_css_nesting(container);
     ok &= check_preparsed_stylesheets(container);
 
     if(!ok)

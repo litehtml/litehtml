@@ -49,13 +49,13 @@ namespace litehtml
         static raw_rule::vector parse_stylesheet(const css_token_vector& input, bool top_level);
         static raw_rule::vector parse_stylesheet(css_token_vector&& input, bool top_level);
         raw_rule::vector        consume_list_of_rules(bool top_level);
-        raw_rule::ptr           consume_qualified_rule();
+        raw_rule::ptr           consume_qualified_rule(bool nested = false);
         raw_rule::ptr           consume_at_rule();
         css_token               consume_simple_block(char opening_bracket);
         css_token               consume_component_value();
         css_token               consume_function(const std::string& name);
 
-        raw_declaration consume_declaration();
+        raw_declaration consume_declaration(bool nested = false);
         void consume_style_block_contents(/*out*/ raw_declaration::vector& decls, /*out*/ raw_rule::vector& rules);
     };
 

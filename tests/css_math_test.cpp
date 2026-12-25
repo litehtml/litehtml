@@ -384,6 +384,32 @@ namespace
         auto recovered  = css_parser::borrow_tokens(incomplete).consume_list_of_rules(true);
         ok &= check(recovered.size() == 1 && recovered[0]->name == "layer" && recovered[0]->block.type == CURLY_BLOCK,
                     "borrowed parsing recovers nested blocks and functions at EOF");
+
+        {
+            auto nested_document  = normalize("#nav{color:red;.title{color:blue}ul{color:gray}a:hover{color:green}"
+                                             "background:#fff;> .child{color:black}}");
+            auto outer_rules      = css_parser::borrow_tokens(nested_document).consume_list_of_rules(true);
+            ok                   &= check(outer_rules.size() == 1, "the nested style block test document parses");
+            if(outer_rules.size() == 1)
+            {
+                const auto              block_repr = get_repr(outer_rules[0]->block.value);
+                raw_declaration::vector nested_decls;
+                raw_rule::vector        nested_rules;
+                css_parser::borrow_tokens(outer_rules[0]->block.value)
+                    .consume_style_block_contents(nested_decls, nested_rules);
+                ok &= check(nested_decls.size() == 2 && nested_rules.size() == 4,
+                            "nested qualified rules are extracted alongside declarations without swallowing them");
+                ok &= check(nested_decls[0].name == "color" && nested_decls[1].name == "background",
+                            "declarations before and after nested rules remain declarations");
+                ok &= check(
+                    nested_rules.size() == 4 && get_repr(nested_rules[0]->prelude) == ".title" &&
+                        get_repr(nested_rules[1]->prelude) == "ul" && get_repr(nested_rules[2]->prelude) == "a:hover" &&
+                        get_repr(nested_rules[3]->prelude) == "> .child",
+                    "nested rules may start with a class, type selector, type selector pseudo-class or combinator");
+                ok &= check(get_repr(outer_rules[0]->block.value) == block_repr,
+                            "nested declaration extraction leaves borrowed componentized input intact");
+            }
+        }
         return ok;
     }
 
