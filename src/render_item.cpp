@@ -1794,9 +1794,9 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         }
         el->render(el->left(), el->top(), context, nullptr, true);
         // An auto height is the content height at the resolved width. The static layout pass may
-        // have been skipped (positioned children of table cells), leaving it zero.
-        if(el_height.is_predefined() && pos.height == 0_px &&
-           (css_top.is_predefined() || css_bottom.is_predefined()))
+        // have measured it against the immediate parent's width (or skipped it for table cells),
+        // leaving either a stale height or zero.
+        if(el_height.is_predefined() && (css_top.is_predefined() || css_bottom.is_predefined()))
         {
             const pixel_t rendered_height = el->m_pos.height;
             pos.height                    = rendered_height;
@@ -1805,6 +1805,11 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
                 const pixel_t height_with_offsets = rendered_height + el->content_offset_height();
                 const pixel_t resolved_top        = containing_block_size.height.value - height_with_offsets - bottom;
                 pos.y                             = resolved_top + el->content_offset_top();
+                if(!viewport_fixed)
+                {
+                    // pos.y is relative to the immediate parent; remove the static offset added by its ancestors.
+                    pos.y -= el_static_offset_y;
+                }
             }
         }
         el->m_pos = pos;

@@ -250,9 +250,16 @@ current inline position on the top of its line box, honoring `text-align` and RT
 box starts on the next line. The line box is finalized before the static position is resolved, so
 the static position does not depend on an unfinished line height.
 
+An auto block size is resolved at the box's final inline size. Opposing inline insets
+(`left` and `right`) can therefore change the auto height of an absolutely positioned box; when
+`top` is `auto` and `bottom` is definite, `top` is solved from that final height. When both `top`
+and `bottom` are definite, `height:auto` still fills the remaining block space.
+
 Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-descendant-pr485.htm),
 [fixed-scroll-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-scroll-pr485.htm),
 [fixed-offscreen-subtree.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-offscreen-subtree.htm),
+[abspos-auto-height-opposing-insets.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/abspos-auto-height-opposing-insets.htm),
+[mdn-nav-menu-auto-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/mdn-nav-menu-auto-height.htm),
 [flex/abspos-autopos-htb-ltr.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/abspos-autopos-htb-ltr.htm),
 [sticky-containing-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/sticky-containing-block.htm),
 [sticky-stacking-context.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/sticky-stacking-context.htm),

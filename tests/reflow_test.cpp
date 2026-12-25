@@ -304,6 +304,53 @@ int main()
                     "a positioned box should lay out its content again after a style change");
     }
 
+    // An auto-height absolutely positioned box whose width is resolved by opposing insets keeps
+    // the content height from its final layout, not the height measured against its narrow
+    // static-position parent. A bottom-anchored box must also reposition from that final height.
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".host{position:relative;width:200px;height:120px;margin-bottom:10px}.tab{width:40px}"
+            ".spacer{height:30px}"
+            ".panel{position:absolute;left:0;right:0;font-size:16px;line-height:20px}"
+            ".auto{top:auto;bottom:auto}.bottom{top:auto;bottom:10px}"
+            ".top{top:10px;bottom:auto}.fill{top:10px;bottom:10px}.fixed{height:30px}"
+            "</style>"
+            "<div class=host><div class=tab><div id=auto class='panel auto'>aaa bbb ccc ddd eee</div></div></div>"
+            "<div class=host><div class=spacer></div><div class=tab><div id=bottom class='panel bottom'>aaa bbb ccc ddd eee</div></div></div>"
+            "<div class=host><div class=tab><div id=top class='panel top'>aaa bbb ccc ddd eee</div></div></div>"
+            "<div class=host><div class=tab><div id=fill class='panel fill'>aaa bbb ccc ddd eee</div></div></div>"
+            "<div class=host><div class=tab><div id=fixed class='panel fixed'>aaa bbb ccc ddd eee</div></div></div>",
+            &container);
+        doc->render(800);
+        const auto auto_panel   = doc->root()->select_one("#auto");
+        const auto bottom_panel = doc->root()->select_one("#bottom");
+        const auto top_panel    = doc->root()->select_one("#top");
+        const auto fill_panel   = doc->root()->select_one("#fill");
+        const auto fixed_panel  = doc->root()->select_one("#fixed");
+        ok &= check(auto_panel && bottom_panel && top_panel && fill_panel && fixed_panel,
+                    "auto-height positioned test elements missing");
+        if(auto_panel && bottom_panel && top_panel && fill_panel && fixed_panel)
+        {
+            const auto auto_pos   = auto_panel->get_placement();
+            const auto bottom_pos = bottom_panel->get_placement();
+            const auto top_pos    = top_panel->get_placement();
+            const auto fill_pos   = fill_panel->get_placement();
+            const auto fixed_pos  = fixed_panel->get_placement();
+            ok &= check(auto_pos.y == 0_px && auto_pos.width == 200_px && auto_pos.height == 20_px,
+                        "auto-height positioned box must use content height at its resolved width");
+            ok &= check(bottom_pos.y == 220_px && bottom_pos.height == 20_px,
+                        "bottom-anchored auto-height box must resolve its height and top from the final width");
+            ok &= check(top_pos.y == 270_px && top_pos.height == 20_px,
+                        "top-anchored auto-height box must resolve its height at the final width");
+            ok &= check(fill_pos.y == 400_px && fill_pos.height == 100_px,
+                        "auto height with both block insets definite must fill the remaining height");
+            ok &= check(fixed_pos.y == 520_px && fixed_pos.height == 30_px,
+                        "an explicit height positioned box must keep its specified height");
+        }
+    }
+
     // A table flex item is the table wrapper box (CSS 2.1 17.4): the caption is inside the item, so
     // a column flex container's grown main size covers the caption plus the table box.
     {
