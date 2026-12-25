@@ -371,6 +371,11 @@ if(LITEHTML_BUILD_UNIT_TESTS)
 	target_link_libraries(litehtml-selection-tests PRIVATE litehtml)
 	add_test(NAME litehtml-selection-tests COMMAND litehtml-selection-tests)
 
+	add_executable(litehtml-pointer-events-tests tests/pointer_events_test.cpp)
+	target_include_directories(litehtml-pointer-events-tests PRIVATE tests)
+	target_link_libraries(litehtml-pointer-events-tests PRIVATE litehtml)
+	add_test(NAME litehtml-pointer-events-tests COMMAND litehtml-pointer-events-tests)
+
 	add_executable(litehtml-style-match-tests tests/style_match_test.cpp)
 	target_include_directories(litehtml-style-match-tests PRIVATE tests)
 	target_link_libraries(litehtml-style-match-tests PRIVATE litehtml)

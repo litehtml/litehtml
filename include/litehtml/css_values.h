@@ -608,6 +608,26 @@ namespace litehtml
     };
 
     // ==========================================================
+    // CSS Property: pointer-events
+    // ==========================================================
+    inline constexpr auto pointer_events_strings = split_css_values<10>(
+        "auto;none;visiblepainted;visiblefill;visiblestroke;visible;painted;fill;stroke;all");
+
+    enum pointer_events
+    {
+        pointer_events_auto,
+        pointer_events_none,
+        pointer_events_visible_painted,
+        pointer_events_visible_fill,
+        pointer_events_visible_stroke,
+        pointer_events_visible,
+        pointer_events_painted,
+        pointer_events_fill,
+        pointer_events_stroke,
+        pointer_events_all,
+    };
+
+    // ==========================================================
     // CSS Property: border-collapse
     // ==========================================================
     inline constexpr auto border_collapse_strings = split_css_values<2>("collapse;separate");

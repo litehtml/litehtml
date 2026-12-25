@@ -855,6 +855,12 @@ namespace litehtml
                    src_el()->css().get_visibility() == visibility_visible;
         }
 
+        // pointer-events: none removes the box itself from hit testing; its descendants are still traversed.
+        bool is_hit_target() const
+        {
+            return is_visible() && src_el()->css().get_pointer_events() != pointer_events_none;
+        }
+
         bool is_flex_item() const
         {
             auto par = parent();

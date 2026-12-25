@@ -154,6 +154,7 @@ void litehtml::el_text::compute_styles(bool /*recursive*/)
         css().set_word_break(el_parent->css().get_word_break());
         css().set_text_transform(el_parent->css().get_text_transform());
         css().set_visibility(el_parent->css().get_visibility());
+        css().set_pointer_events(el_parent->css().get_pointer_events());
     }
     css().set_display(display_inline_text);
     css().set_float(float_none);

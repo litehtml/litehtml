@@ -53,6 +53,7 @@ namespace litehtml
         // resolve the static position of out-of-flow boxes in inline formatting contexts.
         style_display    m_display_before_blockification = display_inline;
         visibility       m_visibility  = visibility_visible;
+        pointer_events   m_pointer_events = pointer_events_auto;
         appearance       m_appearance  = appearance_auto;
         box_sizing       m_box_sizing  = box_sizing_content_box;
         std::optional<int> m_z_index; // nullopt means auto
@@ -229,6 +230,9 @@ namespace litehtml
 
         visibility get_visibility() const;
         void       set_visibility(visibility mVisibility);
+
+        pointer_events get_pointer_events() const;
+        void           set_pointer_events(pointer_events mPointerEvents);
 
         appearance get_appearance() const;
         void       set_appearance(appearance mAppearance);
@@ -604,6 +608,16 @@ namespace litehtml
     inline void css_properties::set_visibility(visibility mVisibility)
     {
         m_visibility = mVisibility;
+    }
+
+    inline pointer_events css_properties::get_pointer_events() const
+    {
+        return m_pointer_events;
+    }
+
+    inline void css_properties::set_pointer_events(pointer_events mPointerEvents)
+    {
+        m_pointer_events = mPointerEvents;
     }
 
     inline appearance css_properties::get_appearance() const

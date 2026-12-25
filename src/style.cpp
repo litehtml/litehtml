@@ -261,6 +261,7 @@ namespace litehtml
     std::map<string_id, css_values> style::m_valid_values = {
         {_display_,                style_display_strings               },
         {_visibility_,             visibility_strings                  },
+        {_pointer_events_,         pointer_events_strings              },
         {_position_,               element_position_strings            },
         {_float_,                  element_float_strings               },
         {_clear_,                  element_clear_strings               },
@@ -990,6 +991,7 @@ namespace litehtml
 
         case _display_:
         case _visibility_:
+        case _pointer_events_:
         case _position_:
         case _float_:
         case _clear_:

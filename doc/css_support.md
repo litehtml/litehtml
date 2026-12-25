@@ -177,6 +177,7 @@ No-quirks and limited-quirks modes are unaffected.
 | `-litehtml-thin-width` | ✅ | `<length>` in `px` (thin overlay bar width) | scrollbar tests |
 | `-litehtml-default-width` | ✅ | `<length>` in `px` (overlay bar width with a track) | scrollbar tests |
 | `visibility` | ⚠️ | 3 | ~16 |
+| `pointer-events` | ⚠️ | 10 keywords; inherited; hit testing only (`none` disables the element as a target) | pointer-events tests |
 | `vertical-align` | ✅ | 8 keywords + `<length-percentage>` | ~52 |
 | `background` (+ longhands) | ⚠️ | see below | ~500 |
 | `object-fit` | ✅ | 5 replacing-content values | object-fit tests |
@@ -570,6 +571,16 @@ Tests: `scrollbar/` in the test suite (`idle`, `thin`, `default`, `drag`, `color
 
 Tests: [flex/flexbox_visibility-collapse.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_visibility-collapse.htm),
 [flex/flexbox_visibility-collapse-line-wrapping.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_visibility-collapse-line-wrapping.htm).
+
+#### `pointer-events`
+⚠️ Partial — `auto` (initial), `none` and the SVG keywords (`visiblePainted`, `visibleFill`,
+`visibleStroke`, `visible`, `painted`, `fill`, `stroke`, `all`) are parsed, and the property is
+inherited. Only `none` changes behavior: the element is skipped as a hit-test target (hover,
+click/focus, cursor, text selection, tooltip and scrollbar/wheel target lookup), while its
+descendants are still traversed so a child can restore `pointer-events: auto`. All other values
+behave like `auto`. Painting and layout are unchanged.
+
+Tests: `tests/pointer_events_test.cpp` and `render/pointer-events/` in the test suite.
 
 #### `vertical-align`
 ✅ Supported — `baseline`, `sub`, `super`, `top`, `text-top`, `middle`, `bottom`, `text-bottom`, and

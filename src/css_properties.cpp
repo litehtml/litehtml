@@ -45,6 +45,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     m_display = static_cast<style_display>(el->get_property<int>(_display_, false, display_inline, offset(m_display)));
     m_visibility =
         static_cast<visibility>(el->get_property<int>(_visibility_, true, visibility_visible, offset(m_visibility)));
+    m_pointer_events = static_cast<pointer_events>(
+        el->get_property<int>(_pointer_events_, true, pointer_events_auto, offset(m_pointer_events)));
     m_float = static_cast<element_float>(el->get_property<int>(_float_, false, float_none, offset(m_float)));
     m_clear = static_cast<element_clear>(el->get_property<int>(_clear_, false, clear_none, offset(m_clear)));
     m_appearance =
@@ -1167,6 +1169,7 @@ std::vector<std::tuple<std::string, std::string>> litehtml::css_properties::dump
     ret.emplace_back("overflow-wrap", css_values(overflow_wrap_strings).value_by_index(m_overflow_wrap));
     ret.emplace_back("word-break", css_values(word_break_strings).value_by_index(m_word_break));
     ret.emplace_back("visibility", css_values(visibility_strings).value_by_index(m_visibility));
+    ret.emplace_back("pointer_events", css_values(pointer_events_strings).value_by_index(m_pointer_events));
     ret.emplace_back("appearance", css_values(appearance_strings).value_by_index(m_appearance));
     ret.emplace_back("box_sizing", css_values(box_sizing_strings).value_by_index(m_box_sizing));
     ret.emplace_back("box_decoration_break",
