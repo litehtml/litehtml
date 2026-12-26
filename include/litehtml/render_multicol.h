@@ -25,6 +25,7 @@ namespace litehtml
 
         pixel_t _render_content(pixel_t x, pixel_t y, bool second_pass, const containing_block_context& self_size,
                                 formatting_context* fmt_ctx) override;
+        void    calc_intrinsic_size() override;
 
         // Lays out the children in one virtual column and moves their content into the columns.
         // Returns the block position after the segment. A `balanced` segment ignores column-fill:

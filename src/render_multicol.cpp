@@ -412,6 +412,82 @@ litehtml::pixel_t litehtml::render_item_multicol::layout_spanner(bool           
     return m_pos.height;
 }
 
+void litehtml::render_item_multicol::calc_intrinsic_size()
+{
+    render_item_block_context::calc_intrinsic_size();
+
+    const int column_count = css().get_column_count();
+    if(column_count <= 1)
+    {
+        return;
+    }
+
+    const pixel_t offset_width = content_offset_width();
+    const auto    all_min      = m_intrinsic_min_size;
+    const auto    all_max      = m_intrinsic_max_size;
+
+    // Spanners cross every column, so isolate the column content to repeat its contribution.
+    std::vector<std::shared_ptr<render_item>> column_children;
+    column_children.reserve(m_children.size());
+    bool has_spanner = false;
+    for(const auto& child : m_children)
+    {
+        const auto& child_css  = child->css();
+        const bool  is_spanner = child_css.get_column_span() == column_span_all &&
+                                child_css.get_display() != display_none && child_css.get_float() == float_none &&
+                                !is_one_of(child_css.get_position(), element_position_absolute,
+                                           element_position_fixed);
+        if(is_spanner)
+        {
+            has_spanner = true;
+        } else
+        {
+            column_children.push_back(child);
+        }
+    }
+
+    pixel_t column_min = all_min.width - offset_width;
+    pixel_t column_max = all_max.width - offset_width;
+    if(has_spanner)
+    {
+        auto all_children = std::move(m_children);
+        m_children        = std::move(column_children);
+        m_intrinsic_min_size  = {};
+        m_intrinsic_max_size  = {};
+        render_item_block_context::calc_intrinsic_size();
+        column_min = m_intrinsic_min_size.width - offset_width;
+        column_max = m_intrinsic_max_size.width - offset_width;
+        m_children = std::move(all_children);
+        m_intrinsic_min_size = all_min;
+        m_intrinsic_max_size = all_max;
+    }
+    column_min = std::max(0_px, column_min);
+    column_max = std::max(column_min, column_max);
+
+    const pixel_t gap = std::max(0_px, css().get_column_gap().is_predefined()
+                                           ? css().get_font_size()
+                                           : css().get_column_gap().calc_percent(0_px));
+    const pixel_t gaps        = gap * (column_count - 1);
+    pixel_t       columns_min = column_min * column_count + gaps;
+    pixel_t       columns_max = column_max * column_count + gaps;
+    if(!css().get_column_width().is_predefined())
+    {
+        // The used column width is clamped to a minimum of 1px during style computation.
+        const pixel_t column_width = std::max(1_px, pixel_t(css().get_column_width().val()));
+        columns_max                = std::max(column_max, column_width) * column_count + gaps;
+        columns_min                = column_min;
+    }
+
+    m_intrinsic_min_size.width =
+        std::max(all_min.width - offset_width, columns_min) + offset_width;
+    m_intrinsic_max_size.width =
+        std::max(all_max.width - offset_width, columns_max) + offset_width;
+    if(m_intrinsic_min_size.width > m_intrinsic_max_size.width)
+    {
+        m_intrinsic_min_size.width = m_intrinsic_max_size.width;
+    }
+}
+
 litehtml::pixel_t litehtml::render_item_multicol::_render_content(pixel_t x, pixel_t y, bool second_pass,
                                                                   const containing_block_context& self_size,
                                                                   formatting_context*             fmt_ctx)
