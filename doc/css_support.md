@@ -327,6 +327,12 @@ descendant is cropped by an ancestor's `overflow:hidden` box without its rotate/
 clip, and an `overflow:hidden` element that is itself transformed has its clip follow its transform.
 Nested transformed clipping ancestors compose without including descendant transforms.
 
+Scrollable overflow follows the translated box at a transform boundary. An out-of-flow
+(`position: absolute` or `fixed`) transformed box contributes only its post-transform border box,
+while an in-flow transformed box retains both its untransformed layout box and its translated box.
+This matches browser behavior for a contained absolutely positioned transform inside an
+`overflow-x: hidden` container (which computes `overflow-y: auto`).
+
 Non-replaced inline boxes are not transformable. Internal table boxes and captions are not supported
 by this implementation's atomic painting path; transform a wrapping block instead. A declaration
 containing an unsupported or invalid function is ignored as a whole; supported functions in that

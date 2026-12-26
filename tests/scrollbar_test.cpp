@@ -192,5 +192,23 @@ int main()
                                       "a viewport-fixed scroll container should ignore ancestor overflow clips");
     }
 
+    {
+        scrollbar_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}"
+            "#section{border-bottom:1px solid #e6e8ea;text-align:center;overflow:hidden;line-height:0}"
+            "#wrap{display:inline-block;overflow-x:hidden;white-space:nowrap;margin-bottom:-1px}"
+            "#item{position:relative;width:200px;height:42px}"
+            "#item::before{content:'';position:absolute;left:0;top:50%;width:1px;height:30px;"
+            "transform:translateY(-50%)}</style>"
+            "<section id=section><div id=wrap><div id=item></div></div></section>",
+            &container);
+        doc->render(800);
+        doc->on_mouse_over(400, 20, 400, 20, container.redraw);
+        container.draw(doc);
+        ok &= check(container.bars.empty(),
+                    "hovering an item with a contained absolute transformed box should show no scrollbar");
+    }
+
     return ok ? 0 : 1;
 }

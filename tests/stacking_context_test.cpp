@@ -1103,6 +1103,39 @@ int main()
         });
     }
 
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}"
+            "#section{border-bottom:1px solid #e6e8ea;text-align:center;overflow:hidden;line-height:0}"
+            "#wrap{display:inline-block;overflow-x:hidden;white-space:nowrap;margin-bottom:-1px}"
+            "#item{position:relative;width:200px;height:42px}"
+            "#item::before{content:'';position:absolute;left:0;top:50%;width:1px;height:30px;"
+            "transform:translateY(-50%)}</style>"
+            "<section id=section><div id=wrap><div id=item></div></div></section>",
+            &container);
+        doc->render(800);
+        const auto wrap = doc->root()->select_one("#wrap");
+        ok &= check(wrap && wrap->get_render_item() && wrap->v_scroll(1000_px) == 0_px &&
+                        !wrap->get_render_item()->can_scroll_vertically(),
+                    "a contained absolute transformed box should not extend a scroll container's vertical range");
+    }
+
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<style>body{margin:0}"
+            "#scroll{position:relative;width:200px;height:40px;overflow-x:hidden}"
+            "#box{position:absolute;left:0;top:0;width:20px;height:20px;transform:translateY(30px)}</style>"
+            "<div id=scroll><div id=box></div></div>",
+            &container);
+        doc->render(800);
+        const auto scroll = doc->root()->select_one("#scroll");
+        ok &= check(scroll && scroll->v_scroll(1000_px) == 10_px &&
+                        scroll->get_render_item()->can_scroll_vertically(),
+                    "an out-of-flow transformed box still contributes its post-transform overflow");
+    }
+
     for(const auto* layout : {"flex", "grid"})
     {
         click_container container;

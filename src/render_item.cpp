@@ -2033,9 +2033,12 @@ void litehtml::render_item::calc_document_size_impl(litehtml::size& sz, pixel_t 
             {
                 *content_min_x = std::min(*content_min_x, x + overflow_left);
             }
-            // A transformed subtree propagates its visual overflow. Only the transform at
-            // that boundary also contributes its untransformed layout box to the scroll area.
-            if(!transformed_ancestor)
+            // A transformed subtree propagates its visual overflow. At a transform
+            // boundary an in-flow box also contributes its untransformed layout box to the
+            // scroll area; out-of-flow boxes only contribute their post-transform box.
+            const bool out_of_flow =
+                is_one_of(css().get_position(), element_position_absolute, element_position_fixed);
+            if(!transformed_ancestor && !out_of_flow)
             {
                 content_size.width  = std::max(content_size.width, x + overflow_right - m_translation.width);
                 content_size.height = std::max(content_size.height, y + bottom() - m_translation.height);
