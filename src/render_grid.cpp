@@ -57,6 +57,13 @@ namespace litehtml
             bool            collapsed = false;
         };
 
+        struct flex_row_contribution
+        {
+            int     first;
+            int     last;
+            pixel_t contribution;
+        };
+
         pixel_t gap_before(const std::vector<track_state>& tracks, int index, pixel_t gap)
         {
             if(index <= 0 || index >= static_cast<int>(tracks.size()) ||
@@ -290,6 +297,78 @@ namespace litehtml
             }
         }
 
+        // CSS Grid 12.7: when the block-size is indefinite, flexible tracks use the largest "find the
+        // size of an fr" result from the flexible-track base sizes and every item crossing a flexible
+        // track. This is the row-axis counterpart of the intrinsic-column pass in calc_intrinsic_size().
+        void apply_indefinite_flexible_rows(std::vector<track_state>& tracks,
+                                            const std::vector<flex_row_contribution>& items, pixel_t gap)
+        {
+            if(tracks.empty())
+            {
+                return;
+            }
+            for(auto& track : tracks)
+            {
+                if(track.definition.max.type != grid_breadth_type::fraction)
+                {
+                    track.size = std::max(track.size, track.target);
+                    if(track.definition.max.type == grid_breadth_type::length &&
+                       !track.definition.max.length.has_percentage())
+                    {
+                        track.size = std::max(track.size, breadth_length(track.definition.max, 0_px, false));
+                    }
+                }
+            }
+
+            float fraction_size = 0;
+            for(const auto& track : tracks)
+            {
+                const auto fraction = track.definition.max.fraction;
+                if(track.definition.max.type != grid_breadth_type::fraction || fraction <= 0)
+                {
+                    continue;
+                }
+                const float candidate = fraction > 1.0f ? track.size.value() / fraction : track.size.value();
+                fraction_size            = std::max(fraction_size, candidate);
+            }
+            for(const auto& item : items)
+            {
+                if(item.first >= item.last || item.first < 0 || item.last > static_cast<int>(tracks.size()))
+                {
+                    continue;
+                }
+                float   factor_sum = 0;
+                pixel_t inflexible = gap * std::max(0, item.last - item.first - 1);
+                for(int index = item.first; index < item.last; ++index)
+                {
+                    const auto& track = tracks[static_cast<size_t>(index)];
+                    if(track.definition.max.type == grid_breadth_type::fraction)
+                    {
+                        factor_sum += track.definition.max.fraction;
+                    } else
+                    {
+                        inflexible += track.size;
+                    }
+                }
+                if(factor_sum <= 0)
+                {
+                    continue;
+                }
+                const auto space = std::max(0_px, item.contribution - inflexible);
+                fraction_size    = std::max(fraction_size, space.value() / std::max(1.0f, factor_sum));
+            }
+            for(auto& track : tracks)
+            {
+                const auto fraction = track.definition.max.fraction;
+                if(track.definition.max.type != grid_breadth_type::fraction || fraction <= 0)
+                {
+                    continue;
+                }
+                track.size   = std::max(track.size, pixel_t(fraction_size * fraction));
+                track.target = std::max(track.target, track.size);
+            }
+        }
+
         void finish_tracks(std::vector<track_state>& tracks, pixel_t available, pixel_t gap, bool definite,
                            bool stretch)
         {
@@ -310,7 +389,10 @@ namespace litehtml
                     } else if(track.definition.max.type == grid_breadth_type::fraction &&
                               track.definition.max.fraction > 0)
                     {
-                        fraction_size = std::max(fraction_size, track.size.value() / track.definition.max.fraction);
+                        const auto fraction = track.definition.max.fraction;
+                        const float candidate =
+                            fraction > 1.0f ? track.size.value() / fraction : track.size.value();
+                        fraction_size = std::max(fraction_size, candidate);
                     }
                 }
                 for(auto& track : tracks)
@@ -898,6 +980,7 @@ namespace litehtml
                                  false);
             });
         };
+        std::vector<flex_row_contribution> row_items;
         std::function<void(const std::shared_ptr<render_item>&, int, int, pixel_t)> add_row_item;
         add_row_item = [&](const std::shared_ptr<render_item>& item, int first, int last, pixel_t automatic_minimum) {
             if(const auto* nested_areas = item->subgrid_row_areas())
@@ -923,6 +1006,7 @@ namespace litehtml
             }
             const auto  contribution = std::max(item->height(), automatic_minimum);
             const auto& item_css     = item->css();
+            row_items.push_back({first, last, contribution});
             // An auto-height item with a definite min-height contributes that as its minimum; its content only
             // counts towards the track's max-content size.
             const auto& min_height  = item_css.get_min_height();
@@ -973,8 +1057,32 @@ namespace litehtml
             }
         }
         auto align = css().get_flex_align_content();
+        pixel_t intrinsic_height = 0_px;
         if(!subgrid_rows)
         {
+            bool has_flexible_rows = false;
+            for(const auto& row : rows)
+            {
+                if(row.definition.max.type == grid_breadth_type::fraction && row.definition.max.fraction > 0)
+                {
+                    has_flexible_rows = true;
+                    break;
+                }
+            }
+            const bool           resolve_flexible_rows = !definite_height && !stretch_rows && has_flexible_rows;
+            std::vector<pixel_t> row_base_sizes;
+            std::vector<pixel_t> row_base_targets;
+            if(resolve_flexible_rows)
+            {
+                row_base_sizes.reserve(rows.size());
+                row_base_targets.reserve(rows.size());
+                for(const auto& row : rows)
+                {
+                    row_base_sizes.push_back(row.size);
+                    row_base_targets.push_back(row.target);
+                }
+                apply_indefinite_flexible_rows(rows, row_items, row_gap);
+            }
             if(stretch_rows && !definite_height)
             {
                 // An auto height with a definite min-height is sized by its content: the min-height is a
@@ -988,8 +1096,27 @@ namespace litehtml
             }
             finish_tracks(rows, stretch_height, row_gap, stretch_rows,
                           is_one_of(align, flex_align_content_normal, flex_align_content_stretch));
+            intrinsic_height = track_extent(rows, 0, static_cast<int>(rows.size()), row_gap);
+            if(resolve_flexible_rows)
+            {
+                // Re-run flexible row sizing against the height determined by the first pass. A grid with
+                // flex factors summing to less than one leaves part of that height unused after the second
+                // pass; the container height stays the first-pass intrinsic height.
+                for(size_t index = 0; index < rows.size(); ++index)
+                {
+                    const auto& definition = rows[index].definition;
+                    if(definition.max.type == grid_breadth_type::fraction && definition.max.fraction > 0)
+                    {
+                        rows[index].size   = row_base_sizes[index];
+                        rows[index].target = row_base_targets[index];
+                    }
+                }
+                finish_tracks(rows, intrinsic_height, row_gap, true, false);
+            }
+        } else
+        {
+            intrinsic_height = track_extent(rows, 0, static_cast<int>(rows.size()), row_gap);
         }
-        const auto intrinsic_height = track_extent(rows, 0, static_cast<int>(rows.size()), row_gap);
         if(!definite_height && css().get_row_gap().has_percentage())
         {
             row_gap = css().get_row_gap().calc_percent(intrinsic_height);

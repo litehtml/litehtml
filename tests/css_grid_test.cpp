@@ -1009,6 +1009,42 @@ int main()
                     remaining->get_placement().x == 72_px && remaining->get_placement().width == 228_px &&
                     remaining->get_placement().height == 100_px,
                 "auto tracks should use max-content and indefinite minmax rows should reach their maximum");
+    {
+        const auto fr_rows_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:300px;grid-template-columns:repeat(3,1fr);"
+            "column-gap:10px;row-gap:10px;grid-template-rows:min-content minmax(0,1fr)}"
+            ".top{grid-column:1/span 2;height:50px}.side{grid-column:3;grid-row:1/span 2;height:200px}"
+            ".second{grid-column:1/span 2;height:120px}#after{height:20px}</style>"
+            "<div class='grid' id='grid'><div class='top' id='top'></div><div class='side' id='side'></div>"
+            "<div class='second' id='second'></div></div><div id='after'></div>",
+            &container);
+        fr_rows_doc->render(800);
+        const auto fr_grid    = fr_rows_doc->root()->select_one("#grid");
+        const auto fr_side    = fr_rows_doc->root()->select_one("#side");
+        const auto fr_second  = fr_rows_doc->root()->select_one("#second");
+        const auto fr_after   = fr_rows_doc->root()->select_one("#after");
+        ok                   &= check(fr_grid && fr_side && fr_second && fr_after &&
+                                          fr_grid->get_placement().height == 200_px &&
+                                          fr_second->get_placement().y == 60_px &&
+                                          fr_second->get_placement().height == 120_px &&
+                                          fr_after->get_placement().y == 200_px,
+                                      "auto-height grids should size a minmax(0, 1fr) row from spanning and row items");
+    }
+    {
+        const auto half_fr_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;grid-template-columns:100px;"
+            "grid-template-rows:minmax(0,0.5fr)}.item{height:100px}#after{height:10px}</style>"
+            "<div class='grid' id='grid'><div class='item' id='item'></div></div><div id='after'></div>",
+            &container);
+        half_fr_doc->render(800);
+        const auto half_grid  = half_fr_doc->root()->select_one("#grid");
+        const auto half_item  = half_fr_doc->root()->select_one("#item");
+        const auto half_after = half_fr_doc->root()->select_one("#after");
+        ok                   &= check(half_grid && half_item && half_after &&
+                                          half_grid->get_placement().height == 50_px &&
+                                          half_after->get_placement().y == 50_px,
+                                      "an auto-height grid should resolve a fractional row with a flex factor below one");
+    }
     const auto distribution_doc = document::createFromString(
         "<style>body{margin:0}.grid{display:grid;width:300px;height:120px;grid-template-columns:50px 50px;"
         "grid-template-rows:20px;justify-content:space-between;align-content:center}</style>"

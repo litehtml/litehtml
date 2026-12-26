@@ -1078,8 +1078,10 @@ For grid items, `justify-items` accepts `normal`, `stretch`, `start`, `end`, `se
 
 Track sizes include lengths, percentages, `auto`, intrinsic keywords, `fr`, `repeat()`
 (including `auto-fill` and `auto-fit`), `fit-content()` and `minmax()` for supported track
-sizes. Implicit track sizes can use repeating patterns. Intrinsic and spanning track sizing
-is an approximation and may differ from browsers in complex cases.
+sizes. Implicit track sizes can use repeating patterns. Flexible rows in an auto-height grid
+are sized from their items' max-content contributions, including items spanning fixed and
+flexible tracks. Intrinsic and spanning track sizing is an approximation and may differ from
+browsers in complex cases.
 
 The `grid` and `grid-template` shorthands support track lists, named-area strings, and, for
 `grid`, auto-flow forms. `auto-fill`/`auto-fit` support fixed-size repeat patterns, and
