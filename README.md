@@ -179,7 +179,7 @@ instructions on running the test suite.
 
 Enable the local unit tests with `LITEHTML_BUILD_UNIT_TESTS=ON`. They cover CSS Grid,
 CSS calculations, stacking and hit-testing, incremental re-layout, focus and keyboard
-navigation, form controls, inline SVG, table layout, inline layout, inner text, style
+navigation, form controls, details disclosure, inline SVG, table layout, inline layout, inner text, style
 matching, tooltips, the render cache, text selection, and webpage keyboard handling.
 The webpage test links `litehtml_webpage`, so
 the build also enables the Cairo/Pango containers and requires pkg-config and the
@@ -250,6 +250,8 @@ properties and selectors.
 CSS Grid has partial support; see [doc/css_support.md](doc/css_support.md#grid) for details.
 CSS length calculations support `calc()`, `min()`, `max()`, and `clamp()`;
 see [CSS math values](doc/css_support.md#css-math-values) for scope and limits.
+`<details>`/`<summary>` disclosure rendering and click toggling are supported with the
+limits described in [How to use litehtml](doc/using.md#forms-and-controls).
 
 ## Documentation
 

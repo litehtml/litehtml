@@ -9,6 +9,7 @@
 #include "el_form.h"
 #include "el_cdata.h"
 #include "el_comment.h"
+#include "el_details.h"
 #include "el_div.h"
 #include "element.h"
 #include "el_font.h"
@@ -23,6 +24,7 @@
 #include "el_select.h"
 #include "el_space.h"
 #include "el_style.h"
+#include "el_summary.h"
 #include "el_svg.h"
 #include "el_table.h"
 #include "el_td.h"
@@ -774,6 +776,12 @@ namespace litehtml
             } else if(!strcmp(tag_name, "div"))
             {
                 newTag = std::make_shared<el_div>(this_doc);
+            } else if(!strcmp(tag_name, "details"))
+            {
+                newTag = std::make_shared<el_details>(this_doc);
+            } else if(!strcmp(tag_name, "summary"))
+            {
+                newTag = std::make_shared<el_summary>(this_doc);
             } else if(!strcmp(tag_name, "script"))
             {
                 newTag = std::make_shared<el_script>(this_doc);

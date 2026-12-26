@@ -517,6 +517,12 @@ standard's [fieldset rendering rules](https://html.spec.whatwg.org/multipage/ren
 an inline fieldset behaves as `inline-block`, block displays establish a block formatting context
 (flow-root), and flex/grid displays keep their own layout.
 
+A `<details>` element hides its direct element children other than the first `<summary>` while the
+`open` attribute is absent. Clicking that first `<summary>` toggles the `open` attribute, showing or
+hiding the remaining children and reflowing the document; `[open]` attribute selectors are
+re-evaluated after the toggle. The default disclosure marker and keyboard focus/activation are not
+implemented.
+
 Buttons, inputs, selects and textareas default to 13.333333px Arial unless styled by the author.
 The default button style approximates Chrome's Linux light theme. Its one-pixel painted border
 and extra padding reserve the same space as Chrome's native two-pixel border area (an empty button

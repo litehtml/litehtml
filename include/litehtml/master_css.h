@@ -82,6 +82,18 @@ h1, h2, h3, h4, h5, h6, div {
 	display:block;
 }
 
+details {
+	display: block;
+}
+
+summary {
+	display: block;
+}
+
+details:not([open]) > :not(summary:first-of-type) {
+	display: none !important;
+}
+
 h1 {
 	font-weight:bold;
 	margin-top:0.67em;

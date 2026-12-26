@@ -167,7 +167,10 @@ namespace litehtml
         _text_overflow_,
 
         // Pointer hit-testing is appended here for the same reason.
-        _pointer_events_, )
+        _pointer_events_,
+
+        // Details open attribute is appended here for the same reason.
+        _open_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

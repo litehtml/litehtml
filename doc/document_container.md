@@ -1039,7 +1039,7 @@ if (c <= ' ' && (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'))
 
 litehtml implements `<form>`, `<input>` (button, checkbox, hidden, image, number, password, radio, reset,
 search, submit and text), `<textarea>`, `<select>`, `<option>`, `<optgroup>`, `<label>`, `<fieldset>`,
-`<legend>` and `<button>`.
+`<legend>`, `<button>`, `<details>` and `<summary>`.
 
 A `<button>` lays out its text and child elements as normal content, with an independent formatting
 context and centered content by default. Flex/grid display uses the corresponding layout engine.
@@ -1051,6 +1051,10 @@ contains them is still laid out rather than rejected.
 
 A `<fieldset>` establishes an independent formatting context and is blockified per the HTML
 standard, so floated descendants contribute to its auto height.
+
+A `<details>` hides its direct element children other than the first `<summary>` while closed.
+Clicking the first `<summary>` toggles the `open` attribute and reflows the document; no container
+callback is needed. The native disclosure marker and keyboard activation are not implemented.
 
 The callbacks below have default implementations, so existing containers keep working. A container
 that supports form controls should implement them. The select combobox marker and the full native

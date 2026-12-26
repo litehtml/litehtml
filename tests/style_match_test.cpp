@@ -172,6 +172,37 @@ namespace
         return ok;
     }
 
+    bool check_details_open_attribute(grid_test_container& container)
+    {
+        const litehtml::document::ptr doc = litehtml::document::createFromString(
+            "<style>"
+            "details { color: #000000 }"
+            "[open] { color: #ff0000 }"
+            "</style>"
+            "<details id=d><summary>x</summary></details>",
+            &container);
+        const auto                    d = doc->root()->select_one("#d");
+        if(!check(d != nullptr, "the details element exists"))
+        {
+            return false;
+        }
+
+        bool ok = check_color(doc, "#d", 0x000000, "details is closed initially");
+
+        d->set_attr("open", "");
+        ok &= check(d->requires_styles_update(), "setting details open should invalidate [open] selectors");
+        d->refresh_styles(false);
+        d->compute_styles(false);
+        ok &= check_color(doc, "#d", 0xff0000, "[open] applies after details opens");
+
+        d->remove_attr("open");
+        ok &= check(d->requires_styles_update(), "removing details open should invalidate [open] selectors");
+        d->refresh_styles(false);
+        d->compute_styles(false);
+        ok &= check_color(doc, "#d", 0x000000, "[open] is removed after details closes");
+        return ok;
+    }
+
     bool check_attribute_matchers(grid_test_container& container)
     {
         bool                          ok  = true;
@@ -532,6 +563,7 @@ int main()
     ok &= check_combinators(container);
     ok &= check_is_where(container);
     ok &= check_dynamic_pseudo_class(container);
+    ok &= check_details_open_attribute(container);
     ok &= check_attribute_matchers(container);
     ok &= check_generated_content(container);
     ok &= check_css_nesting(container);

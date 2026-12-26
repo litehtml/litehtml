@@ -657,6 +657,15 @@ namespace litehtml
                     res |= select_match_pseudo_class;
                 }
                 break;
+            case select_attr:
+                if(!apply_pseudo && m_tag == _details_ && attr.name == _open_)
+                {
+                    res |= select_match_pseudo_class;
+                } else if(select_attribute(attr) == select_no_match)
+                {
+                    return select_no_match;
+                }
+                break;
             default:
                 if(select_attribute(attr) == select_no_match)
                 {

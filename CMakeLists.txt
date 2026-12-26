@@ -73,6 +73,7 @@ set(SOURCE_LITEHTML
 	src/el_button.cpp
 	src/el_cdata.cpp
 	src/el_comment.cpp
+	src/el_details.cpp
 	src/el_div.cpp
 	src/element.cpp
 	src/el_font.cpp
@@ -88,6 +89,7 @@ set(SOURCE_LITEHTML
 	src/el_select.cpp
 	src/el_space.cpp
 	src/el_style.cpp
+	src/el_summary.cpp
 	src/el_svg.cpp
 	src/el_table.cpp
 	src/el_td.cpp
@@ -162,6 +164,7 @@ set(HEADER_LITEHTML
 	include/litehtml/el_button.h
 	include/litehtml/el_cdata.h
 	include/litehtml/el_comment.h
+	include/litehtml/el_details.h
 	include/litehtml/el_div.h
 	include/litehtml/el_font.h
 	include/litehtml/el_image.h
@@ -176,6 +179,7 @@ set(HEADER_LITEHTML
 	include/litehtml/el_select.h
 	include/litehtml/el_space.h
 	include/litehtml/el_style.h
+	include/litehtml/el_summary.h
 	include/litehtml/el_svg.h
 	include/litehtml/el_table.h
 	include/litehtml/el_td.h
@@ -345,6 +349,11 @@ if(LITEHTML_BUILD_UNIT_TESTS)
 	target_include_directories(litehtml-controls-tests PRIVATE tests)
 	target_link_libraries(litehtml-controls-tests PRIVATE litehtml)
 	add_test(NAME litehtml-controls-tests COMMAND litehtml-controls-tests)
+
+	add_executable(litehtml-details-tests tests/details_test.cpp)
+	target_include_directories(litehtml-details-tests PRIVATE tests)
+	target_link_libraries(litehtml-details-tests PRIVATE litehtml)
+	add_test(NAME litehtml-details-tests COMMAND litehtml-details-tests)
 
 	add_executable(litehtml-svg-tests tests/svg_test.cpp)
 	target_include_directories(litehtml-svg-tests PRIVATE tests)

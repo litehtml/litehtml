@@ -788,9 +788,18 @@ namespace litehtml
         {
             append(find_bucket(m_by_class, cls));
         }
+        bool has_open_attribute = false;
         for(const auto& attribute : attributes)
         {
-            append(find_bucket(m_by_attr, _id(attribute.first)));
+            const auto attr_id = _id(attribute.first);
+            has_open_attribute = has_open_attribute || attr_id == _open_;
+            append(find_bucket(m_by_attr, attr_id));
+        }
+        // A details element can gain or lose its open attribute at runtime, so selectors keyed by [open]
+        // must be considered even while the attribute is absent.
+        if(tag == _details_ && !has_open_attribute)
+        {
+            append(find_bucket(m_by_attr, _open_));
         }
 
         // Each selector is stored in exactly one bucket, so the indices are unique; only the order has to be

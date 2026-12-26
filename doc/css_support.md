@@ -1408,6 +1408,8 @@ Supported selector types are listed below. See the next section for pseudo-class
 - ✅ Case-sensitivity modifiers `i` (ASCII case-insensitive) and `s` (case-sensitive).
 - Attribute values of a set of HTML attributes (`type`, `rel`, `lang`, `disabled`, …) are matched
   ASCII case-insensitively by default, per the HTML spec.
+- The `<details>` `open` attribute is dynamic: changing it re-evaluates `[open]` selectors,
+  including `details[open]` and `[open]` rules.
 
 ### Combinators
 - ✅ Descendant `A B`.
