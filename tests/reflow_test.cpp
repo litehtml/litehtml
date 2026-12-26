@@ -144,6 +144,29 @@ int main()
                     "a paint-only hover should only report the changed box");
     }
 
+    // Opacity is paint-only: hovering it refreshes stacking ownership without laying out.
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "#wrapper{width:200px;height:100px}#box{width:100px;height:20px}#box:hover{opacity:.7}"
+            "#after{width:10px;height:10px}</style>"
+            "<div id=wrapper><div id=box></div><div id=after></div></div>",
+            &container);
+        doc->render(800);
+        const auto box   = doc->root()->select_one("#box");
+        const auto after = doc->root()->select_one("#after");
+
+        const bool hovered  = doc->on_mouse_over(10, 10, 10, 10, container.redraw);
+        ok                 &= check(hovered && !container.redraws.empty(), "an opacity hover should request a redraw");
+        ok                 &= check(box->get_placement().height == 20_px && after->get_placement().y == 20_px,
+                                    "an opacity hover must not change the layout");
+        ok                 &= check(box->get_render_item() && box->get_render_item()->is_stacked_member(),
+                                    "an opacity hover should refresh stacking membership");
+        ok                 &= check(redraws_within(container.redraws, position(0_px, 0_px, 200_px, 100_px)),
+                                    "an opacity hover should only report the changed box");
+    }
+
     // An outline paints outside the border box, so a paint-only outline change reports that outer area.
     {
         reflow_container container;

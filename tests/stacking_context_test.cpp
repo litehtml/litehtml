@@ -24,6 +24,7 @@ namespace
     {
       public:
         std::string                                  clicked;
+        std::vector<std::string>                     texts;
         std::vector<litehtml::web_color>             fills;
         std::vector<std::vector<litehtml::position>> fill_clips;
         std::vector<std::vector<int>>                fill_clip_depths;
@@ -42,6 +43,10 @@ namespace
         void on_anchor_click(const char* url, const litehtml::element::ptr&) override
         {
             clicked = url;
+        }
+        void draw_text(litehtml::uint_ptr, const char* text, const litehtml::draw_text_opt&) override
+        {
+            texts.emplace_back(text);
         }
         void draw_solid_fill(litehtml::uint_ptr, const litehtml::background_layer&, const litehtml::web_color& color,
                              const litehtml::clipping* clip) override
@@ -762,6 +767,95 @@ int main()
                     "opacity element is painted inside one container layer");
         ok &= check(container.opacity_pushes == std::vector<float>{0.5f} && container.opacity_depth == 0,
                     "one opacity layer with the computed value wraps the element and is closed");
+    }
+
+    for(const auto* display : {"inline", "inline-block"})
+    {
+        // Hovering an opacity rule creates a stacking context in a paint-only style update. The
+        // inline element must keep painting its text inside that new layer and lose the context
+        // again on leave; a stale stacking membership used to drop the text entirely.
+        click_container container;
+        auto            doc = document::createFromString(
+            std::string("<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+                        ".pkg h2{margin:0;font-size:inherit;font-weight:normal}a{display:") +
+                display +
+                ";color:#000}.pkg h2>a:hover{opacity:.7}</style>"
+                "<div class=pkg><h2><a id=link href=/link>hovered link</a></h2></div><p>tail</p>",
+            &container);
+        doc->render(800);
+        const auto link   = doc->root()->select_one("#link");
+        const auto joined = [&container]() {
+            std::string text;
+            for(const auto& part : container.texts)
+            {
+                text += part;
+            }
+            return text;
+        };
+        container.texts.clear();
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(joined().find("hovered") != std::string::npos && joined().find("tail") != std::string::npos,
+                    std::string(display) + " link text paints before hover");
+
+        container.texts.clear();
+        container.opacity_pushes.clear();
+        container.opacity_depth = 0;
+        const bool hovered      = doc->on_mouse_over(20, 8, 20, 8, [](const position&) {});
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(hovered && joined().find("hovered") != std::string::npos &&
+                        joined().find("tail") != std::string::npos,
+                    std::string(display) + " link text still paints when hover opacity creates a stacking context");
+        ok &= check(container.opacity_pushes == std::vector<float>{0.7f} && container.opacity_depth == 0,
+                    std::string(display) + " hover opacity wraps the link in one closed layer");
+        ok &= check(link && link->get_render_item() && link->get_render_item()->is_stacked_member(),
+                    std::string(display) + " hover opacity refreshes stacking membership");
+
+        container.texts.clear();
+        container.opacity_pushes.clear();
+        doc->on_mouse_leave([](const position&) {});
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(joined().find("hovered") != std::string::npos && container.opacity_pushes.empty() && link &&
+                        link->get_render_item() && !link->get_render_item()->is_stacked_member(),
+                    std::string(display) + " link keeps painting after hover opacity is removed");
+    }
+
+    {
+        // A hovered opacity block becomes a stack-level-0 context, so it has to paint above a
+        // later in-flow sibling; leaving restores the original paint order.
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#first{width:100px;height:100px;background:#0000ff}"
+            "#first:hover{opacity:.5}#second{width:100px;height:100px;margin-top:-50px;"
+            "background:#ff0000}</style><div id=first></div><div id=second></div>",
+            &container);
+        doc->render(800);
+        container.fills.clear();
+        container.fill_depths.clear();
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills == std::vector<web_color>{web_color(0, 0, 255), web_color(255, 0, 0)},
+                    "opacity element initially paints below a later in-flow sibling");
+
+        container.fills.clear();
+        container.fill_depths.clear();
+        container.opacity_pushes.clear();
+        container.opacity_depth = 0;
+        const bool hovered      = doc->on_mouse_over(20, 20, 20, 20, [](const position&) {});
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(hovered && container.fills == std::vector<web_color>{web_color(255, 0, 0), web_color(0, 0, 255)},
+                    "hover opacity promotes the element above a later in-flow sibling");
+        ok &= check(container.fill_depths == std::vector<int>{0, 1} &&
+                        container.opacity_pushes == std::vector<float>{0.5f} && container.opacity_depth == 0,
+                    "hover opacity paints the promoted element inside one closed container layer");
+        ok &= check(hover_id(doc, 20, 70) == "first", "hover stacking refresh updates hit-testing order");
+
+        container.fills.clear();
+        container.fill_depths.clear();
+        container.opacity_pushes.clear();
+        doc->on_mouse_leave([](const position&) {});
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.fills == std::vector<web_color>{web_color(0, 0, 255), web_color(255, 0, 0)} &&
+                        container.opacity_pushes.empty(),
+                    "leaving opacity hover restores the original paint order");
     }
 
     {

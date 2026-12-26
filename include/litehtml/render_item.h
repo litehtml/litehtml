@@ -147,6 +147,10 @@ namespace litehtml
         void render_positioned_children(render_item&                        containing_block,
                                         const std::shared_ptr<render_item>& stacking_parent, const position& viewport,
                                         render_type rt);
+        // Registers `el` in the stacking tree under `stacking_parent`; returns whether it creates a context.
+        bool register_stacking_child(const std::shared_ptr<render_item>& el,
+                                     const std::shared_ptr<render_item>& stacking_parent);
+        void refresh_stacking_children(const std::shared_ptr<render_item>& stacking_parent);
         void render_positioned_element(const std::shared_ptr<render_item>& el, const position& viewport);
         void reset_translations();
         void apply_translations(render_type rt);
@@ -988,6 +992,8 @@ namespace litehtml
         split_inlines_result split_inlines();
         // Lay out positioned descendants and rebuild stacking membership in every render mode.
         void render_positioned(render_type rt = render_all);
+        // Rebuild stacking membership and descendant flags from the current computed styles without layout.
+        void refresh_stacking_contexts();
         // returns element offset related to the containing block
         std::tuple<pixel_t, pixel_t> element_static_offset(const std::shared_ptr<litehtml::render_item>& el);
 

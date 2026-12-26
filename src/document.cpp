@@ -2984,10 +2984,18 @@ namespace litehtml
         {
             // The change could not be kept inside a subtree: lay out the whole document again.
             redraw_everything();
-        } else if(update.bounds_changed && m_root_render)
+        } else if(update.stacking_changed || update.bounds_changed)
         {
-            // Paint-only overflow (e.g. text-shadow) changed without a relayout: refresh paint culling bounds.
-            m_root_render->calc_bounds();
+            if(update.stacking_changed && m_root_render)
+            {
+                // A paint-only opacity/mask change altered stacking ownership; refresh it in place.
+                m_root_render->refresh_stacking_contexts();
+            }
+            if(update.bounds_changed && m_root_render)
+            {
+                // Paint-only overflow (e.g. text-shadow) changed without a relayout: refresh paint culling bounds.
+                m_root_render->calc_bounds();
+            }
         }
         return changed;
     }

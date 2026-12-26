@@ -1014,27 +1014,41 @@ namespace litehtml
                 old_layout = css().layout_signature();
             }
 
-            std::vector<std::pair<element::ptr, style_display>> old_displays;
+            struct saved_style
+            {
+                element::ptr  el;
+                style_display display;
+                bool          paint_stacking_context;
+            };
+            std::vector<saved_style> old_states;
             if(!update.render_tree_changed)
             {
-                const auto save_displays = [&](const auto& self, const element::ptr& el) -> void {
-                    old_displays.emplace_back(el, el->css().get_display());
+                const auto save_states = [&](const auto& self, const element::ptr& el) -> void {
+                    const auto& style = el->css();
+                    old_states.push_back(
+                        {el, style.get_display(), style.get_opacity() < 1.0f || !style.get_mask().is_empty()});
                     for(const auto& child : el->m_children)
                     {
                         self(self, child);
                     }
                 };
-                save_displays(save_displays, shared_from_this());
+                save_states(save_states, shared_from_this());
             }
             refresh_styles();
             compute_styles();
 
-            for(const auto& old_display : old_displays)
+            for(const auto& saved : old_states)
             {
-                if(old_display.first->css().get_display() != old_display.second)
+                const auto& style = saved.el->css();
+                if(style.get_display() != saved.display)
                 {
                     update.render_tree_changed = true;
-                    break;
+                }
+                // Opacity and mask are paint-only, but they determine whether the element creates a stacking
+                // context. Refresh the stacking tree if that changed instead of laying out again.
+                if((style.get_opacity() < 1.0f || !style.get_mask().is_empty()) != saved.paint_stacking_context)
+                {
+                    update.stacking_changed = true;
                 }
             }
             if(m_children.size() != old_children)

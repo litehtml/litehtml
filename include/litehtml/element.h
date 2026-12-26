@@ -329,6 +329,9 @@ namespace litehtml
         bool layout_changed = false;
         // A paint-only property (such as text-shadow) changed visual paint bounds without changing layout.
         bool bounds_changed = false;
+        // A paint-only property (opacity, mask) changed whether an element establishes a stacking context.
+        // The stacking tree must be refreshed without laying out again.
+        bool stacking_changed = false;
         // Elements whose computed style changed.
         std::vector<element::ptr> changed_elements;
         // Render items of the elements whose computed style changed. They are reported before the

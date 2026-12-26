@@ -1095,6 +1095,43 @@ void litehtml::render_item::apply_translations(render_type rt)
     }
 }
 
+bool litehtml::render_item::register_stacking_child(const std::shared_ptr<render_item>& el,
+                                                    const std::shared_ptr<render_item>& stacking_parent)
+{
+    // https://drafts.csswg.org/css-color-4/#propdef-opacity: an element with opacity less than 1
+    // is painted in the layer of positioned elements with stack level 0, even when it is not
+    // positioned. creates_stacking_context() covers that case (and the flex/grid z-index one).
+    const bool creates_context = el->creates_stacking_context();
+    if(el->src_el()->is_positioned() || creates_context)
+    {
+        stacking_parent->m_stacking_contexts.push_back(el);
+        el->m_stacking_context = stacking_parent;
+    } else
+    {
+        el->m_stacking_context.reset();
+    }
+    return creates_context;
+}
+
+void litehtml::render_item::refresh_stacking_children(const std::shared_ptr<render_item>& stacking_parent)
+{
+    m_stacking_contexts.clear();
+    m_has_stacked_descendants = false;
+
+    for(const auto& el : m_children)
+    {
+        const bool creates_context = register_stacking_child(el, stacking_parent);
+        const bool stacked         = el->src_el()->is_positioned() || creates_context;
+        el->refresh_stacking_children(creates_context ? el : stacking_parent);
+        m_has_stacked_descendants |= stacked || el->m_has_stacked_descendants;
+    }
+}
+
+void litehtml::render_item::refresh_stacking_contexts()
+{
+    refresh_stacking_children(shared_from_this());
+}
+
 void litehtml::render_item::render_positioned_children(render_item&                        containing_block,
                                                        const std::shared_ptr<render_item>& stacking_parent,
                                                        const position& view_port, render_type rt)
@@ -1123,19 +1160,8 @@ void litehtml::render_item::render_positioned_children(render_item&             
             }
             block->render_positioned_element(el, view_port);
         }
-        // https://drafts.csswg.org/css-color-4/#propdef-opacity: an element with opacity less than 1
-        // is painted in the layer of positioned elements with stack level 0, even when it is not
-        // positioned. creates_stacking_context() covers that case (and the flex/grid z-index one).
-        const bool creates_context = el->creates_stacking_context();
+        const bool creates_context = register_stacking_child(el, stacking_parent);
         const bool stacked         = el->src_el()->is_positioned() || creates_context;
-        if(stacked)
-        {
-            stacking_parent->m_stacking_contexts.push_back(el);
-            el->m_stacking_context = stacking_parent;
-        } else
-        {
-            el->m_stacking_context.reset();
-        }
 
         el->render_positioned_children(el_position == element_position_static && !el->has_transform() ? containing_block
                                                                                                       : *el,
