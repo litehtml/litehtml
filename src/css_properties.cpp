@@ -1375,15 +1375,10 @@ litehtml::margins litehtml::css_properties::text_shadow_extents() const
         const float pad = blur > 0.f ? (blur * 1.5f + 3.f) : 1.f;
         const float sx  = s.x.val();
         const float sy  = s.y.val();
-        // Avoid nested reference-returning std::max calls (MSVC 19.52 miscompiles them).
-        const float left_extent   = std::max(0.f, pad - sx);
-        const float right_extent  = std::max(0.f, pad + sx);
-        const float top_extent    = std::max(0.f, pad - sy);
-        const float bottom_extent = std::max(0.f, pad + sy);
-        out.left                  = std::max(out.left, pixel_t(std::ceil(left_extent)));
-        out.right                 = std::max(out.right, pixel_t(std::ceil(right_extent)));
-        out.top                   = std::max(out.top, pixel_t(std::ceil(top_extent)));
-        out.bottom                = std::max(out.bottom, pixel_t(std::ceil(bottom_extent)));
+        out.left        = std::max(out.left, pixel_t(std::ceil(std::max(0.f, pad - sx))));
+        out.right       = std::max(out.right, pixel_t(std::ceil(std::max(0.f, pad + sx))));
+        out.top         = std::max(out.top, pixel_t(std::ceil(std::max(0.f, pad - sy))));
+        out.bottom      = std::max(out.bottom, pixel_t(std::ceil(std::max(0.f, pad + sy))));
     }
     return out;
 }

@@ -214,43 +214,23 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     const auto clamp_width = [&](pixel_t value) {
         if(!max_width.is_predefined())
         {
-            const pixel_t max_content_width = px_length(max_width, parent_width) - bs_width;
-            const pixel_t max_limit         = max_content_width > 0_px ? max_content_width : 0_px;
-            if(max_limit < value)
-            {
-                value = max_limit;
-            }
+            value = std::min(value, std::max(0_px, px_length(max_width, parent_width) - bs_width));
         }
         if(!min_width.is_predefined())
         {
-            const pixel_t min_content_width = px_length(min_width, parent_width) - bs_width;
-            const pixel_t min_limit         = min_content_width > 0_px ? min_content_width : 0_px;
-            if(value < min_limit)
-            {
-                value = min_limit;
-            }
+            value = std::max(value, std::max(0_px, px_length(min_width, parent_width) - bs_width));
         }
         return value;
     };
     const auto clamp_height = [&](pixel_t value) {
         if(!max_height.is_predefined())
         {
-            const pixel_t max_content_height =
-                calc_max_height(sz.height, containing_block_size.height) - bs_height;
-            const pixel_t max_limit = max_content_height > 0_px ? max_content_height : 0_px;
-            if(max_limit < value)
-            {
-                value = max_limit;
-            }
+            value =
+                std::min(value, std::max(0_px, calc_max_height(sz.height, containing_block_size.height) - bs_height));
         }
         if(!min_height.is_predefined())
         {
-            const pixel_t min_content_height = px_length(min_height, height_base.value) - bs_height;
-            const pixel_t min_limit          = min_content_height > 0_px ? min_content_height : 0_px;
-            if(value < min_limit)
-            {
-                value = min_limit;
-            }
+            value = std::max(value, std::max(0_px, px_length(min_height, height_base.value) - bs_height));
         }
         return value;
     };

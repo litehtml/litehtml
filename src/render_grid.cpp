@@ -227,10 +227,8 @@ namespace litehtml
                         (max_intrinsic && track.definition.max.type == grid_breadth_type::fit_content)) &&
                        (!track.definition.max.length.has_percentage() || definite))
                     {
-                        const pixel_t limit      = breadth_length(track.definition.max, available, definite);
-                        const pixel_t max_size   = track.size < limit ? limit : track.size;
-                        const pixel_t grown_size = track.size + addition;
-                        track.size               = max_size < grown_size ? max_size : grown_size;
+                        auto limit = breadth_length(track.definition.max, available, definite);
+                        track.size = std::min(track.size + addition, std::max(track.size, limit));
                     } else
                     {
                         track.size += addition;
@@ -280,11 +278,8 @@ namespace litehtml
                     if(type == grid_breadth_type::fit_content &&
                        (!track.definition.max.length.has_percentage() || definite))
                     {
-                        const pixel_t limit =
-                            std::max(track.size, breadth_length(track.definition.max, available, definite));
-                        const pixel_t max_target   = track.target < limit ? limit : track.target;
-                        const pixel_t grown_target = track.target + addition;
-                        track.target               = max_target < grown_target ? max_target : grown_target;
+                        auto limit   = std::max(track.size, breadth_length(track.definition.max, available, definite));
+                        track.target = std::min(track.target + addition, std::max(track.target, limit));
                     } else if(type == grid_breadth_type::automatic || type == grid_breadth_type::max_content ||
                               type == grid_breadth_type::fit_content ||
                               (!max_content_only && type == grid_breadth_type::min_content))

@@ -39,13 +39,7 @@ namespace
         const double top    = box.top().value();
         const double right  = box.right().value();
         const double bottom = box.bottom().value();
-        // Avoid nested reference-returning std::min/std::max calls (MSVC 19.52 miscompiles them).
-        const double width_limit  = right - left;
-        const double height_limit = bottom - top;
-        const double side_limit   = height_limit < width_limit ? height_limit : width_limit;
-        const double radius_limit = side_limit / 2.0;
-        const double clamped      = radius_limit < radius ? radius_limit : radius;
-        radius                    = clamped > 0.0 ? clamped : 0.0;
+        radius              = std::max(0.0, std::min(radius, std::min(right - left, bottom - top) / 2.0));
         cairo_new_path(cr);
         if(radius <= 0.0)
         {
@@ -950,9 +944,7 @@ void container_cairo::draw_box_shadow(litehtml::uint_ptr hdc, const litehtml::po
 
     // Cap the blur so the mask surface and the integer blur radius stay in range; oversized
     // shadows are skipped below anyway.
-    // Avoid nested reference-returning std::min/std::max calls (MSVC 19.52 miscompiles them).
-    const litehtml::pixel_t non_negative_blur = shadow.blur > 0_px ? shadow.blur : 0_px;
-    const litehtml::pixel_t blur = non_negative_blur > 4096_px ? 4096_px : non_negative_blur;
+    const litehtml::pixel_t blur = std::min(std::max(0_px, shadow.blur), 4096_px);
     const int blur_radius        = blur > 0_px ? std::max(1, static_cast<int>(std::lround(blur.value() / 2.0))) : 0;
     const int padding            = blur_radius * 3 + 2;
 

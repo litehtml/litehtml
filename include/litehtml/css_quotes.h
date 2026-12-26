@@ -49,9 +49,7 @@ namespace litehtml
             {
                 // “ ‘
                 static const std::string default_quotes[2] = {"\xE2\x80\x9C", "\xE2\x80\x98"};
-                // Avoid nested reference-returning std::min/std::max calls (MSVC 19.52 miscompiles them).
-                const int depth_clamped = depth > 0 ? depth : 0;
-                return default_quotes[depth_clamped > 1 ? 1 : depth_clamped];
+                return default_quotes[std::min(std::max(depth, 0), 1)];
             }
             return pair_value(depth, 0);
         }
@@ -62,8 +60,7 @@ namespace litehtml
             {
                 // ” ’
                 static const std::string default_quotes[2] = {"\xE2\x80\x9D", "\xE2\x80\x99"};
-                const int depth_clamped = depth > 0 ? depth : 0;
-                return default_quotes[depth_clamped > 1 ? 1 : depth_clamped];
+                return default_quotes[std::min(std::max(depth, 0), 1)];
             }
             return pair_value(depth, 1);
         }

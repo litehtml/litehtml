@@ -969,13 +969,8 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                     if(el->src_el()->is_break() ||
                        (is_float && el->src_el()->css().get_clear() != clear_none))
                     {
-                        // MSVC 19.52 miscompiles nested reference-returning std::max calls;
-                        // clamp at a local value instead.
-                        const pixel_t line_width = line_max_width > 0_px ? line_max_width : 0_px;
-                        if(line_width > m_intrinsic_max_size.width)
-                        {
-                            m_intrinsic_max_size.width = line_width;
-                        }
+                        m_intrinsic_max_size.width =
+                            std::max(m_intrinsic_max_size.width, std::max(0_px, line_max_width));
                         m_intrinsic_min_size.height = std::max(m_intrinsic_min_size.height, line_height);
 
                         line_max_width = cloned_width;
@@ -1090,13 +1085,8 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
             }
         },
         /*const_process=*/true);
-    // Same MSVC 19.52 nested-std::max workaround as in the loop above.
-    const pixel_t line_width = line_max_width > 0_px ? line_max_width : 0_px;
-    if(line_width > m_intrinsic_max_size.width)
-    {
-        m_intrinsic_max_size.width = line_width;
-    }
-    m_intrinsic_max_size.width += content_offset_width();
+    m_intrinsic_max_size.width =
+        std::max(m_intrinsic_max_size.width, std::max(0_px, line_max_width)) + content_offset_width();
     m_intrinsic_min_size.height  = std::max(m_intrinsic_min_size.height, line_height) + content_offset_height();
     m_intrinsic_min_size.width  += content_offset_width();
     m_intrinsic_max_size.height += content_offset_height();
