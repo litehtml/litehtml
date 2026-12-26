@@ -8,6 +8,9 @@ namespace litehtml
     class render_item_block : public render_item
     {
       protected:
+        // True when the used height was derived from CSS aspect-ratio for this render pass.
+        bool m_height_from_aspect_ratio = false;
+
         /**
          * Render block content.
          *

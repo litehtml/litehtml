@@ -325,6 +325,7 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
 {
     containing_block_context self_size = calculate_containing_block_context(containing_block_size);
     const auto aspect_ratio = apply_block_aspect_ratio(*this, self_size);
+    m_height_from_aspect_ratio = aspect_ratio.height_from_ratio;
     m_flow_content_height = 0_px;
 
     // A definite height clamped by min/max-height is the percentage base for the box's children.
@@ -435,7 +436,8 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
        ((containing_block_size.size_mode & containing_block_context::size_mode_content) == 0))
     {
         pixel_t block_height = self_size.height.value;
-        if(aspect_ratio.height_from_ratio && css().get_overflow_y() == overflow_visible)
+        if(aspect_ratio.height_from_ratio && css().get_overflow_y() == overflow_visible &&
+           css().get_min_height().is_auto_or_none())
         {
             block_height = std::max(block_height, m_flow_content_height + box_sizing_height());
         }

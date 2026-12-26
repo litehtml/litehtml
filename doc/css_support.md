@@ -160,7 +160,7 @@ No-quirks and limited-quirks modes are unaffected.
 | `width` / `height` | ✅ | `auto` + length/% + intrinsic sizes | ~1100 |
 | `min-width` / `min-height` | ✅ | `auto` + length/% + intrinsic sizes | ~170 |
 | `max-width` / `max-height` | ✅ | `none` + length/% + intrinsic sizes | ~180 |
-| `aspect-ratio` | ⚠️ | `auto`, `<ratio>`, and `auto <ratio>`; replaced elements only | aspect-ratio tests |
+| `aspect-ratio` | ⚠️ | `auto`, `<ratio>`, and `auto <ratio>`; replaced and non-replaced boxes | aspect-ratio tests |
 | `margin` (+ `-top/-right/-bottom/-left`) | ✅ | `auto` + length/% | ~250 |
 | `padding` (+ `-top/-right/-bottom/-left`) | ✅ | length/% | ~300 |
 | logical `padding`/`margin`/`inset`/`border`/size properties | ✅ | `-inline`/`-block` mappings (horizontal-tb, LTR/RTL) | logical-properties.htm, direction-logical.htm |
@@ -435,12 +435,19 @@ Tests: [css21/max-width-001.htm](https://github.com/litehtml/litehtml-tests/blob
 [css21/max-height-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/max-height-001.htm).
 
 #### `aspect-ratio`
-⚠️ Partial — replaced elements only (`<img>`, `<svg>`, `<input type="image">` and the shared
-replaced-control path). Supported values are `auto`, `<ratio>` (`<number>[/<number>]`), and
-`auto` combined with `<ratio>` in either order. An explicit ratio overrides the image's natural
-ratio for automatic sizes and uses the box specified by `box-sizing`; `auto <ratio>` uses the
-natural ratio when the content has one and the fallback ratio before decoding. Degenerate ratios
-fall back to the natural ratio. The property is not applied to non-replaced boxes.
+⚠️ Partial — supported on replaced elements (`<img>`, `<svg>`, `<input type="image">` and the
+shared replaced-control path) and non-replaced block, inline-block, flex and grid boxes.
+Supported values are `auto`, `<ratio>` (`<number>[/<number>]`), and `auto` combined with `<ratio>`
+in either order. On replaced elements an explicit ratio overrides the natural image ratio for
+automatic sizes and uses the box specified by `box-sizing`; `auto <ratio>` uses the natural ratio
+when the content has one and the fallback ratio before decoding. Degenerate ratios fall back to
+the natural ratio.
+
+On non-replaced boxes the ratio transfers a definite width to an auto height (or a definite height
+to an auto width), respecting `box-sizing` and min/max constraints. For block and grid boxes with
+`overflow: visible` and `min-height: auto`, the content height is an automatic minimum: a
+ratio-derived height grows to fit taller content before grid alignment and final sizing. An
+explicit `min-height` or non-visible overflow keeps the ratio-derived height.
 
 Tests: `render/aspect-ratio/` and `tests/reflow_test.cpp` in this repository.
 

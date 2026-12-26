@@ -1117,6 +1117,17 @@ namespace litehtml
         {
             intrinsic_height = track_extent(rows, 0, static_cast<int>(rows.size()), row_gap);
         }
+        m_flow_content_height = intrinsic_height;
+        pixel_t aligned_height = height;
+        if(definite_height && m_height_from_aspect_ratio && css().get_overflow_y() == overflow_visible &&
+           css().get_min_height().is_auto_or_none())
+        {
+            aligned_height = std::max(height, intrinsic_height);
+            if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
+            {
+                aligned_height = std::min(aligned_height, self_size.max_height.value);
+            }
+        }
         if(!definite_height && css().get_row_gap().has_percentage())
         {
             row_gap = css().get_row_gap().calc_percent(intrinsic_height);
@@ -1160,8 +1171,9 @@ namespace litehtml
             subgrid_columns ? 0_px : width - track_extent(columns, 0, static_cast<int>(columns.size()), column_gap),
             columns, column_gap, justify_mode);
         const auto row_alignment = align_tracks(
-            definite_height && !subgrid_rows ? height - track_extent(rows, 0, static_cast<int>(rows.size()), row_gap)
-                                             : 0_px,
+            definite_height && !subgrid_rows
+                ? aligned_height - track_extent(rows, 0, static_cast<int>(rows.size()), row_gap)
+                : 0_px,
             rows, row_gap, align_mode);
         column_gap               = column_alignment.second;
         row_gap                  = row_alignment.second;

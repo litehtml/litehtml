@@ -3,6 +3,7 @@
 #include "grid_test_container.h"
 #include <iostream>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -732,6 +733,55 @@ int main()
             "display:block;width:200px;height:auto;aspect-ratio:2", "height:50%");
         ok &= check(pct_child.height == 100_px,
                     "an aspect-ratio block keeps its ratio-derived height for a smaller percentage child");
+        const auto explicit_min = ratio_with_child(
+            "display:block;width:200px;height:auto;aspect-ratio:2;min-height:50px", "height:150px");
+        ok &= check(explicit_min.height == 100_px,
+                    "an explicit min-height prevents the automatic content minimum from growing an aspect-ratio block");
+    }
+
+    // Grid aspect-ratio boxes use their content row height as the automatic minimum before
+    // align-content is resolved.
+    {
+        const auto grid_with_item = [](const std::string& grid_style, const std::string& item_style) {
+            grid_test_container container;
+            const std::string html = "<!doctype html><style>body{margin:0}</style>"
+                                     "<div id=g style='" + grid_style + "'><div id=c style='" + item_style +
+                                     "'></div></div>";
+            const auto doc  = document::createFromString(html.c_str(), &container);
+            doc->render(800);
+            const auto grid = doc->root()->select_one("#g");
+            const auto item = doc->root()->select_one("#c");
+            return std::make_pair(grid ? grid->get_placement() : position(),
+                                  item ? item->get_placement() : position());
+        };
+
+        const auto tall = grid_with_item(
+            "display:grid;width:100px;height:auto;aspect-ratio:2;max-width:50px;align-content:center",
+            "width:100px;height:100px");
+        ok &= check(tall.first.width == 50_px && tall.first.height == 100_px && tall.second.x == tall.first.x &&
+                        tall.second.y == tall.first.y,
+                    "an overflow-visible grid aspect-ratio container grows to its tall row without shifting it");
+
+        const auto short_item = grid_with_item(
+            "display:grid;width:100px;height:auto;aspect-ratio:2;max-width:50px;align-content:center",
+            "width:100px;height:20px");
+        ok &= check(short_item.first.width == 50_px && short_item.first.height == 25_px &&
+                        short_item.second.y == short_item.first.y + 2.5_px,
+                    "a short grid row is centered inside the ratio-derived height");
+
+        const auto hidden = grid_with_item(
+            "display:grid;width:100px;height:auto;aspect-ratio:2;max-width:50px;overflow:hidden;align-content:center",
+            "width:100px;height:100px");
+        ok &= check(hidden.first.width == 50_px && hidden.first.height == 25_px &&
+                        hidden.second.y == hidden.first.y - 37.5_px,
+                    "an overflow:hidden grid aspect-ratio container keeps the ratio-derived height");
+
+        const auto explicit_min = grid_with_item(
+            "display:grid;width:100px;height:auto;aspect-ratio:2;max-width:50px;min-height:50px;align-content:center",
+            "width:100px;height:100px");
+        ok &= check(explicit_min.first.width == 50_px && explicit_min.first.height == 50_px &&
+                        explicit_min.second.y == explicit_min.first.y - 25_px,
+                    "an explicit min-height prevents grid aspect-ratio content growth");
     }
 
     {
