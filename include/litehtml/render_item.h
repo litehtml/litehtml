@@ -95,6 +95,7 @@ namespace litehtml
         pixel_t                    m_intrinsic_content_min_width = 0_px;
         pixel_t                    m_intrinsic_content_max_width = 0_px;
         pixel_t                    m_intrinsic_content_height    = 0_px;
+        pixel_t                    m_flow_content_height         = 0_px; // natural in-flow content height of the last block layout
         position                   m_bounds; // bounding box of the element
         bool                       m_skip = false;
         std::optional<std::string> m_ellipsis_text;

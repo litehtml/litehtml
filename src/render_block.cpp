@@ -10,6 +10,101 @@
 #include "types.h"
 #include <algorithm>
 
+namespace
+{
+    struct aspect_ratio_transfer
+    {
+        bool height_from_ratio = false;
+    };
+
+    litehtml::pixel_t clamp_transferred_width(litehtml::pixel_t value,
+                                              const litehtml::containing_block_context& self_size)
+    {
+        using namespace litehtml;
+        if(self_size.max_width.type != containing_block_context::cbc_value_type_none)
+        {
+            value = std::min(value, self_size.max_width.value);
+        }
+        if(self_size.min_width.type != containing_block_context::cbc_value_type_none)
+        {
+            value = std::max(value, self_size.min_width.value);
+        }
+        return value;
+    }
+
+    // Transfers a CSS aspect ratio between width and height for non-replaced block boxes.
+    // Replaced elements keep their natural-ratio handling in render_image.cpp.
+    aspect_ratio_transfer apply_block_aspect_ratio(litehtml::render_item& item,
+                                                   litehtml::containing_block_context& self_size)
+    {
+        using namespace litehtml;
+        aspect_ratio_transfer result;
+
+        const auto& aspect = item.css().get_aspect_ratio();
+        if(!aspect.has_ratio() || item.src_el()->is_replaced())
+        {
+            return result;
+        }
+
+        const auto display = item.css().get_display();
+        if(!is_one_of(display, display_block, display_list_item, display_inline_block, display_flex,
+                      display_inline_flex, display_grid, display_inline_grid))
+        {
+            return result;
+        }
+
+        const bool width_auto  = self_size.width.type == containing_block_context::cbc_value_type_auto;
+        const bool height_auto = self_size.height.type == containing_block_context::cbc_value_type_auto;
+        if(!width_auto && !height_auto)
+        {
+            return result;
+        }
+
+        const float   ratio       = aspect.value();
+        const bool    border_box  = item.css().get_box_sizing() == box_sizing_border_box;
+        const pixel_t box_width   = item.box_sizing_width();
+        const pixel_t box_height  = item.box_sizing_height();
+        const auto    height_from_width = [&](pixel_t content_width) -> pixel_t {
+            if(border_box)
+            {
+                return std::max(0_px, (content_width + box_width) / ratio - box_height);
+            }
+            return std::max(0_px, content_width / ratio);
+        };
+        const auto width_from_height = [&](pixel_t content_height) -> pixel_t {
+            if(border_box)
+            {
+                return std::max(0_px, (content_height + box_height) * ratio - box_width);
+            }
+            return std::max(0_px, content_height * ratio);
+        };
+
+        if(!height_auto && width_auto)
+        {
+            const pixel_t content_height = std::max(0_px, self_size.height.value - box_height);
+            const pixel_t content_width =
+                clamp_transferred_width(width_from_height(content_height), self_size);
+            self_size.width.value            = content_width + box_width;
+            self_size.width.type             = containing_block_context::cbc_value_type_absolute;
+            self_size.render_width           = {content_width, containing_block_context::cbc_value_type_absolute};
+            self_size.unclamped_render_width = content_width;
+            return result;
+        }
+
+        if(height_auto)
+        {
+            const pixel_t content_width  = std::max(0_px, self_size.render_width.value);
+            const pixel_t content_height = height_from_width(content_width);
+            self_size.height            = {content_height + box_height,
+                                           containing_block_context::cbc_value_type_absolute};
+            self_size.height_indefinite = false;
+            self_size.quirks_height     = self_size.height;
+            result.height_from_ratio = true;
+        }
+        return result;
+    }
+} // namespace
+
 litehtml::pixel_t litehtml::render_item_block::place_float(const std::shared_ptr<render_item>& el, pixel_t top,
                                                            const containing_block_context& self_size,
                                                            formatting_context* fmt_ctx, bool reflow_line)
@@ -229,6 +324,8 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
                                                        formatting_context* fmt_ctx, bool second_pass)
 {
     containing_block_context self_size = calculate_containing_block_context(containing_block_size);
+    const auto aspect_ratio = apply_block_aspect_ratio(*this, self_size);
+    m_flow_content_height = 0_px;
 
     // A definite height clamped by min/max-height is the percentage base for the box's children.
     if(is_one_of(self_size.height.type, containing_block_context::cbc_value_type_absolute,
@@ -337,7 +434,12 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
     if(self_size.height.type != containing_block_context::cbc_value_type_auto &&
        ((containing_block_size.size_mode & containing_block_context::size_mode_content) == 0))
     {
-        m_pos.height  = self_size.height;
+        pixel_t block_height = self_size.height.value;
+        if(aspect_ratio.height_from_ratio && css().get_overflow_y() == overflow_visible)
+        {
+            block_height = std::max(block_height, m_flow_content_height + box_sizing_height());
+        }
+        m_pos.height  = block_height;
         m_pos.height -= box_sizing_height();
     } else if(src_el()->is_block_formatting_context())
     {

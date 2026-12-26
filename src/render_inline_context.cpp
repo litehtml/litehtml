@@ -335,6 +335,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
         }
     }
 
+    m_flow_content_height = m_pos.height;
     return m_max_line_width;
 }
 

@@ -633,6 +633,107 @@ int main()
                     "a degenerate aspect-ratio falls back to the natural ratio");
     }
 
+    // CSS aspect-ratio on non-replaced block boxes: transfer the preferred ratio between
+    // the used width and height while respecting box-sizing, constraints and overflow.
+    {
+        const auto block_placement = [](const std::string& style, const std::string& wrapper_style = "width:400px") {
+            grid_test_container container;
+            const std::string html = "<!doctype html><style>body{margin:0}</style><div id=w style='" + wrapper_style +
+                                     "'><div id=i style='" + style + "'></div></div>";
+            const auto doc = document::createFromString(html.c_str(), &container);
+            doc->render(800);
+            const auto el = doc->root()->select_one("#i");
+            return el ? el->get_placement() : position();
+        };
+
+        const auto width_height = block_placement("display:block;width:200px;height:auto;aspect-ratio:2");
+        ok &= check(width_height.width == 200_px && width_height.height == 100_px,
+                    "a block aspect-ratio sets an auto height from the used width");
+        const auto border_box = block_placement(
+            "display:block;box-sizing:border-box;width:200px;height:auto;padding:10px;border:5px solid;"
+            "aspect-ratio:2");
+        ok &= check(border_box.width == 170_px && border_box.height == 70_px,
+                    "a block aspect-ratio applies to the border box when box-sizing is border-box");
+        const auto content_box = block_placement(
+            "display:block;box-sizing:content-box;width:200px;height:auto;padding:10px;border:5px solid;"
+            "aspect-ratio:2");
+        ok &= check(content_box.width == 200_px && content_box.height == 100_px,
+                    "a block aspect-ratio applies to the content box when box-sizing is content-box");
+        const auto height_definite = block_placement("display:block;width:auto;height:100px;aspect-ratio:2");
+        ok &= check(height_definite.width == 200_px && height_definite.height == 100_px,
+                    "a block aspect-ratio sets an auto width from a definite height");
+        const auto both_definite =
+            block_placement("display:block;width:200px;height:100px;aspect-ratio:3");
+        ok &= check(both_definite.width == 200_px && both_definite.height == 100_px,
+                    "a block with definite width and height ignores its aspect-ratio");
+        const auto min_height = block_placement(
+            "display:block;width:200px;height:auto;aspect-ratio:2;min-height:150px");
+        ok &= check(min_height.width == 200_px && min_height.height == 150_px,
+                    "min-height clamps an aspect-ratio derived block height");
+        const auto max_height = block_placement(
+            "display:block;width:200px;height:auto;aspect-ratio:2;max-height:80px");
+        ok &= check(max_height.width == 200_px && max_height.height == 80_px,
+                    "max-height clamps an aspect-ratio derived block height");
+        const auto max_width = block_placement(
+            "display:block;width:auto;height:100px;aspect-ratio:2;max-width:120px");
+        ok &= check(max_width.width == 120_px && max_width.height == 100_px,
+                    "max-width clamps an aspect-ratio derived block width");
+        const auto inline_block = block_placement("display:inline-block;width:200px;height:auto;aspect-ratio:2");
+        ok &= check(inline_block.width == 200_px && inline_block.height == 100_px,
+                    "an inline-block aspect-ratio sets an auto height from the used width");
+        const auto floated = block_placement("float:left;width:200px;height:auto;aspect-ratio:2");
+        ok &= check(floated.width == 200_px && floated.height == 100_px,
+                    "a float aspect-ratio sets an auto height from the used width");
+        const auto stretch_block = block_placement("display:block;width:auto;height:auto;aspect-ratio:2", "width:300px");
+        ok &= check(stretch_block.width == 300_px && stretch_block.height == 150_px,
+                    "an auto-width block uses its stretched width to derive its aspect-ratio height");
+        const auto unresolved_height = block_placement("display:block;width:100%;height:100%;aspect-ratio:2");
+        ok &= check(unresolved_height.width == 400_px && unresolved_height.height == 200_px,
+                    "an unresolved percentage height behaves as auto for aspect-ratio");
+        const auto ratio_auto = block_placement("display:block;width:200px;height:auto;aspect-ratio:auto 2");
+        ok &= check(ratio_auto.width == 200_px && ratio_auto.height == 100_px,
+                    "aspect-ratio:auto <ratio> uses the fallback ratio on non-replaced blocks");
+        const auto ratio_auto_last = block_placement("display:block;width:200px;height:auto;aspect-ratio:2 auto");
+        ok &= check(ratio_auto_last.width == 200_px && ratio_auto_last.height == 100_px,
+                    "aspect-ratio:<ratio> auto is accepted on non-replaced blocks");
+        const auto auto_no_ratio = block_placement("display:block;width:200px;height:auto;aspect-ratio:auto");
+        ok &= check(auto_no_ratio.width == 200_px && auto_no_ratio.height == 0_px,
+                    "aspect-ratio:auto without a ratio leaves an empty block at its content height");
+        const auto invalid_ratio = block_placement("display:block;width:200px;height:auto;aspect-ratio:-1");
+        ok &= check(invalid_ratio.width == 200_px && invalid_ratio.height == 0_px,
+                    "an invalid aspect-ratio is ignored on non-replaced blocks");
+        const auto degenerate_ratio = block_placement("display:block;width:200px;height:auto;aspect-ratio:1/0");
+        ok &= check(degenerate_ratio.width == 200_px && degenerate_ratio.height == 0_px,
+                    "a degenerate aspect-ratio is ignored on non-replaced blocks");
+    }
+
+    // A ratio-derived height is definite for percentage-height children; overflow:visible keeps
+    // the content height as the automatic minimum, while overflow:hidden keeps the ratio height.
+    {
+        const auto ratio_with_child = [](const std::string& style, const std::string& child_style) {
+            grid_test_container container;
+            const std::string html = "<!doctype html><style>body{margin:0}</style>"
+                                     "<div id=i style='" + style + "'><div id=c style='" + child_style + "'></div></div>";
+            const auto doc = document::createFromString(html.c_str(), &container);
+            doc->render(800);
+            const auto el = doc->root()->select_one("#i");
+            return el ? el->get_placement() : position();
+        };
+
+        const auto visible = ratio_with_child(
+            "display:block;width:200px;height:auto;aspect-ratio:2", "height:150px");
+        ok &= check(visible.height == 150_px,
+                    "an overflow:visible aspect-ratio block grows to taller in-flow content");
+        const auto hidden = ratio_with_child(
+            "display:block;width:200px;height:auto;aspect-ratio:2;overflow:hidden", "height:150px");
+        ok &= check(hidden.height == 100_px,
+                    "an overflow:hidden aspect-ratio block keeps its ratio-derived height");
+        const auto pct_child = ratio_with_child(
+            "display:block;width:200px;height:auto;aspect-ratio:2", "height:50%");
+        ok &= check(pct_child.height == 100_px,
+                    "an aspect-ratio block keeps its ratio-derived height for a smaller percentage child");
+    }
+
     {
         image_reflow_container container;
         container.image_size = {40, 30};

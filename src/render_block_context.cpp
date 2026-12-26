@@ -161,6 +161,11 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
     }
 
     m_pos.width = self_size.render_width;
+    m_flow_content_height = child_top;
+    if(collapse_bottom_margin())
+    {
+        m_flow_content_height -= last_margin;
+    }
     if(self_size.height.type != containing_block_context::cbc_value_type_auto && self_size.height.value > 0_px &&
        (self_size.size_mode & containing_block_context::size_mode_measure_height) == 0)
     {
