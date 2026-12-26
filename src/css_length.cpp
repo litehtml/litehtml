@@ -433,7 +433,10 @@ namespace litehtml
             // Pixel geometry is also converted to integers by rendering containers.
             const double limit =
                 unit == css_units_none ? std::numeric_limits<float>::max() : css_length::max_math_pixels;
-            value = std::max(non_negative ? 0.0 : -limit, std::min(value, limit));
+            // Avoid nested reference-returning std::max/std::min calls (MSVC 19.52 miscompiles them).
+            const double lower  = non_negative ? 0.0 : -limit;
+            const double capped = limit < value ? limit : value;
+            value               = lower < capped ? capped : lower;
             return static_cast<float>(value);
         }
     } // namespace

@@ -194,7 +194,10 @@ namespace litehtml
                 const auto minimum = is_definite_breadth(track.min, definite_container)
                                          ? track.min.length.calc_percent(available)
                                          : 0_px;
-                return std::max(minimum, std::max(0_px, track.max.length.calc_percent(available)));
+                // Avoid nested reference-returning std::max calls (MSVC 19.52 miscompiles them).
+                const pixel_t max_length = track.max.length.calc_percent(available);
+                const pixel_t line_size  = max_length > 0_px ? max_length : 0_px;
+                return minimum < line_size ? line_size : minimum;
             }
             if(track.min.type == grid_breadth_type::length)
             {
@@ -339,8 +342,10 @@ namespace litehtml
         {
             if(!part.auto_fill)
             {
-                fixed_count =
-                    std::min(line_count, fixed_count + std::min(line_count, part.count * part.pattern.size()));
+                const size_t part_size   = part.count * part.pattern.size();
+                const size_t part_lines  = part_size < line_count ? part_size : line_count;
+                const size_t total_lines = fixed_count + part_lines;
+                fixed_count              = total_lines < line_count ? total_lines : line_count;
             }
         }
         size_t index = 0;

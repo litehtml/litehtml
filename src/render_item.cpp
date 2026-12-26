@@ -313,8 +313,11 @@ void litehtml::render_item::update_intrinsic_size()
             {
                 // The used width of a table is the greater of its 'width' and the minimum width its
                 // columns require (CSS 2.1 17.5.2.2), so its contents can widen it past 'width'.
+                const pixel_t box_width     = box_sizing_width();
+                const pixel_t content_width = w < box_width ? box_width : w;
+                const pixel_t table_width   = content_width + render_offset_width();
                 m_intrinsic_max_size.width = m_intrinsic_min_size.width =
-                    std::max(std::max(w, box_sizing_width()) + render_offset_width(), m_intrinsic_min_size.width);
+                    table_width < m_intrinsic_min_size.width ? m_intrinsic_min_size.width : table_width;
             } else
             {
                 // If width is defined and not percentage, then we can set the intrisict size to that value
@@ -353,9 +356,14 @@ void litehtml::render_item::update_intrinsic_size()
     {
         if(!css().get_max_width().is_predefined() && !css().get_max_width().has_percentage())
         {
-            m_intrinsic_max_size.width = std::min(
-                m_intrinsic_max_size.width,
-                std::max(doc->to_pixels(css().get_max_width(), fm, 0_px), box_sizing_width()) + render_offset_width());
+            const pixel_t specified_max_width = doc->to_pixels(css().get_max_width(), fm, 0_px);
+            const pixel_t box_width            = box_sizing_width();
+            const pixel_t intrinsic_max_width =
+                (specified_max_width < box_width ? box_width : specified_max_width) + render_offset_width();
+            if(intrinsic_max_width < m_intrinsic_max_size.width)
+            {
+                m_intrinsic_max_size.width = intrinsic_max_width;
+            }
             // A table can't be narrower than its minimum content width.
             if(css().get_display() == display_table)
             {
@@ -364,10 +372,14 @@ void litehtml::render_item::update_intrinsic_size()
         }
         if(!css().get_max_height().is_predefined() && !css().get_max_height().has_percentage())
         {
-            m_intrinsic_max_size.height =
-                std::min(m_intrinsic_max_size.height,
-                         std::max(doc->to_pixels(css().get_max_height(), fm, 0_px), box_sizing_height()) +
-                             render_offset_height());
+            const pixel_t specified_max_height = doc->to_pixels(css().get_max_height(), fm, 0_px);
+            const pixel_t box_height            = box_sizing_height();
+            const pixel_t intrinsic_max_height =
+                (specified_max_height < box_height ? box_height : specified_max_height) + render_offset_height();
+            if(intrinsic_max_height < m_intrinsic_max_size.height)
+            {
+                m_intrinsic_max_size.height = intrinsic_max_height;
+            }
         }
 
         if(!css().get_min_width().is_predefined() && !css().get_min_width().has_percentage())
@@ -438,13 +450,16 @@ litehtml::pixel_t litehtml::render_item::resolve_intrinsic_width(const css_lengt
         {
             const auto limit =
                 src_el()->get_document()->to_pixels(*argument, css().get_font_metrics(), available_width);
-            return std::min(maximum, std::max(minimum, limit));
+            const pixel_t clamped = minimum < limit ? limit : minimum;
+            return clamped < maximum ? clamped : maximum;
         }
         [[fallthrough]];
     // Fall through to sizing_fit_content if no argument is provided
     case sizing_fit_content:
     default:
-        return std::min(maximum, std::max(minimum, available_width - render_offset_width()));
+        const pixel_t adjusted_width = available_width - render_offset_width();
+        const pixel_t clamped        = minimum < adjusted_width ? adjusted_width : minimum;
+        return clamped < maximum ? clamped : maximum;
     }
 }
 

@@ -135,7 +135,11 @@ void litehtml::render_item_multicol::calc_used_columns(const containing_block_co
     // When both are specified the count is the maximum number of columns.
     int n = count > 0 && !column_width.is_predefined() ? std::min(count, fitting) : (count > 0 ? count : fitting);
     // A very large count only creates degenerate columns; keep the geometry sane.
-    n = std::max(1, std::min(n, max_used_column_count));
+    n = max_used_column_count < n ? max_used_column_count : n;
+    if(n < 1)
+    {
+        n = 1;
+    }
 
     m_column_count = n;
     m_column_gap   = gap;
