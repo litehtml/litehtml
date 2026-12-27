@@ -1637,6 +1637,42 @@ int main()
                     "abspos grid child auto alignment should fall back to justify-items and align-items");
     }
     {
+        const auto justify_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:100px;height:20px;"
+            "grid-template-columns:100px;grid-template-rows:20px;justify-items:center}"
+            ".item{position:absolute;width:20px;height:10px}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='left' style='justify-self:left'></div>"
+            "<div class='item' id='right' style='justify-self:right'></div>"
+            "<div class='item' id='auto' style='justify-self:auto'></div>"
+            "</div>",
+            &container);
+        justify_doc->render(800);
+        const auto left      = justify_doc->root()->select_one("#left");
+        const auto right     = justify_doc->root()->select_one("#right");
+        const auto auto_item = justify_doc->root()->select_one("#auto");
+        ok &= check(left && right && auto_item && left->get_placement().x == 0_px &&
+                        right->get_placement().x == 80_px && auto_item->get_placement().x == 40_px,
+                    "abspos grid child physical left/right should override justify-items fallback");
+    }
+    {
+        const auto justify_items_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:100px;height:20px;"
+            "grid-template-columns:100px;grid-template-rows:20px}"
+            ".item{position:absolute;width:20px;height:10px}</style>"
+            "<div class='grid' style='justify-items:left'>"
+            "<div class='item' id='fallback-left' style='justify-self:auto'></div></div>"
+            "<div class='grid' style='justify-items:right'>"
+            "<div class='item' id='fallback-right' style='justify-self:auto'></div></div>",
+            &container);
+        justify_items_doc->render(800);
+        const auto fallback_left  = justify_items_doc->root()->select_one("#fallback-left");
+        const auto fallback_right = justify_items_doc->root()->select_one("#fallback-right");
+        ok &= check(fallback_left && fallback_right && fallback_left->get_placement().x == 0_px &&
+                        fallback_right->get_placement().x == 80_px,
+                    "abspos grid child auto alignment should fall back to physical justify-items sides");
+    }
+    {
         const auto rtl_doc = document::createFromString(
             "<style>body{margin:0}.grid{display:grid;width:100px;height:20px;direction:rtl}"
             ".item{position:absolute;width:20px;height:10px}</style>"
@@ -1647,6 +1683,8 @@ int main()
             "<div class='item' id='self-end' style='justify-self:self-end'></div>"
             "<div class='item' id='ltr-self-start' style='direction:ltr;justify-self:self-start'></div>"
             "<div class='item' id='ltr-self-end' style='direction:ltr;justify-self:self-end'></div>"
+            "<div class='item' id='left' style='justify-self:left'></div>"
+            "<div class='item' id='right' style='justify-self:right'></div>"
             "<div class='item' id='baseline' style='justify-self:baseline'></div>"
             "<div class='item' id='last-baseline' style='justify-self:last baseline'></div>"
             "</div>",
@@ -1658,13 +1696,17 @@ int main()
         const auto self_end       = rtl_doc->root()->select_one("#self-end");
         const auto ltr_self_start = rtl_doc->root()->select_one("#ltr-self-start");
         const auto ltr_self_end   = rtl_doc->root()->select_one("#ltr-self-end");
+        const auto left           = rtl_doc->root()->select_one("#left");
+        const auto right          = rtl_doc->root()->select_one("#right");
         const auto baseline       = rtl_doc->root()->select_one("#baseline");
         const auto last_baseline  = rtl_doc->root()->select_one("#last-baseline");
-        ok &= check(start && end && self_start && self_end && ltr_self_start && ltr_self_end && baseline &&
-                        last_baseline && start->get_placement().x == 80_px && end->get_placement().x == 0_px &&
-                        self_start->get_placement().x == 80_px && self_end->get_placement().x == 0_px &&
-                        ltr_self_start->get_placement().x == 0_px && ltr_self_end->get_placement().x == 80_px &&
-                        baseline->get_placement().x == 80_px && last_baseline->get_placement().x == 0_px,
+        ok &= check(start && end && self_start && self_end && ltr_self_start && ltr_self_end && left && right &&
+                        baseline && last_baseline && start->get_placement().x == 80_px &&
+                        end->get_placement().x == 0_px && self_start->get_placement().x == 80_px &&
+                        self_end->get_placement().x == 0_px && ltr_self_start->get_placement().x == 0_px &&
+                        ltr_self_end->get_placement().x == 80_px && left->get_placement().x == 0_px &&
+                        right->get_placement().x == 80_px && baseline->get_placement().x == 80_px &&
+                        last_baseline->get_placement().x == 0_px,
                     "abspos grid child justify-self should honor direction, self-position sides and baseline");
     }
     {
@@ -1755,6 +1797,49 @@ int main()
         const auto item = static_baseline_doc->root()->select_one("#item");
         ok &= check(item && item->get_placement().x == 0_px && item->get_placement().y == 80_px,
                     "static grid abspos child block-axis last baseline should align in the content box");
+    }
+    {
+        const auto overflow_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:2px;height:8px;"
+            "grid-template-columns:0px 2px 0px;grid-template-rows:8px;justify-items:center}"
+            ".item{position:absolute;grid-column:2;width:6px;height:8px}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='left' style='justify-self:left'></div>"
+            "<div class='item' id='right' style='justify-self:right'></div>"
+            "</div>",
+            &container);
+        overflow_doc->render(800);
+        const auto left  = overflow_doc->root()->select_one("#left");
+        const auto right = overflow_doc->root()->select_one("#right");
+        ok &= check(left && right && left->get_placement().x == 0_px && right->get_placement().x == -4_px,
+                    "abspos grid child physical right should account for overflowing negative free space");
+    }
+    {
+        const auto in_flow_justify_doc = document::createFromString(
+            "<style>body{margin:0}.grid,.rtl{display:grid;width:100px;height:20px;"
+            "grid-template-columns:100px;grid-template-rows:20px}.rtl{direction:rtl}"
+            ".item{width:20px;height:10px}</style>"
+            "<div class='grid'><div class='item' id='ltr-left' style='justify-self:left'></div></div>"
+            "<div class='grid'><div class='item' id='ltr-right' style='justify-self:right'></div></div>"
+            "<div class='rtl'><div class='item' id='rtl-left' style='justify-self:left'></div></div>"
+            "<div class='rtl'><div class='item' id='rtl-right' style='justify-self:right'></div></div>"
+            "<div class='rtl' style='justify-items:left'>"
+            "<div class='item' id='rtl-items-left' style='justify-self:auto'></div></div>"
+            "<div class='rtl' style='justify-items:right'>"
+            "<div class='item' id='rtl-items-right' style='justify-self:auto'></div></div>",
+            &container);
+        in_flow_justify_doc->render(800);
+        const auto ltr_left        = in_flow_justify_doc->root()->select_one("#ltr-left");
+        const auto ltr_right       = in_flow_justify_doc->root()->select_one("#ltr-right");
+        const auto rtl_left        = in_flow_justify_doc->root()->select_one("#rtl-left");
+        const auto rtl_right       = in_flow_justify_doc->root()->select_one("#rtl-right");
+        const auto rtl_items_left  = in_flow_justify_doc->root()->select_one("#rtl-items-left");
+        const auto rtl_items_right = in_flow_justify_doc->root()->select_one("#rtl-items-right");
+        ok &= check(ltr_left && ltr_right && rtl_left && rtl_right && rtl_items_left && rtl_items_right &&
+                        ltr_left->get_placement().x == 0_px && ltr_right->get_placement().x == 80_px &&
+                        rtl_left->get_placement().x == 0_px && rtl_right->get_placement().x == 80_px &&
+                        rtl_items_left->get_placement().x == 0_px && rtl_items_right->get_placement().x == 80_px,
+                    "in-flow grid items should honor physical left/right alignment in LTR and RTL");
     }
     {
         const auto in_flow_doc = document::createFromString(

@@ -277,7 +277,8 @@ the child's margin box is aligned within the grid's static-position rectangle us
 and `justify-self` (falling back to the container's `align-items` and `justify-items`). The
 static-position rectangle is the grid area resolved from the child's grid-placement properties
 when the grid container establishes its containing block, and the grid container's content box
-otherwise.
+otherwise. On the inline axis, `left` and `right` align to the physical left and right edges
+regardless of `direction`.
 
 An auto block size is resolved at the box's final inline size. Opposing inline insets
 (`left` and `right`) can therefore change the auto height of an absolutely positioned box; when
@@ -297,7 +298,8 @@ Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/b
 [inline-out-of-flow-percentage-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/inline-out-of-flow-percentage-height.htm),
 [css21/containing-block-017.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-017.htm),
 [css21/containing-block-031.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-031.htm),
-[css-grid/abspos/grid-abspos-staticpos-align-self-self-end.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/abspos/grid-abspos-staticpos-align-self-self-end.html).
+[css-grid/abspos/grid-abspos-staticpos-align-self-self-end.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/abspos/grid-abspos-staticpos-align-self-self-end.html),
+[css-grid/abspos/grid-abspos-staticpos-justify-self-001.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/abspos/grid-abspos-staticpos-justify-self-001.html).
 
 #### `transform`
 
@@ -1092,8 +1094,9 @@ tracks, numeric and named line placement, named grid areas, `grid-area`, sparse 
 row/column auto-placement, gaps, and common item and content alignment.
 
 For grid items, `justify-items` accepts `normal`, `stretch`, `start`, `end`, `self-start`,
-`self-end`, `flex-start`, `flex-end`, and `center`; `justify-self` accepts the same values plus
-`auto`, which falls back to the container's `justify-items`. The block axis uses `align-items` and
+`self-end`, `flex-start`, `flex-end`, `center`, `left`, and `right`; `justify-self` accepts the
+same values plus `auto`, which falls back to the container's `justify-items`. `left` and `right`
+align to the physical edges regardless of `direction`. The block axis uses `align-items` and
 `align-self` (including `self-start` and `self-end`). Absolute children of a grid container use
 these properties to align their static position within the grid's static-position rectangle when
 both insets on an axis are `auto`: the rectangle is the resolved grid area when the grid container

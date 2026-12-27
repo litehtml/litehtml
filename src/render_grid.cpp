@@ -1294,6 +1294,12 @@ namespace litehtml
                 {
                     children[index]->get_margins().right = margin;
                 }
+            } else if(horizontal == flex_align_items_left)
+            {
+                // Physical left edge: no offset.
+            } else if(horizontal == flex_align_items_right)
+            {
+                children[index]->pos().x += free_width;
             } else if(horizontal == flex_align_items_center)
             {
                 children[index]->pos().x += free_width / 2;

@@ -1185,6 +1185,10 @@ litehtml::pixel_t litehtml::render_item::alignment_offset(flex_align_items align
         return horizontal_axis ? (item_rtl ? free_space : 0_px) : 0_px;
     case flex_align_items_self_end:
         return horizontal_axis ? (item_rtl ? 0_px : free_space) : free_space;
+    case flex_align_items_left:
+        return 0_px;
+    case flex_align_items_right:
+        return horizontal_axis ? free_space : 0_px;
     case flex_align_items_baseline:
         // First-baseline falls back to the container's start, last-baseline to its end.
         {

@@ -793,6 +793,8 @@ namespace litehtml
     inline constexpr auto self_position_strings = split_css_values<7>(self_position_vals);
     inline constexpr auto flex_align_items_strings =
         split_css_values<11>("auto;normal;stretch;baseline;" self_position_vals);
+    inline constexpr auto justify_align_items_strings =
+        split_css_values<13>("auto;normal;stretch;baseline;" self_position_vals ";left;right");
 
     enum flex_align_items
     {
@@ -808,6 +810,8 @@ namespace litehtml
         flex_align_items_self_end,
         flex_align_items_flex_start,
         flex_align_items_flex_end,
+        flex_align_items_left,
+        flex_align_items_right,
 
         flex_align_items_first  = 0x100,
         flex_align_items_last   = 0x200,
