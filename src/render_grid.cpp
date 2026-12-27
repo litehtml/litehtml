@@ -1317,12 +1317,11 @@ namespace litehtml
                 {
                     children[index]->get_margins().bottom = margin;
                 }
-            } else if(vertical == flex_align_items_end || vertical == flex_align_items_flex_end)
+            } else
             {
-                children[index]->pos().y += free_height;
-            } else if(vertical == flex_align_items_center)
-            {
-                children[index]->pos().y += free_height / 2;
+                children[index]->pos().y +=
+                    alignment_offset(vertical, free_height, false, rtl,
+                                     children[index]->css().get_direction() == css_direction_rtl);
             }
             children[index]->apply_relative_shift(self_size.new_width_height(area_width, area_height));
         }

@@ -272,6 +272,13 @@ current inline position on the top of its line box, honoring `text-align` and RT
 box starts on the next line. The line box is finalized before the static position is resolved, so
 the static position does not depend on an unfinished line height.
 
+For an absolutely positioned child of a grid container, when both insets on an axis are `auto`,
+the child's margin box is aligned within the grid's static-position rectangle using `align-self`
+and `justify-self` (falling back to the container's `align-items` and `justify-items`). The
+static-position rectangle is the grid area resolved from the child's grid-placement properties
+when the grid container establishes its containing block, and the grid container's content box
+otherwise.
+
 An auto block size is resolved at the box's final inline size. Opposing inline insets
 (`left` and `right`) can therefore change the auto height of an absolutely positioned box; when
 `top` is `auto` and `bottom` is definite, `top` is solved from that final height. When both `top`
@@ -289,7 +296,8 @@ Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/b
 [css21/abspos-inline-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/abspos-inline-001.htm),
 [inline-out-of-flow-percentage-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/inline-out-of-flow-percentage-height.htm),
 [css21/containing-block-017.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-017.htm),
-[css21/containing-block-031.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-031.htm).
+[css21/containing-block-031.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-031.htm),
+[css-grid/abspos/grid-abspos-staticpos-align-self-self-end.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/abspos/grid-abspos-staticpos-align-self-self-end.html).
 
 #### `transform`
 
@@ -1086,8 +1094,13 @@ row/column auto-placement, gaps, and common item and content alignment.
 For grid items, `justify-items` accepts `normal`, `stretch`, `start`, `end`, `self-start`,
 `self-end`, `flex-start`, `flex-end`, and `center`; `justify-self` accepts the same values plus
 `auto`, which falls back to the container's `justify-items`. The block axis uses `align-items` and
-`align-self`. Legacy `grid-gap`, `grid-row-gap`, and `grid-column-gap` are accepted as aliases for
-`gap`, `row-gap`, and `column-gap`.
+`align-self` (including `self-start` and `self-end`). Absolute children of a grid container use
+these properties to align their static position within the grid's static-position rectangle when
+both insets on an axis are `auto`: the rectangle is the resolved grid area when the grid container
+establishes their containing block, and the grid container's content box otherwise. On the inline
+axis, `baseline` and `last baseline` fall back to the container's start and end edge respectively
+for that static position. Legacy `grid-gap`, `grid-row-gap`, and `grid-column-gap` are accepted as
+aliases for `gap`, `row-gap`, and `column-gap`.
 
 Track sizes include lengths, percentages, `auto`, intrinsic keywords, `fr`, `repeat()`
 (including `auto-fill` and `auto-fit`), `fit-content()` and `minmax()` for supported track

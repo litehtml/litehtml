@@ -1768,6 +1768,26 @@ namespace litehtml
             {
                 auto index = css_values(flex_align_items_strings).value_index(ident);
                 add_parsed_property(name, property_value(*index, important));
+            } else if(ident == "baseline" && value.size() == 1)
+            {
+                add_parsed_property(name, property_value(flex_align_items_baseline, important));
+            } else if(value.size() == 2 && value[0].type == IDENT && value[1].type == IDENT)
+            {
+                const auto first  = value[0].ident();
+                const auto second = value[1].ident();
+                if((first == "first" || first == "last") && second == "baseline")
+                {
+                    add_parsed_property(name, property_value(flex_align_items_baseline |
+                                                                 (first == "first" ? flex_align_items_first
+                                                                                   : flex_align_items_last),
+                                                             important));
+                } else if(first == "baseline" && (second == "first" || second == "last"))
+                {
+                    add_parsed_property(name, property_value(flex_align_items_baseline |
+                                                                 (second == "first" ? flex_align_items_first
+                                                                                    : flex_align_items_last),
+                                                             important));
+                }
             }
             break;
 

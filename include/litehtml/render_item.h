@@ -185,6 +185,11 @@ namespace litehtml
         {
             return std::nullopt;
         }
+        // Offset of an alignment subject inside its alignment container for the given free space.
+        // `horizontal_axis` selects the inline axis; `container_rtl` and `item_rtl` are the
+        // directions of the alignment container and subject.
+        static pixel_t alignment_offset(flex_align_items align, pixel_t free_space, bool horizontal_axis,
+                                        bool container_rtl, bool item_rtl);
         virtual pixel_t _render(pixel_t /*x*/, pixel_t /*y*/, const containing_block_context& /*containing_block_size*/,
                                 formatting_context* /*fmt_ctx*/, bool /*second_pass = false*/)
         {

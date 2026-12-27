@@ -1585,5 +1585,153 @@ int main()
                         inline_span->get_placement().width == 90_px,
                     "flexible tracks spanned by one item should distribute intrinsic space by flex factor");
     }
+    {
+        const auto static_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;border:2px solid black;padding:10px;width:100px;"
+            "height:100px}.item{position:absolute;width:50px;height:50px;align-self:self-end}</style>"
+            "<div class='grid'><div class='item' id='item'></div></div>",
+            &container);
+        static_doc->render(800);
+        const auto item = static_doc->root()->select_one("#item");
+        ok &= check(item && item->get_placement().x == 12_px && item->get_placement().y == 62_px &&
+                        item->get_placement().width == 50_px && item->get_placement().height == 50_px,
+                    "abspos grid child self-end alignment should use the grid content box for static position");
+    }
+    {
+        const auto positioned_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;border:2px solid black;padding:10px;"
+            "width:100px;height:100px}.item{position:absolute;width:50px;height:50px;align-self:self-end}</style>"
+            "<div class='grid'><div class='item' id='item'></div></div>",
+            &container);
+        positioned_doc->render(800);
+        const auto item = positioned_doc->root()->select_one("#item");
+        ok &= check(item && item->get_placement().x == 2_px && item->get_placement().y == 72_px,
+                    "positioned grid abspos static position should align in the resolved grid area");
+    }
+    {
+        const auto area_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:200px;height:100px;"
+            "grid-template-columns:80px 120px;grid-template-rows:40px 60px}"
+            ".item{position:absolute;grid-column:2;grid-row:2;width:20px;height:20px}"
+            "#end{align-self:self-end;justify-self:end}"
+            "#center{align-self:center;justify-self:center}</style>"
+            "<div class='grid'><div class='item' id='end'></div><div class='item' id='center'></div></div>",
+            &container);
+        area_doc->render(800);
+        const auto end_item    = area_doc->root()->select_one("#end");
+        const auto center_item = area_doc->root()->select_one("#center");
+        ok &= check(end_item && center_item && end_item->get_placement().x == 180_px &&
+                        end_item->get_placement().y == 80_px && center_item->get_placement().x == 130_px &&
+                        center_item->get_placement().y == 60_px,
+                    "abspos grid children should align within an explicit grid area");
+    }
+    {
+        const auto fallback_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;border:1px solid black;width:100px;height:100px;"
+            "align-items:self-end;justify-items:center}.item{position:absolute;width:50px;height:50px}</style>"
+            "<div class='grid'><div class='item' id='item'></div></div>",
+            &container);
+        fallback_doc->render(800);
+        const auto item = fallback_doc->root()->select_one("#item");
+        ok &= check(item && item->get_placement().x == 26_px && item->get_placement().y == 51_px,
+                    "abspos grid child auto alignment should fall back to justify-items and align-items");
+    }
+    {
+        const auto rtl_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;height:20px;direction:rtl}"
+            ".item{position:absolute;width:20px;height:10px}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='start' style='justify-self:start'></div>"
+            "<div class='item' id='end' style='justify-self:end'></div>"
+            "<div class='item' id='self-start' style='justify-self:self-start'></div>"
+            "<div class='item' id='self-end' style='justify-self:self-end'></div>"
+            "<div class='item' id='ltr-self-start' style='direction:ltr;justify-self:self-start'></div>"
+            "<div class='item' id='ltr-self-end' style='direction:ltr;justify-self:self-end'></div>"
+            "<div class='item' id='baseline' style='justify-self:baseline'></div>"
+            "<div class='item' id='last-baseline' style='justify-self:last baseline'></div>"
+            "</div>",
+            &container);
+        rtl_doc->render(800);
+        const auto start          = rtl_doc->root()->select_one("#start");
+        const auto end            = rtl_doc->root()->select_one("#end");
+        const auto self_start     = rtl_doc->root()->select_one("#self-start");
+        const auto self_end       = rtl_doc->root()->select_one("#self-end");
+        const auto ltr_self_start = rtl_doc->root()->select_one("#ltr-self-start");
+        const auto ltr_self_end   = rtl_doc->root()->select_one("#ltr-self-end");
+        const auto baseline       = rtl_doc->root()->select_one("#baseline");
+        const auto last_baseline  = rtl_doc->root()->select_one("#last-baseline");
+        ok &= check(start && end && self_start && self_end && ltr_self_start && ltr_self_end && baseline &&
+                        last_baseline && start->get_placement().x == 80_px && end->get_placement().x == 0_px &&
+                        self_start->get_placement().x == 80_px && self_end->get_placement().x == 0_px &&
+                        ltr_self_start->get_placement().x == 0_px && ltr_self_end->get_placement().x == 80_px &&
+                        baseline->get_placement().x == 80_px && last_baseline->get_placement().x == 0_px,
+                    "abspos grid child justify-self should honor direction, self-position sides and baseline");
+    }
+    {
+        const auto inset_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;height:100px}"
+            ".item{position:absolute;width:50px;height:50px;align-self:end;justify-self:end}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='auto'></div>"
+            "<div class='item' id='pinned' style='top:0;left:0'></div>"
+            "<div class='item' id='top-only' style='top:0'></div>"
+            "<div class='item' id='left-only' style='left:0'></div>"
+            "</div>",
+            &container);
+        inset_doc->render(800);
+        const auto auto_item = inset_doc->root()->select_one("#auto");
+        const auto pinned    = inset_doc->root()->select_one("#pinned");
+        const auto top_only  = inset_doc->root()->select_one("#top-only");
+        const auto left_only = inset_doc->root()->select_one("#left-only");
+        ok &= check(auto_item && pinned && top_only && left_only && auto_item->get_placement().x == 50_px &&
+                        auto_item->get_placement().y == 50_px && pinned->get_placement().x == 0_px &&
+                        pinned->get_placement().y == 0_px && top_only->get_placement().x == 50_px &&
+                        top_only->get_placement().y == 0_px && left_only->get_placement().x == 0_px &&
+                        left_only->get_placement().y == 50_px,
+                    "non-auto insets should disable grid static-position alignment on that axis");
+    }
+    {
+        const auto static_area_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;height:100px;"
+            "grid-template-columns:20px 80px;grid-template-rows:20px 80px}"
+            ".item{position:absolute;grid-column:1 / 2;grid-row:1 / 2;width:20px;height:20px;"
+            "align-self:end;justify-self:end}</style>"
+            "<div class='grid'><div class='item' id='item'></div></div>",
+            &container);
+        static_area_doc->render(800);
+        const auto static_item = static_area_doc->root()->select_one("#item");
+        ok &= check(static_item && static_item->get_placement().x == 80_px && static_item->get_placement().y == 80_px,
+                    "a static grid abspos child should align in the content box, not its grid area");
+
+        const auto positioned_area_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:100px;height:100px;"
+            "grid-template-columns:20px 80px;grid-template-rows:20px 80px}"
+            ".item{position:absolute;grid-column:1 / 2;grid-row:1 / 2;width:20px;height:20px;"
+            "align-self:end;justify-self:end}</style>"
+            "<div class='grid'><div class='item' id='item'></div></div>",
+            &container);
+        positioned_area_doc->render(800);
+        const auto positioned_item = positioned_area_doc->root()->select_one("#item");
+        ok &= check(positioned_item && positioned_item->get_placement().x == 0_px &&
+                        positioned_item->get_placement().y == 0_px,
+                    "a positioned grid abspos child should align in its explicit grid area");
+    }
+    {
+        const auto in_flow_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;height:100px;"
+            "grid-template-columns:100px;grid-template-rows:100px}"
+            ".item{grid-area:1/1/2/2;width:20px;height:20px}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='self-start' style='align-self:self-start'></div>"
+            "<div class='item' id='self-end' style='align-self:self-end'></div>"
+            "</div>",
+            &container);
+        in_flow_doc->render(800);
+        const auto self_start = in_flow_doc->root()->select_one("#self-start");
+        const auto self_end   = in_flow_doc->root()->select_one("#self-end");
+        ok &= check(self_start && self_end && self_start->get_placement().y == 0_px &&
+                        self_end->get_placement().y == 80_px,
+                    "in-flow grid items should honor block-axis self-start and self-end alignment");
+    }
     return ok ? 0 : 1;
 }

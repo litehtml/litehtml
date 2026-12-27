@@ -1170,6 +1170,33 @@ void litehtml::render_item::render_positioned_children(render_item&             
     }
 }
 
+litehtml::pixel_t litehtml::render_item::alignment_offset(flex_align_items align, pixel_t free_space,
+                                                          bool horizontal_axis, bool container_rtl, bool item_rtl)
+{
+    switch(static_cast<flex_align_items>(static_cast<int>(align) & 0xFF))
+    {
+    case flex_align_items_center:
+        return free_space / 2;
+    case flex_align_items_end:
+    case flex_align_items_flex_end:
+        return horizontal_axis && container_rtl ? 0_px : free_space;
+    case flex_align_items_self_start:
+        return horizontal_axis ? (item_rtl ? free_space : 0_px) : 0_px;
+    case flex_align_items_self_end:
+        return horizontal_axis ? (item_rtl ? 0_px : free_space) : free_space;
+    case flex_align_items_baseline:
+        // First-baseline falls back to the container's start, last-baseline to its end.
+        if(horizontal_axis)
+        {
+            const bool is_end = (static_cast<int>(align) & flex_align_items_last) != 0;
+            return is_end != container_rtl ? free_space : 0_px;
+        }
+        return 0_px;
+    default:
+        return horizontal_axis && container_rtl ? free_space : 0_px;
+    }
+}
+
 void litehtml::render_item::render_positioned_element(const std::shared_ptr<render_item>& el, const position& view_port)
 {
     const bool               viewport_fixed = el->is_viewport_fixed();
@@ -1247,10 +1274,68 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
     auto [el_static_offset_x, el_static_offset_y]  = element_static_offset(el);
     el_static_offset_x                            -= containing_block.x;
     el_static_offset_y                            -= containing_block.y;
-    // Only direct grid children use the grid area as their static-position rectangle.
-    const bool grid_child  = grid_area && el->parent().get() == this;
-    pixel_t    el_static_x = grid_child ? 0_px : el->m_pos.x + el_static_offset_x - el->content_offset_left();
-    pixel_t    el_static_y = grid_child ? 0_px : el->m_pos.y + el_static_offset_y - el->content_offset_top();
+    const pixel_t base_static_x = el->m_pos.x + el_static_offset_x - el->content_offset_left();
+    const pixel_t base_static_y = el->m_pos.y + el_static_offset_y - el->content_offset_top();
+    pixel_t       el_static_x   = base_static_x;
+    pixel_t       el_static_y   = base_static_y;
+
+    // A direct position:absolute child of a grid container uses the grid's static-position
+    // rectangle for its static position and aligns its margin box within it (CSS Grid 1 §9.2,
+    // CSS Position 3 §3.5.3, CSS Box Alignment 3 §6.2.2).
+    position         grid_static_rect;
+    flex_align_items grid_align_horizontal = flex_align_items_normal;
+    flex_align_items grid_align_vertical   = flex_align_items_normal;
+    bool             grid_rtl              = false;
+    bool             item_rtl              = false;
+    const auto       grid_parent           = el->parent();
+    const bool       grid_child =
+        grid_parent && el->css().get_position() == element_position_absolute &&
+        is_one_of(grid_parent->css().get_display(), display_grid, display_inline_grid);
+    if(grid_child)
+    {
+        if(grid_parent.get() == this && grid_area)
+        {
+            // When the grid container establishes the containing block, the grid area resolved
+            // from the grid-placement properties is the static-position rectangle.
+            grid_static_rect = {0_px, 0_px, grid_area->width, grid_area->height};
+        } else
+        {
+            // Otherwise the grid container's content box is the static-position rectangle.
+            grid_static_rect = {base_static_x, base_static_y, grid_parent->m_pos.width, grid_parent->m_pos.height};
+        }
+        el_static_x = grid_static_rect.x;
+        el_static_y = grid_static_rect.y;
+        grid_align_horizontal = el->css().get_grid_justify_self();
+        if(grid_align_horizontal == flex_align_items_auto)
+        {
+            grid_align_horizontal = grid_parent->css().get_grid_justify_items();
+        }
+        grid_align_vertical = el->css().get_flex_align_self();
+        if(grid_align_vertical == flex_align_items_auto)
+        {
+            grid_align_vertical = grid_parent->css().get_flex_align_items();
+        }
+        grid_rtl = grid_parent->css().get_direction() == css_direction_rtl;
+        item_rtl = el->css().get_direction() == css_direction_rtl;
+    }
+    const auto aligned_static_x = [&](pixel_t margin_box_width) -> pixel_t {
+        if(!grid_child || !css_left.is_predefined() || !css_right.is_predefined())
+        {
+            return el_static_x;
+        }
+        const pixel_t free_space = grid_static_rect.width - margin_box_width;
+        return el_static_x +
+               alignment_offset(grid_align_horizontal, free_space, true, grid_rtl, item_rtl);
+    };
+    const auto aligned_static_y = [&](pixel_t margin_box_height) -> pixel_t {
+        if(!grid_child || !css_top.is_predefined() || !css_bottom.is_predefined())
+        {
+            return el_static_y;
+        }
+        const pixel_t free_space = grid_static_rect.height - margin_box_height;
+        return el_static_y +
+               alignment_offset(grid_align_vertical, free_space, false, grid_rtl, item_rtl);
+    };
 
     const auto& padding             = el->css().get_padding();
     const auto& margins             = el->css().get_margins();
@@ -1369,8 +1454,8 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         {
             el->m_margins.bottom = 0;
         }
-        top    = el_static_y;
         height = fix_height_min_max(el_height.calc_percent(containing_block_size.height));
+        top    = aligned_static_y(height);
     } else if(!css_top.is_predefined() && css_bottom.is_predefined() && el_height.is_predefined())
     {
         // 3. 'height' and 'bottom' are 'auto' and 'top' is not 'auto', then the height is based on the
@@ -1509,7 +1594,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             el->m_margins.bottom = 0;
         }
         height = el->height();
-        top    = el_static_y;
+        top    = aligned_static_y(height);
     } else
     {
         // If none of the three are 'auto':
@@ -1591,8 +1676,8 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         {
             el->m_margins.right = 0;
         }
-        left  = el_static_x;
         width = fix_width_min_max(el_width.calc_percent(containing_block_size.width));
+        left  = aligned_static_x(width);
     } else if(!css_left.is_predefined() && css_right.is_predefined() && el_width.is_predefined())
     {
         // 3. 'width' and 'right' are 'auto' and 'left' is not 'auto', then the width is shrink-to-fit .
@@ -1735,6 +1820,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         }
         left  = el_static_x;
         width = shrink_to_fit_width(containing_block_size.width.value - left);
+        left  = aligned_static_x(width);
     } else
     {
         // If none of the three is 'auto':
@@ -1834,6 +1920,14 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
                 if(!viewport_fixed)
                 {
                     // pos.y is relative to the immediate parent; remove the static offset added by its ancestors.
+                    pos.y -= el_static_offset_y;
+                }
+            } else if(grid_child && css_top.is_predefined() && css_bottom.is_predefined())
+            {
+                const pixel_t margin_box_height = rendered_height + el->content_offset_height();
+                pos.y                           = aligned_static_y(margin_box_height) + el->content_offset_top();
+                if(!viewport_fixed)
+                {
                     pos.y -= el_static_offset_y;
                 }
             }
