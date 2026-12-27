@@ -298,6 +298,7 @@ namespace litehtml
         bool    can_hold(const line_box_item& item, white_space ws) const;
         bool    can_break_before(const line_box_item& item) const;
         bool    is_empty() const;
+        bool    has_only_clearing_break() const;
         pixel_t baseline() const;
         pixel_t top_margin() const;
         pixel_t bottom_margin() const;

@@ -1393,14 +1393,19 @@ bool litehtml::line_box::can_fit_float(pixel_t width) const
     return width <= available;
 }
 
+bool litehtml::line_box::has_only_clearing_break() const
+{
+    return m_items.size() == 1 && m_items.front().get_el()->src_el()->is_break() &&
+           m_items.front().get_el()->src_el()->css().get_clear() != clear_none;
+}
+
 bool litehtml::line_box::is_empty() const
 {
     if(m_items.empty())
     {
         return true;
     }
-    if(m_items.size() == 1 && m_items.front().get_el()->src_el()->is_break() &&
-       m_items.front().get_el()->src_el()->css().get_clear() != clear_none)
+    if(has_only_clearing_break())
     {
         return true;
     }

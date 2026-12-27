@@ -45,6 +45,8 @@ namespace litehtml
         // Floats that do not fit the current line and are placed below it when the line finishes.
         std::vector<std::shared_ptr<render_item>> m_pending_floats;
         pixel_t                         m_max_line_width;
+        // Cleared bottom of a trailing lone clearing <br> line dropped at end of render.
+        pixel_t m_trailing_clear_bottom = 0_px;
 
         void    calc_intrinsic_size() override;
         pixel_t _render_content(pixel_t x, pixel_t y, bool second_pass, const containing_block_context& self_size,

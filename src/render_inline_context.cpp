@@ -111,7 +111,7 @@ void litehtml::render_item_inline_context::for_each_inline_impl(Callback&& callb
                 }
                 if(last_space && (!el->src_el()->is_float() || !after_float))
                 {
-                    if(el->src_el()->is_break() && el->css().get_clear() == clear_none)
+                    if(el->src_el()->is_break())
                     {
                         if(!const_process)
                         {
@@ -164,7 +164,8 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
     }
     m_line_boxes.clear();
     m_pending_floats.clear();
-    m_max_line_width = 0;
+    m_max_line_width        = 0;
+    m_trailing_clear_bottom = 0_px;
 
     const auto child_size = content_box_for_children(self_size);
 
@@ -335,6 +336,7 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
         }
     }
 
+    m_pos.height = std::max(m_pos.height, m_trailing_clear_bottom);
     m_flow_content_height = m_pos.height;
     return m_max_line_width;
 }
@@ -428,6 +430,11 @@ std::vector<litehtml::line_box_item> litehtml::render_item_inline_context::finis
         const bool line_is_empty = m_line_boxes.back().is_empty();
         if(line_is_empty && end_of_render)
         {
+            // Keep the cleared row bottom even though the empty line box is removed.
+            if(m_line_boxes.back().has_only_clearing_break())
+            {
+                m_trailing_clear_bottom = std::max(m_trailing_clear_bottom, m_line_boxes.back().top());
+            }
             // remove the last empty line
             m_line_boxes.pop_back();
         } else
@@ -467,14 +474,14 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
 {
     auto    items    = finish_last_box(false, self_size, fmt_ctx);
     pixel_t line_top = 0_px;
+    const bool is_clearing_break =
+        el.get_el()->src_el()->is_break() && el.get_el()->css().get_clear() != clear_none;
     if(!m_line_boxes.empty())
     {
         // Do not leave a placeholder line box behind (or keep its height and narrowed width)
         // when the previous box had only collapsed whitespace or trailing inline-start items.
         // A clearing break keeps the box so a lone clearing <br> still produces a line.
-        const bool keep_empty_box =
-            el.get_el()->src_el()->is_break() && el.get_el()->css().get_clear() != clear_none;
-        if(m_line_boxes.back().items().empty() && !keep_empty_box)
+        if(m_line_boxes.back().items().empty() && !is_clearing_break)
         {
             m_line_pool.push_back(std::move(m_line_boxes.back()));
             m_line_boxes.pop_back();
@@ -485,6 +492,13 @@ litehtml::pixel_t litehtml::render_item_inline_context::new_box(const line_box_i
         line_top = m_line_boxes.back().bottom();
     }
     line_top = fmt_ctx->get_cleared_top(el.get_el(), line_top);
+    if(is_clearing_break)
+    {
+        // A clearing break line is positioned at the cleared row; keep at least one parent
+        // line-height from the row top, matching empty clearing-break line boxes in browsers.
+        const pixel_t row_top = m_line_boxes.empty() ? 0_px : m_line_boxes.back().top();
+        line_top              = std::max(line_top, row_top + css().line_height().computed_value);
+    }
 
     pixel_t first_line_margin = 0_px;
     pixel_t text_indent       = 0_px;

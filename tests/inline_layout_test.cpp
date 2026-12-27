@@ -1325,6 +1325,59 @@ int main()
         check_adjacent_float_rows("right", 721_px, "right floats at a large document offset");
     }
 
+    // A clearing <br> keeps the row spacing without adding a line box for collapsed indentation
+    // whitespace before it, and its trailing line contributes the cleared float bottom (or the
+    // line-height when the floats end above it) to the block height.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}br{clear:both}"
+            "#box{width:60px;line-height:20px}"
+            ".f{float:left;width:20px;height:30px;margin-bottom:5px}"
+            ".fs{float:left;width:10px;height:2px;margin-bottom:5px}</style>"
+            "<div id=box>\n"
+            "    <div class=f></div><div class=f></div><div class=f></div>\n"
+            "    <br>\n"
+            "    <div class=f id=after></div>\n"
+            "    <br>\n"
+            "</div>"
+            "<div id=next></div>"
+            "<div id=short style='line-height:20px'><div class=fs></div><br></div>"
+            "<div id=after_short></div>"
+            "<div id=lone style='line-height:20px'><br></div>"
+            "<div id=after_lone></div>",
+            &container);
+        doc->render(800);
+        const auto box         = doc->root()->select_one("#box");
+        const auto after       = doc->root()->select_one("#after");
+        const auto next        = doc->root()->select_one("#next");
+        const auto short_box   = doc->root()->select_one("#short");
+        const auto after_short = doc->root()->select_one("#after_short");
+        const auto lone_box    = doc->root()->select_one("#lone");
+        const auto after_lone  = doc->root()->select_one("#after_lone");
+        ok &= check(box && after && next && short_box && after_short && lone_box && after_lone,
+                    "clearing break test elements missing");
+        if(box && after && next && short_box && after_short && lone_box && after_lone)
+        {
+            const auto box_pos   = box->get_placement();
+            const auto short_pos = short_box->get_placement();
+            const auto lone_pos  = lone_box->get_placement();
+            ok &= check(after->get_placement().y == 35_px,
+                        "whitespace before a clearing break must not add a line box");
+            ok &= check(box_pos.height == 70_px,
+                        "trailing clearing break must extend block height to cleared floats");
+            ok &= check(next->get_placement().y == box_pos.y + box_pos.height,
+                        "content after a trailing clearing break starts below cleared floats");
+            ok &= check(short_pos.height == 20_px,
+                        "trailing clearing break after short floats keeps line-height");
+            ok &= check(after_short->get_placement().y == short_pos.y + short_pos.height,
+                        "short-float clearing break block height advances following content");
+            ok &= check(lone_pos.height == 20_px, "lone clearing break produces one line-height");
+            ok &= check(after_lone->get_placement().y == lone_pos.y + lone_pos.height,
+                        "content after a lone clearing break starts after one line-height");
+        }
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";
