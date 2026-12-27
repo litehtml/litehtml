@@ -1171,7 +1171,8 @@ void litehtml::render_item::render_positioned_children(render_item&             
 }
 
 litehtml::pixel_t litehtml::render_item::alignment_offset(flex_align_items align, pixel_t free_space,
-                                                          bool horizontal_axis, bool container_rtl, bool item_rtl)
+                                                          bool horizontal_axis, bool container_rtl, bool item_rtl,
+                                                          bool static_position)
 {
     switch(static_cast<flex_align_items>(static_cast<int>(align) & 0xFF))
     {
@@ -1186,12 +1187,14 @@ litehtml::pixel_t litehtml::render_item::alignment_offset(flex_align_items align
         return horizontal_axis ? (item_rtl ? 0_px : free_space) : free_space;
     case flex_align_items_baseline:
         // First-baseline falls back to the container's start, last-baseline to its end.
-        if(horizontal_axis)
         {
             const bool is_end = (static_cast<int>(align) & flex_align_items_last) != 0;
-            return is_end != container_rtl ? free_space : 0_px;
+            if(horizontal_axis)
+            {
+                return is_end != container_rtl ? free_space : 0_px;
+            }
+            return static_position && is_end ? free_space : 0_px;
         }
-        return 0_px;
     default:
         return horizontal_axis && container_rtl ? free_space : 0_px;
     }
@@ -1325,7 +1328,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         }
         const pixel_t free_space = grid_static_rect.width - margin_box_width;
         return el_static_x +
-               alignment_offset(grid_align_horizontal, free_space, true, grid_rtl, item_rtl);
+               alignment_offset(grid_align_horizontal, free_space, true, grid_rtl, item_rtl, true);
     };
     const auto aligned_static_y = [&](pixel_t margin_box_height) -> pixel_t {
         if(!grid_child || !css_top.is_predefined() || !css_bottom.is_predefined())
@@ -1334,7 +1337,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         }
         const pixel_t free_space = grid_static_rect.height - margin_box_height;
         return el_static_y +
-               alignment_offset(grid_align_vertical, free_space, false, grid_rtl, item_rtl);
+               alignment_offset(grid_align_vertical, free_space, false, grid_rtl, item_rtl, true);
     };
 
     const auto& padding             = el->css().get_padding();

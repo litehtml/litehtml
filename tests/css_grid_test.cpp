@@ -1717,6 +1717,46 @@ int main()
                     "a positioned grid abspos child should align in its explicit grid area");
     }
     {
+        const auto baseline_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:200px;height:100px;"
+            "grid-template-columns:80px 120px;grid-template-rows:40px 60px}"
+            ".item{position:absolute;grid-column:2;grid-row:2;width:20px;height:20px}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='last' style='align-self:last baseline'></div>"
+            "<div class='item' id='first' style='align-self:baseline'></div>"
+            "</div>",
+            &container);
+        baseline_doc->render(800);
+        const auto last  = baseline_doc->root()->select_one("#last");
+        const auto first = baseline_doc->root()->select_one("#first");
+        ok &= check(last && first && last->get_placement().x == 80_px && last->get_placement().y == 80_px &&
+                        first->get_placement().x == 80_px && first->get_placement().y == 40_px,
+                    "abspos grid child block-axis last baseline should align to the grid area's end");
+    }
+    {
+        const auto fallback_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:200px;height:100px;"
+            "grid-template-columns:80px 120px;grid-template-rows:40px 60px;align-items:last baseline}"
+            ".item{position:absolute;grid-column:2;grid-row:2;width:20px;height:20px}</style>"
+            "<div class='grid'><div class='item' id='item'></div></div>",
+            &container);
+        fallback_doc->render(800);
+        const auto item = fallback_doc->root()->select_one("#item");
+        ok &= check(item && item->get_placement().x == 80_px && item->get_placement().y == 80_px,
+                    "abspos grid child auto alignment should fall back to align-items last baseline");
+    }
+    {
+        const auto static_baseline_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;height:100px}"
+            ".item{position:absolute;width:20px;height:20px;align-self:last baseline}</style>"
+            "<div class='grid'><div class='item' id='item'></div></div>",
+            &container);
+        static_baseline_doc->render(800);
+        const auto item = static_baseline_doc->root()->select_one("#item");
+        ok &= check(item && item->get_placement().x == 0_px && item->get_placement().y == 80_px,
+                    "static grid abspos child block-axis last baseline should align in the content box");
+    }
+    {
         const auto in_flow_doc = document::createFromString(
             "<style>body{margin:0}.grid{display:grid;width:100px;height:100px;"
             "grid-template-columns:100px;grid-template-rows:100px}"

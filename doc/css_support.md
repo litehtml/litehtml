@@ -1097,7 +1097,7 @@ For grid items, `justify-items` accepts `normal`, `stretch`, `start`, `end`, `se
 `align-self` (including `self-start` and `self-end`). Absolute children of a grid container use
 these properties to align their static position within the grid's static-position rectangle when
 both insets on an axis are `auto`: the rectangle is the resolved grid area when the grid container
-establishes their containing block, and the grid container's content box otherwise. On the inline
+establishes their containing block, and the grid container's content box otherwise. On either
 axis, `baseline` and `last baseline` fall back to the container's start and end edge respectively
 for that static position. Legacy `grid-gap`, `grid-row-gap`, and `grid-column-gap` are accepted as
 aliases for `gap`, `row-gap`, and `column-gap`.
