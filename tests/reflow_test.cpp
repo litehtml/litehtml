@@ -530,6 +530,134 @@ int main()
                     "an inline grid uses its first row item's baseline");
     }
 
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}.wrapper{display:inline-block;padding:10px;border:5px solid}"
+            ".grid{display:grid;grid-template-rows:50px 50px}.item{height:20px}"
+            "</style><div class=wrapper id=wrapper><div class=grid id=grid>"
+            "<div class=item></div></div></div>"
+            "<div class=wrapper id=scroll-wrapper><div class=grid><div class=item "
+            "style='overflow:scroll;margin:10px 0;border:5px solid'></div></div></div>"
+            "<div class=wrapper id=clipped style='overflow:hidden'><div class=grid>"
+            "<div class=item></div></div></div>",
+            &container);
+        doc->render(800);
+        const auto wrapper        = doc->root()->select_one("#wrapper");
+        const auto grid           = doc->root()->select_one("#grid");
+        const auto scroll_wrapper = doc->root()->select_one("#scroll-wrapper");
+        const auto clipped        = doc->root()->select_one("#clipped");
+        ok &= check(wrapper && grid && wrapper->get_render_item()->get_last_baseline() == 35_px &&
+                        grid->get_render_item()->get_first_baseline() == 20_px,
+                    "an inline-block propagates its nested grid item's baseline");
+        ok &= check(scroll_wrapper && scroll_wrapper->get_render_item()->get_last_baseline() == 55_px,
+                    "a nested grid synthesizes a scrollable item's baseline from its border edge");
+        ok &= check(clipped && clipped->get_render_item()->get_last_baseline() == 130_px,
+                    "an inline-block with clipped overflow keeps its bottom margin edge baseline");
+    }
+
+    {
+        reflow_container container;
+        const auto       doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}.grid{display:inline-grid;"
+            "grid-template-columns:50px 50px;grid-template-rows:50px 50px}"
+            "</style><div id=later class=grid><div style='grid-row:2;height:20px'></div></div>"
+            "<div id=preferred class=grid><div style='height:20px'></div>"
+            "<div style='height:40px;align-self:baseline'></div></div>"
+            "<div id=sharing class=grid style='align-items:baseline'>"
+            "<div id=small style='height:20px'></div><div id=large style='height:40px'></div></div>"
+            "<div id=relative class=grid><div style='height:20px;position:relative;top:15px'></div></div>"
+            "<div id=ordered class=grid><div style='grid-area:1/1;height:20px;order:1'></div>"
+            "<div style='grid-area:1/1;height:40px;order:0'></div></div>"
+            "<div id=last-group class=grid style='align-items:last baseline'>"
+            "<div id=last-small style='height:20px'></div><div id=last-large style='height:40px'></div></div>"
+            "<div id=empty class=grid style='margin:5px 0'></div>"
+            "<div id=auto style='display:grid;grid-template-columns:50px 50px;align-items:baseline'>"
+            "<div style='font:10px/10px serif;padding-bottom:20px'>X</div><div style='height:40px'></div></div>"
+            "<div id=cyclic style='display:grid;height:100px;grid-template-columns:50px 50px;align-items:baseline'>"
+            "<div id=percentage style='height:20%'></div><div style='height:50px'></div></div>",
+            &container);
+        doc->render(800);
+        const auto later      = doc->root()->select_one("#later");
+        const auto preferred  = doc->root()->select_one("#preferred");
+        const auto sharing    = doc->root()->select_one("#sharing");
+        const auto small      = doc->root()->select_one("#small");
+        const auto large      = doc->root()->select_one("#large");
+        const auto relative   = doc->root()->select_one("#relative");
+        const auto ordered    = doc->root()->select_one("#ordered");
+        const auto last_group = doc->root()->select_one("#last-group");
+        const auto last_small = doc->root()->select_one("#last-small");
+        const auto last_large = doc->root()->select_one("#last-large");
+        const auto empty = doc->root()->select_one("#empty");
+        const auto auto_row   = doc->root()->select_one("#auto");
+        const auto cyclic     = doc->root()->select_one("#cyclic");
+        const auto percentage = doc->root()->select_one("#percentage");
+        ok                   &= check(later && later->get_render_item()->get_last_baseline() == 70_px,
+                                      "a grid baseline comes from its first occupied row");
+        ok                   &= check(preferred && preferred->get_render_item()->get_last_baseline() == 40_px,
+                                      "a first-baseline aligned item supplies the grid baseline");
+        ok &= check(sharing && small && large && small->get_placement().y - sharing->get_placement().y == 20_px &&
+                        large->get_placement().y - sharing->get_placement().y == 0_px,
+                    "grid items in a first-baseline sharing group align their baselines");
+        ok &= check(relative && relative->get_render_item()->get_last_baseline() == 20_px,
+                    "relative positioning does not move the grid container baseline");
+        ok &= check(ordered && ordered->get_render_item()->get_last_baseline() == 40_px,
+                    "overlapping grid baseline candidates use order-modified document order");
+        ok &= check(last_group && last_small && last_large &&
+                        last_small->get_placement().y - last_group->get_placement().y == 30_px &&
+                        last_large->get_placement().y - last_group->get_placement().y == 10_px,
+                    "last-baseline aligned items fall back to the row end and share a baseline");
+        ok &= check(empty && empty->get_render_item()->get_last_baseline() == 110_px,
+                    "an empty inline grid falls back to its bottom margin edge");
+        ok &= check(auto_row && auto_row->get_placement().height == 60_px,
+                    "an intrinsic row accommodates the full baseline sharing group");
+        ok &= check(cyclic && percentage && percentage->get_placement().y == cyclic->get_placement().y,
+                    "a cyclic percentage height falls back from baseline alignment to start");
+    }
+
+    {
+        reflow_container container;
+        const auto doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}.grid{display:grid;grid-template-columns:30px 100px;"
+            "align-items:last baseline}.outer{height:20px}.flex{display:flex;border:5px solid;padding:10px}"
+            ".flex>div:first-child{width:20px;height:10px}.flex>div:last-child{width:20px;height:30px}"
+            "</style><div class=grid id=row><div class=outer id=row-item></div>"
+            "<div class=flex><div></div><div></div></div></div>"
+            "<div class=grid id=column><div class=outer id=column-item></div>"
+            "<div class=flex style='flex-direction:column'><div></div><div></div></div></div>"
+            "<div class=grid id=reverse><div class=outer id=reverse-item></div>"
+            "<div class=flex style='flex-direction:row-reverse'><div></div><div></div></div></div>"
+            "<div class=grid id=nested><div class=outer id=nested-item></div>"
+            "<div style='display:grid;grid-template-rows:30px 50px'>"
+            "<div style='height:20px'></div><div style='height:40px'></div></div></div>"
+            "<div class=grid id=flex-nested><div class=outer id=flex-nested-item></div><div class=flex>"
+            "<div style='display:grid;grid-template-rows:30px 50px;height:auto'>"
+            "<div style='height:20px'></div><div style='height:40px'></div></div></div></div>",
+            &container);
+        doc->render(800);
+        const auto row = doc->root()->select_one("#row");
+        const auto row_item = doc->root()->select_one("#row-item");
+        const auto column = doc->root()->select_one("#column");
+        const auto column_item = doc->root()->select_one("#column-item");
+        const auto reverse = doc->root()->select_one("#reverse");
+        const auto reverse_item = doc->root()->select_one("#reverse-item");
+        const auto nested = doc->root()->select_one("#nested");
+        const auto nested_item = doc->root()->select_one("#nested-item");
+        const auto flex_nested = doc->root()->select_one("#flex-nested");
+        const auto flex_nested_item = doc->root()->select_one("#flex-nested-item");
+        ok &= check(row && row_item && row_item->get_placement().y - row->get_placement().y == 25_px,
+                    "a grid uses a flex row's last item for last-baseline alignment");
+        ok &= check(column && column_item && column_item->get_placement().y - column->get_placement().y == 35_px,
+                    "a grid uses a flex column's last item and position for last-baseline alignment");
+        ok &= check(reverse && reverse_item && reverse_item->get_placement().y - reverse->get_placement().y == 5_px,
+                    "a grid uses the visual last item of a reversed flex row");
+        ok &= check(nested && nested_item && nested_item->get_placement().y - nested->get_placement().y == 50_px,
+                    "a nested grid contributes its last-row baseline to last-baseline alignment");
+        ok &= check(flex_nested && flex_nested_item &&
+                        flex_nested_item->get_placement().y - flex_nested->get_placement().y == 65_px,
+                    "a flex item propagates its nested grid's last baseline");
+    }
+
     // CSS Flexbox 4.5: a replaced item's automatic minimum size follows its aspect ratio and
     // the definite cross-axis constraints even when width is specified.
     {

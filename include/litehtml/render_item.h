@@ -187,11 +187,9 @@ namespace litehtml
         }
         // Offset of an alignment subject inside its alignment container for the given free space.
         // `horizontal_axis` selects the inline axis; `container_rtl` and `item_rtl` are the
-        // directions of the alignment container and subject. `static_position` enables the
-        // static-position fallback where baseline alignment maps to the container's start edge
-        // and last baseline to its end edge on both axes.
-        static pixel_t alignment_offset(flex_align_items align, pixel_t free_space, bool horizontal_axis,
-                                        bool container_rtl, bool item_rtl, bool static_position = false);
+        // directions of the alignment container and subject.
+        static pixel_t  alignment_offset(flex_align_items align, pixel_t free_space, bool horizontal_axis,
+                                         bool container_rtl, bool item_rtl);
         virtual pixel_t _render(pixel_t /*x*/, pixel_t /*y*/, const containing_block_context& /*containing_block_size*/,
                                 formatting_context* /*fmt_ctx*/, bool /*second_pass = false*/)
         {
@@ -921,6 +919,12 @@ namespace litehtml
         virtual pixel_t get_last_baseline()
         {
             return height();
+        }
+        // The last baseline used by a last-baseline alignment group can differ from an
+        // atomic inline box's baseline.
+        virtual pixel_t get_last_baseline_for_alignment()
+        {
+            return get_last_baseline();
         }
         /**
          * Whether the box or one of its in-flow descendants has a line box. An inline block without

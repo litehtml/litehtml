@@ -618,7 +618,8 @@ litehtml::pixel_t litehtml::render_item_flex::get_first_baseline()
     {
         if(!m_lines.front().items.empty())
         {
-            return m_lines.front().items.front()->el->get_first_baseline() + content_offset_top();
+            const auto& item = m_lines.front().items.front()->el;
+            return item->top() + item->get_first_baseline() + content_offset_top();
         }
     }
     return height();
@@ -649,6 +650,33 @@ litehtml::pixel_t litehtml::render_item_flex::get_last_baseline()
         if(!m_lines.front().items.empty())
         {
             return m_lines.front().items.front()->el->get_last_baseline() + content_offset_top();
+        }
+    }
+    return height();
+}
+
+litehtml::pixel_t litehtml::render_item_flex::get_last_baseline_for_alignment()
+{
+    ensure_layout();
+    const bool row = is_one_of(css().get_flex_direction(), flex_direction_row, flex_direction_row_reverse);
+    if(!m_lines.empty())
+    {
+        const auto& line = m_lines.back();
+        if(row)
+        {
+            if(line.last_baseline.type() != baseline::baseline_type_none)
+            {
+                return line.cross_start + line.last_baseline.get_offset_from_top(line.cross_size) + content_offset_top();
+            }
+            if(line.first_baseline.type() != baseline::baseline_type_none)
+            {
+                return line.cross_start + line.first_baseline.get_offset_from_top(line.cross_size) + content_offset_top();
+            }
+        }
+        if(!line.items.empty())
+        {
+            const auto& item = line.items.back()->el;
+            return content_offset_top() + item->top() + item->get_last_baseline_for_alignment();
         }
     }
     return height();

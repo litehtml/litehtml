@@ -1171,8 +1171,7 @@ void litehtml::render_item::render_positioned_children(render_item&             
 }
 
 litehtml::pixel_t litehtml::render_item::alignment_offset(flex_align_items align, pixel_t free_space,
-                                                          bool horizontal_axis, bool container_rtl, bool item_rtl,
-                                                          bool static_position)
+                                                          bool horizontal_axis, bool container_rtl, bool item_rtl)
 {
     switch(static_cast<flex_align_items>(static_cast<int>(align) & 0xFF))
     {
@@ -1197,7 +1196,7 @@ litehtml::pixel_t litehtml::render_item::alignment_offset(flex_align_items align
             {
                 return is_end != container_rtl ? free_space : 0_px;
             }
-            return static_position && is_end ? free_space : 0_px;
+            return is_end ? free_space : 0_px;
         }
     default:
         return horizontal_axis && container_rtl ? free_space : 0_px;
@@ -1332,8 +1331,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             return el_static_x;
         }
         const pixel_t free_space = grid_static_rect.width - margin_box_width;
-        return el_static_x +
-               alignment_offset(grid_align_horizontal, free_space, true, grid_rtl, item_rtl, true);
+        return el_static_x + alignment_offset(grid_align_horizontal, free_space, true, grid_rtl, item_rtl);
     };
     const auto aligned_static_y = [&](pixel_t margin_box_height) -> pixel_t {
         if(!grid_child || !css_top.is_predefined() || !css_bottom.is_predefined())
@@ -1341,8 +1339,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             return el_static_y;
         }
         const pixel_t free_space = grid_static_rect.height - margin_box_height;
-        return el_static_y +
-               alignment_offset(grid_align_vertical, free_space, false, grid_rtl, item_rtl, true);
+        return el_static_y + alignment_offset(grid_align_vertical, free_space, false, grid_rtl, item_rtl);
     };
 
     const auto& padding             = el->css().get_padding();

@@ -195,6 +195,11 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
 litehtml::pixel_t litehtml::render_item_block_context::get_first_baseline()
 {
     ensure_layout();
+    if(css().get_display() == display_inline_block &&
+       (css().get_overflow_x() != overflow_visible || css().get_overflow_y() != overflow_visible))
+    {
+        return height();
+    }
     for(const auto& item : m_children)
     {
         if(item->in_flow() && item->has_in_flow_line_boxes())
@@ -208,6 +213,11 @@ litehtml::pixel_t litehtml::render_item_block_context::get_first_baseline()
 litehtml::pixel_t litehtml::render_item_block_context::get_last_baseline()
 {
     ensure_layout();
+    if(css().get_display() == display_inline_block &&
+       (css().get_overflow_x() != overflow_visible || css().get_overflow_y() != overflow_visible))
+    {
+        return height();
+    }
     for(auto item = m_children.rbegin(); item != m_children.rend(); ++item)
     {
         if((*item)->in_flow() && (*item)->has_in_flow_line_boxes())

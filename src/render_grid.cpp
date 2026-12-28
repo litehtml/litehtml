@@ -741,6 +741,7 @@ namespace litehtml
         m_positioned_columns.reset();
         m_positioned_rows.reset();
         m_first_baseline.reset();
+        m_last_alignment_baseline.reset();
         std::vector<std::shared_ptr<render_item>> children;
         std::vector<grid_item_placement>          placements;
         for(const auto& child : m_children)
@@ -1004,7 +1005,55 @@ namespace litehtml
                                  false);
             });
         };
-        std::vector<flex_row_contribution> row_items;
+        const auto item_baseline = [](const std::shared_ptr<render_item>& child, bool last = false) {
+            if(is_one_of(child->css().get_display(), display_flex, display_inline_flex))
+            {
+                return last ? child->get_last_baseline_for_alignment() : child->get_first_baseline();
+            }
+            if(const auto baseline = child->get_first_in_flow_baseline())
+            {
+                return last ? child->get_last_baseline_for_alignment() : *baseline;
+            }
+            return child->height() - child->margin_bottom();
+        };
+        const auto vertical_alignment = [&](size_t index) {
+            if(children[index]->is_subgrid(false))
+            {
+                return flex_align_items_stretch;
+            }
+            auto vertical = children[index]->css().get_flex_align_self();
+            return vertical == flex_align_items_auto ? css().get_flex_align_items() : vertical;
+        };
+        const auto participates_in_baseline = [&](size_t index) {
+            const auto& margins = children[index]->css().get_margins();
+            if((static_cast<int>(vertical_alignment(index)) & 0xFF) != flex_align_items_baseline ||
+               margins.top.is_predefined() || margins.bottom.is_predefined())
+            {
+                return false;
+            }
+            const auto& item_css = children[index]->css();
+            if(item_css.get_height().has_percentage() || item_css.get_min_height().has_percentage() ||
+               item_css.get_max_height().has_percentage())
+            {
+                const int first = std::max(0, areas[index].row_start - bounds.row_start);
+                const int end = std::min(static_cast<int>(rows.size()), areas[index].row_end - bounds.row_start);
+                for(int track = first; track < end; ++track)
+                {
+                    const auto& max = rows[static_cast<size_t>(track)].definition.max;
+                    if(is_one_of(max.type, grid_breadth_type::automatic, grid_breadth_type::min_content,
+                                 grid_breadth_type::max_content, grid_breadth_type::fit_content) ||
+                       (max.type == grid_breadth_type::fraction && !definite_height) ||
+                       (max.type == grid_breadth_type::length && max.length.has_percentage() && !definite_height))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+        std::vector<flex_row_contribution>  row_items;
+        std::vector<std::optional<pixel_t>> measured_first_baselines(rows.size());
+        std::vector<std::optional<pixel_t>> measured_last_baselines(rows.size());
         std::function<void(const std::shared_ptr<render_item>&, int, int, pixel_t)> add_row_item;
         add_row_item = [&](const std::shared_ptr<render_item>& item, int first, int last, pixel_t automatic_minimum) {
             if(const auto* nested_areas = item->subgrid_row_areas())
@@ -1085,9 +1134,54 @@ namespace litehtml
             {
                 add_row_item(children[index], areas[index].row_start - bounds.row_start,
                              areas[index].row_end - bounds.row_start, automatic_minimum);
+                if(participates_in_baseline(index))
+                {
+                    const bool last  = (static_cast<int>(vertical_alignment(index)) & flex_align_items_last) != 0;
+                    const int  track = (last ? areas[index].row_end - 1 : areas[index].row_start) - bounds.row_start;
+                    if(track >= 0 && static_cast<size_t>(track) < rows.size())
+                    {
+                        const auto baseline = item_baseline(children[index], last);
+                        const auto distance = last ? children[index]->height() - baseline : baseline;
+                        auto&      group    = last ? measured_last_baselines[static_cast<size_t>(track)]
+                                                   : measured_first_baselines[static_cast<size_t>(track)];
+                        group               = group ? std::max(*group, distance) : distance;
+                    }
+                }
             }
         }
-        auto align = css().get_flex_align_content();
+        if(!subgrid_rows)
+        {
+            for(size_t index = 0; index < children.size(); ++index)
+            {
+                if(!participates_in_baseline(index))
+                {
+                    continue;
+                }
+                const bool last  = (static_cast<int>(vertical_alignment(index)) & flex_align_items_last) != 0;
+                const int  first = areas[index].row_start - bounds.row_start;
+                const int  end   = areas[index].row_end - bounds.row_start;
+                const int  track = last ? end - 1 : first;
+                if(track < 0 || static_cast<size_t>(track) >= rows.size())
+                {
+                    continue;
+                }
+                const auto& group = last ? measured_last_baselines[static_cast<size_t>(track)]
+                                         : measured_first_baselines[static_cast<size_t>(track)];
+                if(group)
+                {
+                    const auto baseline     = item_baseline(children[index], last);
+                    const auto distance     = last ? children[index]->height() - baseline : baseline;
+                    if(*group > distance)
+                    {
+                        const auto contribution = children[index]->height() + *group - distance;
+                        add_contribution(rows, first, end, contribution, row_gap, height, definite_height);
+                        add_max_contribution(rows, first, end, contribution, row_gap, height, definite_height, false);
+                        row_items.push_back({first, end, contribution});
+                    }
+                }
+            }
+        }
+        auto    align            = css().get_flex_align_content();
         pixel_t intrinsic_height = 0_px;
         if(!subgrid_rows)
         {
@@ -1230,6 +1324,8 @@ namespace litehtml
                                                    column_gap, column_alignment.first);
         m_positioned_rows =
             positioned_geometry(rows, rows_resolved, row_count, bounds.row_start, row_gap, row_alignment.first);
+        std::vector<std::optional<pixel_t>> first_baselines(rows.size());
+        std::vector<std::optional<pixel_t>> last_baselines(rows.size());
         for(size_t index = 0; index < children.size(); ++index)
         {
             int  col            = areas[index].column_start - bounds.column_start;
@@ -1248,11 +1344,7 @@ namespace litehtml
             {
                 horizontal = css().get_grid_justify_items();
             }
-            auto vertical = children[index]->css().get_flex_align_self();
-            if(vertical == flex_align_items_auto)
-            {
-                vertical = css().get_flex_align_items();
-            }
+            auto vertical = vertical_alignment(index);
             if(child_subgrid_columns)
             {
                 horizontal = flex_align_items_stretch;
@@ -1356,41 +1448,157 @@ namespace litehtml
                 }
             } else
             {
-                children[index]->pos().y +=
-                    alignment_offset(vertical, free_height, false, rtl,
-                                     children[index]->css().get_direction() == css_direction_rtl);
+                children[index]->pos().y += alignment_offset(
+                    vertical, free_height, false, rtl, children[index]->css().get_direction() == css_direction_rtl);
             }
-            children[index]->apply_relative_shift(self_size.new_width_height(area_width, area_height));
+            if(participates_in_baseline(index))
+            {
+                const bool last  = (static_cast<int>(vertical) & flex_align_items_last) != 0;
+                const int  track = (last ? areas[index].row_end - 1 : areas[index].row_start) - bounds.row_start;
+                if(track >= 0 && static_cast<size_t>(track) < rows.size())
+                {
+                    const auto baseline = children[index]->top() + item_baseline(children[index], last);
+                    const auto edge     = row_alignment.first + track_position(rows, track, row_gap) +
+                                          (last ? rows[static_cast<size_t>(track)].size : 0_px);
+                    const auto distance = last ? edge - baseline : baseline - edge;
+                    auto&      group =
+                        last ? last_baselines[static_cast<size_t>(track)] : first_baselines[static_cast<size_t>(track)];
+                    group = group ? std::max(*group, distance) : distance;
+                }
+            }
+        }
+        for(size_t index = 0; index < children.size(); ++index)
+        {
+            const auto  vertical = vertical_alignment(index);
+            if(participates_in_baseline(index))
+            {
+                const bool last  = (static_cast<int>(vertical) & flex_align_items_last) != 0;
+                const int  track = (last ? areas[index].row_end - 1 : areas[index].row_start) - bounds.row_start;
+                if(track >= 0 && static_cast<size_t>(track) < rows.size())
+                {
+                    const auto& group =
+                        last ? last_baselines[static_cast<size_t>(track)] : first_baselines[static_cast<size_t>(track)];
+                    if(group)
+                    {
+                        const auto baseline       = children[index]->top() + item_baseline(children[index], last);
+                        const auto edge           = row_alignment.first + track_position(rows, track, row_gap) +
+                                                    (last ? rows[static_cast<size_t>(track)].size : 0_px);
+                        const auto distance       = last ? edge - baseline : baseline - edge;
+                        children[index]->pos().y += last ? distance - *group : *group - distance;
+                    }
+                }
+            }
         }
         m_pos.width = width;
         m_pos.height =
             definite_height ? track_extent(rows, 0, static_cast<int>(rows.size()), row_gap) : intrinsic_height;
 
-        // The container baseline is the baseline of the first grid item of the first row.
         size_t first_baseline_item = children.size();
+        size_t last_baseline_item = children.size();
         for(size_t index = 0; index < children.size(); ++index)
         {
-            if(areas[index].row_start - bounds.row_start != 0)
-            {
-                continue;
-            }
-            if(first_baseline_item == children.size() ||
-               areas[index].column_start < areas[first_baseline_item].column_start)
+            const auto align     = vertical_alignment(index);
+            const bool preferred = participates_in_baseline(index) &&
+                                   (static_cast<int>(align) & flex_align_items_last) == 0;
+            const auto earlier   = [&] {
+                if(first_baseline_item == children.size())
+                {
+                    return true;
+                }
+                const auto& current = areas[first_baseline_item];
+                if(areas[index].row_start != current.row_start)
+                {
+                    return areas[index].row_start < current.row_start;
+                }
+                const auto  current_align     = vertical_alignment(first_baseline_item);
+                const bool  current_preferred = participates_in_baseline(first_baseline_item) &&
+                                                (static_cast<int>(current_align) & flex_align_items_last) == 0;
+                if(preferred != current_preferred)
+                {
+                    return preferred;
+                }
+                if(areas[index].column_start != current.column_start)
+                {
+                    return areas[index].column_start < current.column_start;
+                }
+                return children[index]->css().get_order() < children[first_baseline_item]->css().get_order();
+            };
+            if(earlier())
             {
                 first_baseline_item = index;
+            }
+            const bool last_preferred = participates_in_baseline(index) &&
+                                        (static_cast<int>(align) & flex_align_items_last) != 0;
+            const auto later = [&] {
+                if(last_baseline_item == children.size())
+                {
+                    return true;
+                }
+                const auto& current = areas[last_baseline_item];
+                if(areas[index].row_end != current.row_end)
+                {
+                    return areas[index].row_end > current.row_end;
+                }
+                const auto current_align = vertical_alignment(last_baseline_item);
+                const bool current_preferred = participates_in_baseline(last_baseline_item) &&
+                    (static_cast<int>(current_align) & flex_align_items_last) != 0;
+                if(last_preferred != current_preferred)
+                {
+                    return last_preferred;
+                }
+                if(areas[index].column_end != current.column_end)
+                {
+                    return areas[index].column_end > current.column_end;
+                }
+                return children[index]->css().get_order() >= children[last_baseline_item]->css().get_order();
+            };
+            if(later())
+            {
+                last_baseline_item = index;
             }
         }
         if(first_baseline_item < children.size())
         {
             m_first_baseline = content_offset_top() + children[first_baseline_item]->top() +
-                               children[first_baseline_item]->get_first_baseline();
+                               item_baseline(children[first_baseline_item]);
+        }
+        if(last_baseline_item < children.size())
+        {
+            m_last_alignment_baseline = content_offset_top() + children[last_baseline_item]->top() +
+                                        item_baseline(children[last_baseline_item], true);
+        }
+        for(size_t index = 0; index < children.size(); ++index)
+        {
+            const auto col = areas[index].column_start - bounds.column_start;
+            const auto row = areas[index].row_start - bounds.row_start;
+            const auto area_width =
+                track_extent(columns, col, areas[index].column_end - bounds.column_start, column_gap);
+            const auto area_height = track_extent(rows, row, areas[index].row_end - bounds.row_start, row_gap);
+            children[index]->apply_relative_shift(self_size.new_width_height(area_width, area_height));
         }
         return std::max(width, track_extent(columns, 0, static_cast<int>(columns.size()), column_gap));
     }
 } // namespace litehtml
 
-litehtml::pixel_t litehtml::render_item_grid::get_last_baseline()
+std::optional<litehtml::pixel_t> litehtml::render_item_grid::get_first_in_flow_baseline()
 {
     ensure_layout();
-    return m_first_baseline ? *m_first_baseline : height();
+    return m_first_baseline;
+}
+
+litehtml::pixel_t litehtml::render_item_grid::get_first_baseline()
+{
+    const auto baseline = get_first_in_flow_baseline();
+    return baseline ? *baseline : height();
+}
+
+litehtml::pixel_t litehtml::render_item_grid::get_last_baseline()
+{
+    return get_first_baseline();
+}
+
+litehtml::pixel_t litehtml::render_item_grid::get_last_baseline_for_alignment()
+{
+    ensure_layout();
+    return m_last_alignment_baseline ? *m_last_alignment_baseline : height();
 }

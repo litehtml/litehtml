@@ -33,6 +33,7 @@ namespace litehtml
 
         pixel_t get_first_baseline() override;
         pixel_t get_last_baseline() override;
+        pixel_t get_last_baseline_for_alignment() override;
     };
 } // namespace litehtml
 
