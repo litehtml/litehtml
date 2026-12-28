@@ -1027,8 +1027,6 @@ namespace litehtml
 
         case _flex_direction_:
         case _flex_wrap_:
-        case _justify_content_:
-        case _align_content_:
 
         case _caption_side_:
         case _container_type_:
@@ -1753,6 +1751,11 @@ namespace litehtml
 
         case _flex_flow_:
             parse_flex_flow(value, important);
+            break;
+
+        case _justify_content_:
+        case _align_content_:
+            parse_align_content(name, value, important);
             break;
 
         case _align_items_:
@@ -3830,6 +3833,50 @@ namespace litehtml
 
         add_parsed_property(_flex_direction_, property_value(flex_direction, important));
         add_parsed_property(_flex_wrap_, property_value(flex_wrap, important));
+    }
+
+    // https://www.w3.org/TR/css-align/#align-content-property
+    // value = normal | <baseline-position> | <content-distribution> | <overflow-position>? <content-position>
+    // https://www.w3.org/TR/css-align/#justify-content-property
+    // value = normal | <content-distribution> | <overflow-position>? [ <content-position> | left | right ]
+    // <content-position> = center | start | end | flex-start | flex-end
+    void style::parse_align_content(string_id name, const css_token_vector& tokens, bool important)
+    {
+        const auto n = tokens.size();
+        if(n == 0 || n > 2 || tokens[0].type != IDENT || (n == 2 && tokens[1].type != IDENT))
+        {
+            return;
+        }
+
+        if(n == 1)
+        {
+            if(auto index = m_valid_values.at(name).value_index(tokens[0].ident()); index.has_value())
+            {
+                add_parsed_property(name, property_value(*index, important));
+            }
+            return;
+        }
+
+        const std::string overflow = tokens[0].ident();
+        if(!is_one_of(overflow, "safe", "unsafe"))
+        {
+            return;
+        }
+
+        const std::string position    = tokens[1].ident();
+        const bool        is_position = is_one_of(position, "center", "start", "end", "flex-start", "flex-end") ||
+                                        (name == _justify_content_ && is_one_of(position, "left", "right"));
+        const auto        index       = m_valid_values.at(name).value_index(position);
+        if(!is_position || !index.has_value())
+        {
+            return;
+        }
+
+        const int flag = overflow == "safe" ? (name == _justify_content_ ? static_cast<int>(flex_justify_content_safe)
+                                                                         : static_cast<int>(flex_align_content_safe))
+                                            : (name == _justify_content_ ? static_cast<int>(flex_justify_content_unsafe)
+                                                                         : static_cast<int>(flex_align_content_unsafe));
+        add_parsed_property(name, property_value(static_cast<int>(*index) | flag, important));
     }
 
     // https://www.w3.org/TR/css-align/#align-self-property

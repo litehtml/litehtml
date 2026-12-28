@@ -1,6 +1,7 @@
 #include "litehtml/css_grid.h"
 #include "litehtml/css_parser.h"
 #include "litehtml/document.h"
+#include "litehtml/render_item.h"
 #include "litehtml/style.h"
 #include "grid_test_container.h"
 #include <cmath>
@@ -2244,6 +2245,187 @@ int main()
                         flex->get_placement().height == 100_px && grid->get_placement().height == 100_px &&
                         item->get_placement().width == 100_px && item->get_placement().height == 100_px,
                     "a UTF-8 BOM must not offset a grid flex item and the grid must fill its 100px flex area");
+    }
+    {
+        const auto check_content_alignment = [&](const char* name, const char* style, pixel_t a_x, pixel_t a_y,
+                                                 pixel_t b_x, pixel_t b_y) {
+            const auto doc = document::createFromString(
+                "<!DOCTYPE html><style>body{margin:0}.grid{display:grid;" + std::string(style) +
+                    "}.a{grid-column:1;grid-row:1}.b{grid-column:2;grid-row:2}</style>"
+                    "<div class='grid'><div class='a' id='a'></div><div class='b' id='b'></div></div>",
+                &container);
+            doc->render(800);
+            const auto a  = doc->root()->select_one("#a");
+            const auto b  = doc->root()->select_one("#b");
+            ok           &= check(a && b && a->get_placement().x == a_x && a->get_placement().y == a_y &&
+                                      b->get_placement().x == b_x && b->get_placement().y == b_y,
+                                  std::string("grid content alignment: ") + name);
+        };
+        check_content_alignment("default center overflow",
+                                "width:60px;height:150px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:100px 100px;justify-content:center;align-content:center",
+                                -20_px, -25_px, 30_px, 75_px);
+        check_content_alignment(
+            "unsafe center overflow",
+            "width:60px;height:150px;grid-template-columns:50px 50px;"
+            "grid-template-rows:100px 100px;justify-content:unsafe center;align-content:unsafe center",
+            -20_px, -25_px, 30_px, 75_px);
+        check_content_alignment("safe center overflow",
+                                "width:60px;height:150px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:100px 100px;justify-content:safe center;align-content:safe center",
+                                0_px, 0_px, 50_px, 100_px);
+        check_content_alignment("default end overflow",
+                                "width:60px;height:150px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:100px 100px;justify-content:end;align-content:end",
+                                -40_px, -50_px, 10_px, 50_px);
+        check_content_alignment("unsafe end overflow",
+                                "width:60px;height:150px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:100px 100px;justify-content:unsafe end;align-content:unsafe end",
+                                -40_px, -50_px, 10_px, 50_px);
+        check_content_alignment("safe end overflow",
+                                "width:60px;height:150px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:100px 100px;justify-content:safe end;align-content:safe end",
+                                0_px, 0_px, 50_px, 100_px);
+        check_content_alignment("safe center mixed axes",
+                                "width:200px;height:150px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:100px 100px;justify-content:safe center;align-content:safe center",
+                                50_px, 0_px, 100_px, 100_px);
+        check_content_alignment("safe center positive free space",
+                                "width:200px;height:300px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:100px 100px;justify-content:safe center;align-content:safe center",
+                                50_px, 50_px, 100_px, 150_px);
+        check_content_alignment("safe end positive free space",
+                                "width:200px;height:300px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:100px 100px;justify-content:safe end;align-content:safe end",
+                                100_px, 100_px, 150_px, 200_px);
+        check_content_alignment("safe center rtl overflow",
+                                "direction:rtl;width:60px;height:100px;grid-template-columns:50px 50px;"
+                                "grid-template-rows:50px 50px;justify-content:safe center;align-content:center",
+                                10_px, 0_px, -40_px, 50_px);
+    }
+    {
+        const auto check_height_alignment = [&](const char* name, const char* style, pixel_t a_x, pixel_t a_y,
+                                                pixel_t b_x, pixel_t b_y) {
+            const auto doc = document::createFromString(
+                "<!DOCTYPE html><style>body{margin:0}.grid{display:grid;"
+                "grid-template-columns:max-content 50px;grid-template-rows:max-content 100px;" +
+                    std::string(style) +
+                    "}.a{grid-column:2;grid-row:1;width:50px;height:150px}"
+                    ".b{grid-column:1;grid-row:2;width:150px;height:100px}</style>"
+                    "<div class='grid'><div class='a' id='a'></div><div class='b' id='b'></div></div>",
+                &container);
+            doc->render(800);
+            const auto a  = doc->root()->select_one("#a");
+            const auto b  = doc->root()->select_one("#b");
+            ok           &= check(a && b && a->get_placement().x == a_x && a->get_placement().y == a_y &&
+                                      b->get_placement().x == b_x && b->get_placement().y == b_y,
+                                  std::string("grid constrained-height content alignment: ") + name);
+        };
+        check_height_alignment("max-height unsafe end",
+                               "width:100px;max-height:100px;justify-content:unsafe end;align-content:unsafe end",
+                               50_px, -150_px, -100_px, 0_px);
+        check_height_alignment("max-height safe center",
+                               "width:100px;max-height:100px;justify-content:safe center;align-content:safe center",
+                               150_px, 0_px, 0_px, 150_px);
+        check_height_alignment("min-height unsafe center",
+                               "width:300px;min-height:400px;justify-content:unsafe center;align-content:unsafe center",
+                               200_px, 75_px, 50_px, 225_px);
+        check_height_alignment("max-height safe center with horizontal free space",
+                               "width:300px;max-height:100px;justify-content:safe center;align-content:safe center",
+                               200_px, 0_px, 50_px, 150_px);
+    }
+    {
+        const auto overflow_doc = document::createFromString(
+            "<!DOCTYPE html><style>body{margin:0}"
+            ".grid{display:grid;box-sizing:border-box;width:100px;height:100px;padding:30px;overflow:hidden;"
+            "grid-template-columns:max-content 50px;grid-template-rows:max-content 100px;"
+            "justify-content:unsafe center;align-content:unsafe center}"
+            ".a{grid-column:2;grid-row:1;width:50px;height:150px}"
+            ".b{grid-column:1;grid-row:2;width:150px;height:100px}</style>"
+            "<div class='grid' id='grid'><div class='a' id='a'></div><div class='b' id='b'></div></div>",
+            &container);
+        overflow_doc->render(800);
+        const auto grid  = overflow_doc->root()->select_one("#grid");
+        const auto a     = overflow_doc->root()->select_one("#a");
+        const auto b     = overflow_doc->root()->select_one("#b");
+        ok              &= check(a && b && a->get_placement().x == 100_px && a->get_placement().y == -75_px &&
+                                     b->get_placement().x == -50_px && b->get_placement().y == 75_px,
+                                 "grid content alignment with padding should place overflowed items");
+        ok &= check(grid && grid->get_render_item() && grid->get_render_item()->get_max_h_scroll() == 80_px &&
+                        grid->get_render_item()->get_max_v_scroll() == 105_px,
+                    "grid content alignment overflow should produce the expected scrollable range");
+    }
+    {
+        const auto safe_padding_doc = document::createFromString(
+            "<!DOCTYPE html><style>body{margin:0}"
+            ".grid{display:grid;box-sizing:border-box;width:60px;height:300px;padding:30px;overflow:hidden;"
+            "grid-template-columns:50px 50px;grid-template-rows:100px 100px;"
+            "justify-content:safe center;align-content:safe center}"
+            ".a{grid-column:1;grid-row:1}.b{grid-column:2;grid-row:2}</style>"
+            "<div class='grid' id='grid'><div class='a' id='a'></div><div class='b' id='b'></div></div>",
+            &container);
+        safe_padding_doc->render(800);
+        const auto grid  = safe_padding_doc->root()->select_one("#grid");
+        const auto a     = safe_padding_doc->root()->select_one("#a");
+        const auto b     = safe_padding_doc->root()->select_one("#b");
+        ok              &= check(a && b && a->get_placement().x == 30_px && a->get_placement().y == 50_px &&
+                                     b->get_placement().x == 80_px && b->get_placement().y == 150_px,
+                                 "grid safe content alignment with padding should fall back on the overflowing axis");
+        ok &= check(grid && grid->get_render_item() && grid->get_render_item()->get_max_h_scroll() == 100_px &&
+                        grid->get_render_item()->get_max_v_scroll() == 0_px,
+                    "grid safe content alignment should report the padded overflow scroll range");
+    }
+    {
+        const auto flex_safe_doc = document::createFromString(
+            "<!DOCTYPE html><style>body{margin:0}"
+            ".flex{display:flex;width:60px;height:20px;justify-content:safe center}"
+            ".i{flex:0 0 50px;height:10px}</style>"
+            "<div class='flex'><div class='i' id='a'></div><div class='i' id='b'></div></div>",
+            &container);
+        flex_safe_doc->render(800);
+        const auto a  = flex_safe_doc->root()->select_one("#a");
+        const auto b  = flex_safe_doc->root()->select_one("#b");
+        ok           &= check(a && b && a->get_placement().x == 0_px && b->get_placement().x == 50_px,
+                              "flex safe center should fall back to start when items overflow");
+    }
+    {
+        const auto flex_safe_center_doc = document::createFromString(
+            "<!DOCTYPE html><style>body{margin:0}"
+            ".flex{display:flex;width:200px;height:20px;justify-content:safe center}"
+            ".i{flex:0 0 50px;height:10px}</style>"
+            "<div class='flex'><div class='i' id='a'></div><div class='i' id='b'></div></div>",
+            &container);
+        flex_safe_center_doc->render(800);
+        const auto a  = flex_safe_center_doc->root()->select_one("#a");
+        const auto b  = flex_safe_center_doc->root()->select_one("#b");
+        ok           &= check(a && b && a->get_placement().x == 50_px && b->get_placement().x == 100_px,
+                              "flex safe center should center when free space is positive");
+    }
+    {
+        const auto flex_align_doc = document::createFromString(
+            "<!DOCTYPE html><style>body{margin:0}"
+            ".flex{display:flex;flex-wrap:wrap;width:50px;height:30px;align-content:safe center}"
+            ".i{width:50px;height:20px}</style>"
+            "<div class='flex'><div class='i' id='a'></div><div class='i' id='b'></div></div>",
+            &container);
+        flex_align_doc->render(800);
+        const auto a  = flex_align_doc->root()->select_one("#a");
+        const auto b  = flex_align_doc->root()->select_one("#b");
+        ok           &= check(a && b && a->get_placement().y == 0_px && b->get_placement().y == 20_px,
+                              "flex safe align-content should fall back to start when lines overflow");
+    }
+    {
+        const auto flex_align_center_doc = document::createFromString(
+            "<!DOCTYPE html><style>body{margin:0}"
+            ".flex{display:flex;flex-wrap:wrap;width:50px;height:100px;align-content:safe center}"
+            ".i{width:50px;height:20px}</style>"
+            "<div class='flex'><div class='i' id='a'></div><div class='i' id='b'></div></div>",
+            &container);
+        flex_align_center_doc->render(800);
+        const auto a  = flex_align_center_doc->root()->select_one("#a");
+        const auto b  = flex_align_center_doc->root()->select_one("#b");
+        ok           &= check(a && b && a->get_placement().y == 30_px && b->get_placement().y == 50_px,
+                              "flex safe align-content should center when free cross space is positive");
     }
     return ok ? 0 : 1;
 }

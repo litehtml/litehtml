@@ -17,6 +17,12 @@ namespace
                                            bool reverse, bool logical_reverse, bool is_row)
     {
         using namespace litehtml;
+        const bool safe = (static_cast<int>(justify) & flex_justify_content_safe) != 0;
+        justify         = static_cast<flex_justify_content>(static_cast<int>(justify) & 0xFF);
+        if(safe && free_space < 0_px)
+        {
+            justify = flex_justify_content_start;
+        }
         switch(justify)
         {
         case flex_justify_content_center:
@@ -149,14 +155,15 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
     m_lines = get_lines(self_size, fmt_ctx, is_row_direction, max_main_size ? *max_main_size : container_main_size,
                         main_gap, single_line, second_pass);
 
-    pixel_t    sum_cross_size    = 0_px;
-    pixel_t    sum_main_size     = 0_px;
-    pixel_t    ret_width         = 0_px;
-    const bool stretch_to_height = is_row_direction && single_line &&
-                                   css().get_flex_align_content() == flex_align_content_stretch &&
-                                   self_size.height.type != containing_block_context::cbc_value_type_auto &&
-                                   (self_size.max_height.type == containing_block_context::cbc_value_type_none ||
-                                    self_size.max_height.value <= self_size.height.value);
+    pixel_t    sum_cross_size = 0_px;
+    pixel_t    sum_main_size  = 0_px;
+    pixel_t    ret_width      = 0_px;
+    const bool stretch_to_height =
+        is_row_direction && single_line &&
+        (static_cast<int>(css().get_flex_align_content()) & 0xFF) == flex_align_content_stretch &&
+        self_size.height.type != containing_block_context::cbc_value_type_auto &&
+        (self_size.max_height.type == containing_block_context::cbc_value_type_none ||
+         self_size.max_height.value <= self_size.height.value);
 
     /////////////////////////////////////////////////////////////////
     /// Resolving Flexible Lengths
@@ -224,6 +231,12 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
     /// Fix align-content property
     /////////////////////////////////////////////////////////////////
     flex_align_content align_content = css().get_flex_align_content();
+    const bool         align_safe    = (static_cast<int>(align_content) & flex_align_content_safe) != 0;
+    align_content                    = static_cast<flex_align_content>(static_cast<int>(align_content) & 0xFF);
+    if(align_safe && free_cross_size < 0_px)
+    {
+        align_content = flex_align_content_start;
+    }
     if(align_content == flex_align_content_space_between)
     {
         // If the leftover free-space is negative or there is only a single flex line in the flex
@@ -249,7 +262,8 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
     /////////////////////////////////////////////////////////////////
     /// Distribute free cross size for align-content: stretch
     /////////////////////////////////////////////////////////////////
-    if(!m_lines.empty() && css().get_flex_align_content() == flex_align_content_stretch && free_cross_size > 0_px)
+    if(!m_lines.empty() && (static_cast<int>(css().get_flex_align_content()) & 0xFF) == flex_align_content_stretch &&
+       free_cross_size > 0_px)
     {
         pixel_t add = free_cross_size / pixel_t(static_cast<int>(m_lines.size()));
         if(add > 0_px)
@@ -346,8 +360,8 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
 
     /// Fix justify-content property
     flex_justify_content justify_content = css().get_flex_justify_content();
-    if((justify_content == flex_justify_content_right || justify_content == flex_justify_content_left) &&
-       !is_row_direction)
+    const auto           justify_base    = static_cast<flex_justify_content>(static_cast<int>(justify_content) & 0xFF);
+    if((justify_base == flex_justify_content_right || justify_base == flex_justify_content_left) && !is_row_direction)
     {
         justify_content = flex_justify_content_start;
     }

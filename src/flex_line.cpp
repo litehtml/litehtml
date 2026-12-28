@@ -585,6 +585,13 @@ litehtml::pixel_t litehtml::flex_line::calculate_items_position(pixel_t         
     distribute_main_auto_margins(free_main_size);
     free_main_size = container_main_size - main_size - gap_size();
 
+    const bool justify_safe = (static_cast<int>(justify_content) & flex_justify_content_safe) != 0;
+    justify_content         = static_cast<flex_justify_content>(static_cast<int>(justify_content) & 0xFF);
+    if(justify_safe && free_main_size < 0_px)
+    {
+        justify_content = flex_justify_content_start;
+    }
+
     /// Fix justify-content property
     switch(justify_content)
     {

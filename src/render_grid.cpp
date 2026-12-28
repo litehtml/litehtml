@@ -524,8 +524,12 @@ namespace litehtml
         }
 
         std::pair<pixel_t, pixel_t> align_tracks(pixel_t free_space, const std::vector<track_state>& tracks,
-                                                 pixel_t gap, int alignment)
+                                                 pixel_t gap, int alignment, bool safe)
         {
+            if(safe && free_space < 0_px)
+            {
+                return {0_px, gap};
+            }
             const auto count = static_cast<size_t>(
                 std::count_if(tracks.begin(), tracks.end(), [](const track_state& track) { return !track.collapsed; }));
             pixel_t offset = 0_px;
@@ -974,7 +978,9 @@ namespace litehtml
             add_max_contribution(columns, first, last, contribution.item->get_intrinsic_max_size().width, column_gap,
                                  width, true, true);
         }
-        auto justify = css().get_flex_justify_content();
+        auto       justify      = css().get_flex_justify_content();
+        const bool justify_safe = (static_cast<int>(justify) & flex_justify_content_safe) != 0;
+        justify                 = static_cast<flex_justify_content>(static_cast<int>(justify) & 0xFF);
         if(!subgrid_columns)
         {
             finish_tracks(columns, width, column_gap, true,
@@ -1190,7 +1196,9 @@ namespace litehtml
                 }
             }
         }
-        auto    align            = css().get_flex_align_content();
+        auto       align         = css().get_flex_align_content();
+        const bool align_safe    = (static_cast<int>(align) & flex_align_content_safe) != 0;
+        align                    = static_cast<flex_align_content>(static_cast<int>(align) & 0xFF);
         pixel_t intrinsic_height = 0_px;
         if(!subgrid_rows)
         {
@@ -1262,6 +1270,35 @@ namespace litehtml
                 aligned_height = std::min(aligned_height, self_size.max_height.value);
             }
         }
+        pixel_t alignment_height = aligned_height;
+        if(!definite_height)
+        {
+            // An auto-height grid is clamped by min/max-height after _render_content returns
+            // (render_item_block::_render), so align-content has to use that same used height.
+            alignment_height            = intrinsic_height;
+            const auto apply_min_height = [&] {
+                if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+                {
+                    alignment_height = std::max(alignment_height, self_size.min_height.value);
+                }
+            };
+            const auto apply_max_height = [&] {
+                if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
+                {
+                    alignment_height = std::min(alignment_height, self_size.max_height.value);
+                }
+            };
+            if(css().get_height().is_intrinsic_sizing() || css().get_min_height().is_intrinsic_sizing() ||
+               css().get_max_height().is_intrinsic_sizing())
+            {
+                apply_max_height();
+                apply_min_height();
+            } else
+            {
+                apply_min_height();
+                apply_max_height();
+            }
+        }
         if(!definite_height && css().get_row_gap().has_percentage())
         {
             row_gap = css().get_row_gap().calc_percent(intrinsic_height);
@@ -1303,12 +1340,12 @@ namespace litehtml
         }
         const auto column_alignment = align_tracks(
             subgrid_columns ? 0_px : width - track_extent(columns, 0, static_cast<int>(columns.size()), column_gap),
-            columns, column_gap, justify_mode);
+            columns, column_gap, justify_mode, justify_safe);
         const auto row_alignment = align_tracks(
-            definite_height && !subgrid_rows
-                ? aligned_height - track_extent(rows, 0, static_cast<int>(rows.size()), row_gap)
-                : 0_px,
-            rows, row_gap, align_mode);
+            subgrid_rows      ? 0_px
+            : definite_height ? aligned_height - track_extent(rows, 0, static_cast<int>(rows.size()), row_gap)
+                              : alignment_height - intrinsic_height,
+            rows, row_gap, align_mode, align_safe);
         column_gap               = column_alignment.second;
         row_gap                  = row_alignment.second;
         auto positioned_geometry = [](const std::vector<track_state>& tracks, grid_track_list names,

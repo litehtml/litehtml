@@ -787,6 +787,8 @@ namespace litehtml
         flex_justify_content_right,
         flex_justify_content_space_evenly,
         flex_justify_content_stretch,
+        flex_justify_content_unsafe = 0x400,
+        flex_justify_content_safe   = 0x800,
     };
 
 #define self_position_vals "center;start;end;self-start;self-end;flex-start;flex-end"
@@ -836,7 +838,9 @@ namespace litehtml
         flex_align_content_space_around,
         flex_align_content_stretch,
         flex_align_content_normal,
-        flex_align_content_space_evenly
+        flex_align_content_space_evenly,
+        flex_align_content_unsafe = 0x400,
+        flex_align_content_safe   = 0x800,
     };
 
     inline constexpr auto sizing_auto_strings = split_css_values<4>("auto;min-content;max-content;fit-content");

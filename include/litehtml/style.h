@@ -342,6 +342,7 @@ namespace litehtml
         void parse_flex_flow(const css_token_vector& tokens, bool important);
         void parse_flex(const css_token_vector& tokens, bool important);
         void parse_align_self(string_id name, const css_token_vector& tokens, bool important);
+        void parse_align_content(string_id name, const css_token_vector& tokens, bool important);
         void parse_grid(string_id name, const css_token_vector& tokens, bool important);
         void parse_columns(const css_token_vector& tokens, bool important);
         void parse_column_rule(const css_token_vector& tokens, bool important, document_container* container);

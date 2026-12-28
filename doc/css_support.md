@@ -1028,7 +1028,8 @@ Shorthands: `flex` (→ `flex-grow`, `flex-shrink`, `flex-basis`), `flex-flow` (
 
 #### `justify-content`
 ✅ Supported — `normal`, `flex-start`, `flex-end`, `center`, `space-between`, `space-around`,
-`start`, `end`, `left`, `right`, `space-evenly`, `stretch`.
+`start`, `end`, `left`, `right`, `space-evenly`, `stretch`, and `safe`/`unsafe` prefixes on
+content-position values (`center`, `start`, `end`, `flex-start`, `flex-end`, `left`, `right`).
 
 #### `align-items`
 ✅ Supported — `normal`, `stretch`, `baseline`, `center`, `start`, `end`, `self-start`,
@@ -1038,8 +1039,9 @@ Shorthands: `flex` (→ `flex-grow`, `flex-shrink`, `flex-basis`), `flex-flow` (
 ✅ Supported — `auto` + the `align-items` values.
 
 #### `align-content`
-✅ Supported — `flex-start`, `start`, `flex-end`, `end`, `center`, `space-between`,
-`space-around`, `stretch`.
+✅ Supported — `normal`, `flex-start`, `start`, `flex-end`, `end`, `center`, `space-between`,
+`space-around`, `space-evenly`, `stretch`, and `safe`/`unsafe` prefixes on content-position
+values (`center`, `start`, `end`, `flex-start`, `flex-end`).
 
 #### `flex-grow`, `flex-shrink`
 ✅ Supported — `<number [0,∞]>`.
@@ -1137,8 +1139,9 @@ the remaining non-collapsed tracks. Subgrid has partial
 support for inherited tracks, line names, gaps, and basic descendant contributions on both
 axes. Complex intrinsic sizing, automatic spans, box-edge adjustments, and inherited named
 areas may differ from browsers. Vertical writing modes are not supported; affected subgrid
-tests are disabled. Masonry is not supported. Grid baseline and safe/unsafe
-alignment are not implemented. Explicit and implicit grids are limited to 1024 tracks per
+tests are disabled. Masonry is not supported. Grid baseline alignment and safe/unsafe item
+alignment are not implemented; `safe`/`unsafe` overflow positions are supported for
+`align-content` and `justify-content`. Explicit and implicit grids are limited to 1024 tracks per
 axis; oversized explicit track declarations are ignored, and oversized implicit grids fall
 back to laying items out vertically.
 

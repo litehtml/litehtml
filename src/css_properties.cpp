@@ -1092,7 +1092,7 @@ void litehtml::css_properties::compute_flex(const html_tag* el, const document::
             el->get_property<int>(_align_items_, false, flex_align_items_normal, offset(m_flex_align_items)));
         m_flex_align_content = static_cast<flex_align_content>(
             el->get_property<int>(_align_content_, false, flex_align_content_stretch, offset(m_flex_align_content)));
-        if(m_flex_align_content == flex_align_content_normal)
+        if((static_cast<int>(m_flex_align_content) & 0xFF) == flex_align_content_normal)
         {
             m_flex_align_content = flex_align_content_stretch;
         }
