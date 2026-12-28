@@ -681,6 +681,54 @@ int main()
                     fill_b->get_placement().width == 85_px && fill_c->get_placement().x == 210_px &&
                     fill_c->get_placement().width == 85_px,
                 "auto-fill should keep gutters for its empty tracks");
+    const auto collapsed_alignment_doc = document::createFromString(
+        "<style>body{margin:0}"
+        ".grid{display:grid;width:200px;height:200px;grid-template-columns:repeat(auto-fit,20px);"
+        "grid-template-rows:repeat(auto-fit,20px);grid-row-gap:10px;grid-column-gap:10px;"
+        "align-content:space-evenly;justify-content:space-evenly}"
+        ".grid div{width:20px;height:20px}</style>"
+        "<div class='grid'>"
+        "<div id='even-a' style='grid-row:1;grid-column:3'></div>"
+        "<div id='even-b' style='grid-row:1;grid-column:4'></div>"
+        "<div id='even-c' style='grid-row:3;grid-column:1'></div>"
+        "<div id='even-d' style='grid-row:4;grid-column:1'></div>"
+        "</div>",
+        &container);
+    collapsed_alignment_doc->render(800);
+    const auto even_a = collapsed_alignment_doc->root()->select_one("#even-a");
+    const auto even_b = collapsed_alignment_doc->root()->select_one("#even-b");
+    const auto even_c = collapsed_alignment_doc->root()->select_one("#even-c");
+    const auto even_d = collapsed_alignment_doc->root()->select_one("#even-d");
+    ok &= check(even_a && even_b && even_c && even_d &&
+                    even_a->get_placement().x == 90_px && even_a->get_placement().y == 30_px &&
+                    even_b->get_placement().x == 150_px && even_b->get_placement().y == 30_px &&
+                    even_c->get_placement().x == 30_px && even_c->get_placement().y == 90_px &&
+                    even_d->get_placement().x == 30_px && even_d->get_placement().y == 150_px,
+                "collapsed tracks should keep alignment gaps between non-collapsed tracks");
+    const auto collapsed_stretch_doc = document::createFromString(
+        "<style>body{margin:0}"
+        ".grid{display:grid;width:200px;height:200px;grid-template-columns:repeat(auto-fit,minmax(25px,auto));"
+        "grid-template-rows:repeat(auto-fit,minmax(25px,auto));grid-row-gap:10px;grid-column-gap:10px;"
+        "align-content:stretch;justify-content:stretch}</style>"
+        "<div class='grid'>"
+        "<div id='stretch-a' style='grid-row:1;grid-column:3'></div>"
+        "<div id='stretch-b' style='grid-row:1;grid-column:4'></div>"
+        "<div id='stretch-c' style='grid-row:3;grid-column:1'></div>"
+        "<div id='stretch-d' style='grid-row:4;grid-column:1'></div>"
+        "</div>",
+        &container);
+    collapsed_stretch_doc->render(800);
+    const auto stretch_a = collapsed_stretch_doc->root()->select_one("#stretch-a");
+    const auto stretch_b = collapsed_stretch_doc->root()->select_one("#stretch-b");
+    const auto stretch_c = collapsed_stretch_doc->root()->select_one("#stretch-c");
+    const auto stretch_d = collapsed_stretch_doc->root()->select_one("#stretch-d");
+    ok &= check(stretch_a && stretch_b && stretch_c && stretch_d &&
+                    stretch_a->get_placement().x == 70_px && stretch_a->get_placement().y == 0_px &&
+                    stretch_a->get_placement().width == 60_px && stretch_a->get_placement().height == 60_px &&
+                    stretch_b->get_placement().x == 140_px && stretch_b->get_placement().y == 0_px &&
+                    stretch_c->get_placement().x == 0_px && stretch_c->get_placement().y == 70_px &&
+                    stretch_d->get_placement().x == 0_px && stretch_d->get_placement().y == 140_px,
+                "collapsed tracks should keep stretch gaps between non-collapsed tracks");
     const auto subgrid_doc = document::createFromString(
         "<style>body{margin:0}.parent{display:grid;width:230px;grid-template-columns:40px 70px 100px;"
         "grid-template-rows:20px 30px;gap:10px}.sub{display:grid;grid-column:2 / 4;grid-row:1 / 3;"

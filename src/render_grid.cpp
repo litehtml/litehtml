@@ -67,11 +67,20 @@ namespace litehtml
         pixel_t gap_before(const std::vector<track_state>& tracks, int index, pixel_t gap)
         {
             if(index <= 0 || index >= static_cast<int>(tracks.size()) ||
-               tracks[static_cast<size_t>(index - 1)].collapsed || tracks[static_cast<size_t>(index)].collapsed)
+               tracks[static_cast<size_t>(index)].collapsed)
             {
                 return 0_px;
             }
-            return gap;
+            // Collapsed tracks take no gutter, but the remaining non-collapsed tracks keep one
+            // gutter between them even when collapsed tracks originally separated them.
+            for(int previous = index - 1; previous >= 0; --previous)
+            {
+                if(!tracks[static_cast<size_t>(previous)].collapsed)
+                {
+                    return gap;
+                }
+            }
+            return 0_px;
         }
 
         pixel_t gap_extent(const std::vector<track_state>& tracks, pixel_t gap)

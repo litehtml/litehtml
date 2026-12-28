@@ -1127,7 +1127,8 @@ browsers in complex cases.
 
 The `grid` and `grid-template` shorthands support track lists, named-area strings, and, for
 `grid`, auto-flow forms. `auto-fill`/`auto-fit` support fixed-size repeat patterns, and
-`auto-fit` collapses empty repeated tracks and their gutters. Subgrid has partial
+`auto-fit` collapses empty repeated tracks while keeping gaps and content distribution between
+the remaining non-collapsed tracks. Subgrid has partial
 support for inherited tracks, line names, gaps, and basic descendant contributions on both
 axes. Complex intrinsic sizing, automatic spans, box-edge adjustments, and inherited named
 areas may differ from browsers. Vertical writing modes are not supported; affected subgrid
