@@ -1495,6 +1495,60 @@ int main()
                     "a min-height grid should size its flexible rows against the definite min-height");
     }
     {
+        struct spanning_minimum_case
+        {
+            const char* name;
+            const char* grid_style;
+            const char* item_style;
+            pixel_t     grid_width;
+            pixel_t     item_width;
+        };
+        const spanning_minimum_case cases[] = {
+            {"min-content", "width:min-content;grid-template-columns:1fr 30px", "grid-column:span 2", 30_px, 30_px},
+            {"definite width", "width:30px;grid-template-columns:1fr 30px", "grid-column:span 2", 30_px, 30_px},
+            {"single track", "width:min-content;grid-template-columns:1fr 30px", "grid-column:span 1", 330_px, 300_px},
+            {"non-flexible tracks", "width:min-content;grid-template-columns:auto 30px", "grid-column:span 2", 300_px,
+             300_px},
+            {"max-content", "width:max-content;grid-template-columns:1fr 30px", "grid-column:span 2", 300_px, 300_px},
+            {"gap", "width:min-content;grid-template-columns:1fr 30px;gap:10px", "grid-column:span 2", 40_px, 40_px},
+            {"explicit minimum", "width:min-content;grid-template-columns:1fr 30px",
+             "grid-column:span 2;min-width:80px", 80_px, 80_px},
+            {"explicit width", "width:min-content;grid-template-columns:1fr 30px", "grid-column:span 2;width:80px",
+             80_px, 80_px},
+            {"box offsets", "width:min-content;grid-template-columns:1fr 30px",
+             "grid-column:span 2;padding:10px;margin:5px", 30_px, 0_px},
+            {"minimum and offsets", "width:min-content;grid-template-columns:1fr 30px",
+             "grid-column:span 2;min-width:80px;padding:10px;margin:5px", 110_px, 80_px},
+            {"border-box minimum", "width:min-content;grid-template-columns:1fr 30px",
+             "grid-column:span 2;min-width:80px;box-sizing:border-box;padding:10px;margin:5px", 90_px, 60_px},
+            {"intrinsic track minimum", "width:min-content;grid-template-columns:minmax(min-content,1fr) 30px",
+             "grid-column:span 2", 300_px, 300_px},
+            {"intrinsic item minimum", "width:min-content;grid-template-columns:1fr 30px",
+             "grid-column:span 2;min-width:min-content", 300_px, 300_px},
+            {"percentage width", "width:min-content;grid-template-columns:1fr 30px",
+             "grid-column:span 2;width:50%", 30_px, 15_px},
+            {"percentage minimum", "width:min-content;grid-template-columns:1fr 30px",
+             "grid-column:span 2;min-width:200%", 30_px, 60_px},
+            {"calculated minimum", "width:min-content;grid-template-columns:1fr 30px",
+             "grid-column:span 2;min-width:calc(80px + 50%)", 80_px, 120_px},
+        };
+        for(const auto& test : cases)
+        {
+            const auto doc = document::createFromString(
+                std::string("<style>body{margin:0}#grid{display:grid;") + test.grid_style + "}#item{" +
+                    test.item_style + "}#filler{width:300px;height:50px}</style>"
+                                      "<div id='grid'><div id='item'><div id='filler'></div></div></div>",
+                &container);
+            doc->render(800);
+            const auto grid   = doc->root()->select_one("#grid");
+            const auto item   = doc->root()->select_one("#item");
+            const auto filler = doc->root()->select_one("#filler");
+            ok &= check(grid && item && filler && grid->get_placement().width == test.grid_width &&
+                            item->get_placement().width == test.item_width && filler->get_placement().width == 300_px,
+                        std::string("spanning flexible grid minimum: ") + test.name);
+        }
+    }
+    {
         const std::string summary = "XXXX XXXX XXXX XXXX XXXX XXXX XXXX XXXX";
         const auto        fixed_doc = document::createFromString(
             "<style>body{margin:0}.grid{display:grid;width:300px;grid-template-columns:1fr max-content;"

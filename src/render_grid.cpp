@@ -244,6 +244,33 @@ namespace litehtml
             }
         }
 
+        void add_column_minimum(std::vector<track_state>& tracks, int first, int last,
+                                const std::shared_ptr<render_item>& item, pixel_t gap, pixel_t available, bool definite)
+        {
+            const auto  intrinsic = item->get_intrinsic_min_size().width;
+            const auto& min_width = item->css().get_min_width();
+            const auto& width     = item->css().get_width();
+            if(last - first <= 1 || !spans_flexible_track(tracks, first, last) ||
+               (!width.is_auto_or_none() && !width.has_percentage()))
+            {
+                add_contribution(tracks, first, last, intrinsic, gap, available, definite);
+                return;
+            }
+
+            // A multi-track item crossing a flexible track has a zero automatic minimum. Its outer
+            // offsets and explicit minimum still contribute, while intrinsic track minimums use content.
+            auto minimum = item->content_offset_width();
+            if(!min_width.is_auto_or_none())
+            {
+                const auto value = min_width.is_intrinsic_sizing()
+                                       ? item->resolve_intrinsic_width(min_width, available)
+                                       : min_width.calc_percent(min_width.has_percentage() ? 0_px : available);
+                minimum = std::max(value, item->box_sizing_width()) + item->render_offset_width();
+            }
+            add_contribution(tracks, first, last, minimum, gap, available, definite);
+            add_contribution(tracks, first, last, intrinsic, gap, available, definite, false, false, true);
+        }
+
         void add_max_contribution(std::vector<track_state>& tracks, int first, int last, pixel_t contribution,
                                   pixel_t gap, pixel_t available, bool definite, bool max_content_only)
         {
@@ -632,12 +659,10 @@ namespace litehtml
             {
                 int first = areas[index].column_start - bounds.column_start;
                 int last  = areas[index].column_end - bounds.column_start;
-                add_contribution(min_tracks, first, last, children[index]->get_intrinsic_min_size().width, gap, 0_px,
-                                 false);
+                add_column_minimum(min_tracks, first, last, children[index], gap, 0_px, false);
                 add_contribution(min_tracks, first, last, children[index]->get_intrinsic_max_size().width, gap, 0_px,
                                  false, true);
-                add_contribution(max_tracks, first, last, children[index]->get_intrinsic_min_size().width, gap, 0_px,
-                                 false);
+                add_column_minimum(max_tracks, first, last, children[index], gap, 0_px, false);
                 add_contribution(max_tracks, first, last, children[index]->get_intrinsic_max_size().width, gap, 0_px,
                                  false, false, true);
             }
@@ -926,8 +951,7 @@ namespace litehtml
         {
             int first = contribution.first;
             int last  = contribution.last;
-            add_contribution(columns, first, last, contribution.item->get_intrinsic_min_size().width, column_gap, width,
-                             true);
+            add_column_minimum(columns, first, last, contribution.item, column_gap, width, true);
             add_contribution(columns, first, last, contribution.item->get_intrinsic_max_size().width, column_gap, width,
                              true, true);
         }
