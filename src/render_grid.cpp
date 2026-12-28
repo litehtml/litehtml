@@ -1073,7 +1073,14 @@ namespace litehtml
                     &measure_ctx);
                 automatic_minimum = children[index]->height();
             }
-            children[index]->render(0_px, 0_px, self_size.new_width(area_width), fmt_ctx);
+            auto measure_size = self_size.new_width(area_width);
+            if(children[index]->src_el()->is_replaced() && children[index]->css().get_height().has_percentage())
+            {
+                // The grid area is not sized yet; its percentage height must not use the grid's height.
+                measure_size.height.type       = containing_block_context::cbc_value_type_auto;
+                measure_size.height_indefinite = true;
+            }
+            children[index]->render(0_px, 0_px, measure_size, fmt_ctx);
             if(!subgrid_rows)
             {
                 add_row_item(children[index], areas[index].row_start - bounds.row_start,

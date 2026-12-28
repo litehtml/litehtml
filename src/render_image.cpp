@@ -208,7 +208,10 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
         stretchable_control && height_is_auto &&
         (containing_block_size.size_mode & containing_block_context::size_mode_exact_height) != 0;
     const auto& height_base = containing_block_size.height_for_percentages(doc->mode());
-    const auto  px_length   = [&](const css_length& len, pixel_t base) {
+    const bool  height_base_definite =
+        height_base.type != containing_block_context::cbc_value_type_auto ||
+        is_one_of(css().get_position(), element_position_absolute, element_position_fixed);
+    const auto px_length = [&](const css_length& len, pixel_t base) {
         return doc->to_pixels(len, css().get_font_metrics(), base);
     };
     const auto clamp_width = [&](pixel_t value) {
@@ -223,12 +226,12 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
         return value;
     };
     const auto clamp_height = [&](pixel_t value) {
-        if(!max_height.is_predefined())
+        if(!max_height.is_predefined() && (!max_height.has_percentage() || height_base_definite))
         {
             value =
                 std::min(value, std::max(0_px, calc_max_height(sz.height, containing_block_size.height) - bs_height));
         }
-        if(!min_height.is_predefined())
+        if(!min_height.is_predefined() && (!min_height.has_percentage() || height_base_definite))
         {
             value = std::max(value, std::max(0_px, px_length(min_height, height_base.value) - bs_height));
         }

@@ -9,6 +9,15 @@
 
 namespace
 {
+    class grid_image_container : public grid_test_container
+    {
+      public:
+        void get_image_size(litehtml::uint_ptr, litehtml::size& size) override
+        {
+            size = {100, 100};
+        }
+    };
+
     bool check(bool condition, const std::string& message)
     {
         if(!condition)
@@ -1935,6 +1944,60 @@ int main()
                         block_abs->get_placement().y == 40_px && block_abs->get_placement().width == 40_px &&
                         block_abs->get_placement().height == 40_px,
                     "RTL grid descendants should shrink-to-fit against their grid area from the content right edge");
+    }
+    {
+        struct image_grid_case
+        {
+            const char* name;
+            const char* flex_height;
+            const char* grid_height;
+            const char* rows;
+            const char* image_style;
+            pixel_t     expected_grid_height;
+            pixel_t     expected_image_size;
+            pixel_t     expected_second_row;
+        };
+        const image_grid_case cases[] = {
+            {"equal fractions", "height:200px", "height:100%", "1fr 1fr", "height:100%", 200_px, 100_px, 100_px},
+            {"unequal fractions", "height:400px", "height:100%", "1fr 3fr", "height:100%", 400_px, 100_px, 100_px},
+            {"fixed row", "height:200px", "height:100%", "60px 1fr", "height:100%", 200_px, 60_px, 60_px},
+            {"half height", "height:200px", "height:100%", "1fr 1fr", "height:50%", 200_px, 50_px, 100_px},
+            {"explicit height", "height:200px", "height:100%", "1fr 1fr", "height:40px", 200_px, 40_px, 100_px},
+            {"minimum height", "height:200px", "height:100%", "1fr 1fr", "height:100%;min-height:120px", 200_px,
+             120_px, 120_px},
+            {"maximum height", "height:200px", "height:100%", "1fr 1fr", "height:100%;max-height:60px", 200_px,
+             60_px, 100_px},
+            {"percentage maximum", "height:200px", "height:100%", "1fr 3fr", "height:100%;max-height:30%", 200_px,
+             30_px, 100_px},
+            {"percentage minimum", "height:200px", "height:100%", "1fr 1fr", "height:100%;min-height:75%", 200_px,
+             100_px, 100_px},
+            {"explicit width", "height:200px", "height:100%", "1fr 3fr", "height:100%;width:50px", 200_px, 50_px,
+             50_px},
+            {"padding", "height:200px", "height:100%", "1fr 3fr", "height:100%;padding:10px", 200_px, 120_px,
+             120_px},
+            {"indefinite grid", "", "", "1fr 1fr", "height:100%", 200_px, 100_px, 100_px},
+        };
+        grid_image_container image_container;
+        for(const auto& test : cases)
+        {
+            const std::string html =
+                "<!DOCTYPE html><style>body{margin:0}.flex{display:flex;flex-direction:column;width:100px;" +
+                std::string(test.flex_height) + "}.grid{display:grid;" + test.grid_height +
+                ";grid-template-rows:" + test.rows + "}img{" + test.image_style +
+                "}.marker{grid-row:2;height:1px}</style>"
+                "<div class='flex'><div class='grid' id='grid'><img id='image' src='test.png'>"
+                "<div class='marker' id='marker'></div></div></div>";
+            const auto doc = document::createFromString(html, &image_container);
+            doc->render(800);
+            const auto grid   = doc->root()->select_one("#grid");
+            const auto image  = doc->root()->select_one("#image");
+            const auto marker = doc->root()->select_one("#marker");
+            ok &= check(grid && image && marker && grid->get_placement().height == test.expected_grid_height &&
+                            image->get_placement().width == test.expected_image_size &&
+                            image->get_placement().height == test.expected_image_size &&
+                            marker->get_placement().y == test.expected_second_row,
+                        std::string("percentage-height image grid sizing: ") + test.name);
+        }
     }
     {
         const auto bom_doc = document::createFromString(
