@@ -468,6 +468,14 @@ int main()
         ok                        &= check(text == "a\nb", "root inner text is wrong: " + text);
     }
 
+    // A leading UTF-8 BOM is an encoding marker, not document text.
+    {
+        inner_test_container container;
+        const auto           doc  = make_document(container, "\xEF\xBB\xBF<!DOCTYPE html><p id=\"t\">a</p>");
+        const auto           text = doc->root()->get_inner_text();
+        ok                       &= check(text == "a", "UTF-8 BOM became document text: " + text);
+    }
+
     if(ok)
     {
         std::cout << "All inner tests passed\n";

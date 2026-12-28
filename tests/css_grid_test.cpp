@@ -1882,5 +1882,22 @@ int main()
                         block_abs->get_placement().height == 40_px,
                     "RTL grid descendants should shrink-to-fit against their grid area from the content right edge");
     }
+    {
+        const auto bom_doc = document::createFromString(
+            "\xEF\xBB\xBF<!DOCTYPE html><style>body{margin:0}"
+            ".flex{display:flex;flex-direction:column;min-height:100px;width:100px}"
+            ".grid{display:grid;flex:1;background:red}.item{background:green}</style>"
+            "<div class='flex' id='flex'><div class='grid' id='grid'><div class='item' id='item'></div>"
+            "</div></div>",
+            &container);
+        bom_doc->render(800);
+        const auto flex = bom_doc->root()->select_one("#flex");
+        const auto grid = bom_doc->root()->select_one("#grid");
+        const auto item = bom_doc->root()->select_one("#item");
+        ok &= check(flex && grid && item && flex->get_placement().y == 0_px &&
+                        flex->get_placement().height == 100_px && grid->get_placement().height == 100_px &&
+                        item->get_placement().width == 100_px && item->get_placement().height == 100_px,
+                    "a UTF-8 BOM must not offset a grid flex item and the grid must fill its 100px flex area");
+    }
     return ok ? 0 : 1;
 }

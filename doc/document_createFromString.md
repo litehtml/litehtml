@@ -22,6 +22,7 @@ documents (quirks mode applies its own built-in quirks stylesheet without modify
 
 **BOM encoding** is the encoding suggested by the byte-order-mark (BOM). Can be UTF-8, UTF-16LE, or	UTF-16BE.
     Cannot be UTF-32 because it is not a valid HTML encoding. See bom_sniff.
+    The BOM bytes themselves are consumed as an encoding marker before parsing and do not become document content.
 
 **meta encoding** is an HTML encoding suggested by a valid <meta> charset tag.
 

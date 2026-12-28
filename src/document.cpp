@@ -487,6 +487,18 @@ namespace litehtml
         return encoding::null;
     }
 
+    void assign_source(std::string& text, const estring& source, encoding source_encoding)
+    {
+        if(source_encoding == encoding::utf_8)
+        {
+            const size_t bom_size = bom_sniff(source) == encoding::utf_8 ? 3 : 0;
+            text.assign(source, bom_size, std::string::npos);
+            return;
+        }
+        text.clear();
+        decode(source, source_encoding, text);
+    }
+
     // substitute for gumbo_parse that handles encodings
     GumboOutput* document::parse_html(estring str)
     {
@@ -494,13 +506,7 @@ namespace litehtml
         encoding_sniffing_algorithm(str);
         // cannot store output in local variable because gumbo keeps pointers into it,
         // which will be accessed later in gumbo_tag_from_original_text
-        if(str.encoding == encoding::utf_8)
-        {
-            m_text = str;
-        } else
-        {
-            decode(str, str.encoding, m_text);
-        }
+        assign_source(m_text, str, str.encoding);
 
         // Gumbo does not support callbacks on node creation, so we cannot change encoding while parsing.
         // Instead, we parse entire file and then handle <meta> tags.
@@ -525,15 +531,7 @@ namespace litehtml
             {
                 // ...reparse with the new encoding.
                 gumbo_destroy_output(&kGumboDefaultOptions, output);
-                m_text.clear();
-
-                if(new_encoding == encoding::utf_8)
-                {
-                    m_text = str;
-                } else
-                {
-                    decode(str, new_encoding, m_text);
-                }
+                assign_source(m_text, str, new_encoding);
                 output = gumbo_parse_with_options(&kGumboDefaultOptions, m_text.data(), m_text.size());
             }
         }
