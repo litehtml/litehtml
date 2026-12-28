@@ -1341,6 +1341,15 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         const pixel_t free_space = grid_static_rect.height - margin_box_height;
         return el_static_y + alignment_offset(grid_align_vertical, free_space, false, grid_rtl, item_rtl);
     };
+    // CSS Box Alignment for an absolutely positioned grid child: `normal`/`stretch` fill the
+    // inset-modified containing block, any other alignment shrink-wraps an auto size and aligns
+    // the margin box inside it (`baseline` maps to the start edge, `last baseline` to the end).
+    const auto stretches_axis = [](flex_align_items align) {
+        const auto value = static_cast<flex_align_items>(static_cast<int>(align) & 0xFF);
+        return is_one_of(value, flex_align_items_normal, flex_align_items_stretch, flex_align_items_auto);
+    };
+    const bool grid_block_inset_alignment  = grid_child && !stretches_axis(grid_align_vertical);
+    const bool grid_inline_inset_alignment = grid_child && !stretches_axis(grid_align_horizontal);
 
     const auto& padding             = el->css().get_padding();
     const auto& margins             = el->css().get_margins();
@@ -1505,12 +1514,14 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         }
         bottom = css_bottom.calc_percent(containing_block_size.height);
         top    = css_top.calc_percent(containing_block_size.height);
+        pixel_t inset_free_height   = 0_px;
+        bool    align_inset_height  = false;
         if(el->src_el()->is_replaced())
         {
             height = el->height() - el->content_offset_height();
-            pixel_t reminded =
+            inset_free_height =
                 (containing_block_size.height.value - top - bottom) - height - el->content_offset_height();
-            if(reminded > 0_px)
+            if(inset_free_height > 0_px)
             {
                 int divider = 0;
                 if(el->css().get_margins().top.is_predefined())
@@ -1525,15 +1536,40 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
                 {
                     if(el->css().get_margins().top.is_predefined())
                     {
-                        el->m_margins.top = reminded / pixel_t(divider);
+                        el->m_margins.top = inset_free_height / pixel_t(divider);
                     }
                     if(el->css().get_margins().bottom.is_predefined())
                     {
-                        el->m_margins.bottom = reminded / pixel_t(divider);
+                        el->m_margins.bottom = inset_free_height / pixel_t(divider);
                     }
+                } else if(grid_block_inset_alignment)
+                {
+                    align_inset_height = true;
                 }
             }
             height += el->content_offset_height();
+        } else if(grid_block_inset_alignment)
+        {
+            height            = el->height();
+            inset_free_height = (containing_block_size.height.value - top - bottom) - height;
+            const bool top_auto    = el->css().get_margins().top.is_predefined();
+            const bool bottom_auto = el->css().get_margins().bottom.is_predefined();
+            if(top_auto && bottom_auto)
+            {
+                el->m_margins.top = el->m_margins.bottom = inset_free_height / 2_px;
+                height += inset_free_height;
+            } else if(top_auto)
+            {
+                el->m_margins.top = inset_free_height;
+                height += inset_free_height;
+            } else if(bottom_auto)
+            {
+                el->m_margins.bottom = inset_free_height;
+                height += inset_free_height;
+            } else
+            {
+                align_inset_height = true;
+            }
         } else
         {
             height = containing_block_size.height.value - top - bottom;
@@ -1571,6 +1607,10 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
                 }
                 height += el->content_offset_height();
             }
+        }
+        if(align_inset_height)
+        {
+            top += alignment_offset(grid_align_vertical, inset_free_height, false, grid_rtl, item_rtl);
         }
     } else if(!css_top.is_predefined() && css_bottom.is_predefined() && !el_height.is_predefined())
     {
@@ -1626,6 +1666,11 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             {
                 el->m_margins.bottom  = remained;
                 height               += el->m_margins.bottom;
+            }
+            if(grid_block_inset_alignment && !el->css().get_margins().top.is_predefined() &&
+               !el->css().get_margins().bottom.is_predefined())
+            {
+                top += alignment_offset(grid_align_vertical, remained, false, grid_rtl, item_rtl);
             }
         }
     }
@@ -1724,11 +1769,13 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         }
         left  = css_left.calc_percent(containing_block_size.width);
         right = css_right.calc_percent(containing_block_size.width);
+        pixel_t inset_free_width   = 0_px;
+        bool    align_inset_width  = false;
         if(el->src_el()->is_replaced())
         {
             width            = el->width() - el->content_offset_width();
-            pixel_t reminded = (containing_block_size.width.value - left - right) - width - el->content_offset_width();
-            if(reminded != 0_px)
+            inset_free_width = (containing_block_size.width.value - left - right) - width - el->content_offset_width();
+            if(inset_free_width != 0_px)
             {
                 int divider = 0;
                 if(el->css().get_margins().left.is_predefined())
@@ -1743,15 +1790,44 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
                 {
                     if(el->css().get_margins().left.is_predefined())
                     {
-                        el->m_margins.left = reminded / pixel_t(divider);
+                        el->m_margins.left = inset_free_width / pixel_t(divider);
                     }
                     if(el->css().get_margins().right.is_predefined())
                     {
-                        el->m_margins.right = reminded / pixel_t(divider);
+                        el->m_margins.right = inset_free_width / pixel_t(divider);
                     }
+                } else if(grid_inline_inset_alignment)
+                {
+                    align_inset_width = true;
                 }
             }
             width += el->content_offset_width();
+        } else if(grid_inline_inset_alignment)
+        {
+            // `calculate_containing_block_context` treats opposing inline insets as filling the
+            // available width; a non-stretch grid alignment instead shrink-wraps to fit content.
+            const pixel_t available_width = containing_block_size.width.value - left - right;
+            width = std::min(available_width, el->get_intrinsic_max_size().width);
+            width = std::max(width, el->get_intrinsic_min_size().width);
+            inset_free_width = available_width - width;
+            const bool left_auto  = el->css().get_margins().left.is_predefined();
+            const bool right_auto = el->css().get_margins().right.is_predefined();
+            if(left_auto && right_auto)
+            {
+                el->m_margins.left = el->m_margins.right = inset_free_width / 2_px;
+                width += inset_free_width;
+            } else if(left_auto)
+            {
+                el->m_margins.left = inset_free_width;
+                width += inset_free_width;
+            } else if(right_auto)
+            {
+                el->m_margins.right = inset_free_width;
+                width += inset_free_width;
+            } else
+            {
+                align_inset_width = true;
+            }
         } else
         {
             width = containing_block_size.width.value - left - right;
@@ -1794,6 +1870,11 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
            !el->css().get_margins().left.is_predefined() && !el->css().get_margins().right.is_predefined())
         {
             left = containing_block_size.width.value - right - width;
+        }
+        if(align_inset_width)
+        {
+            left = css_left.calc_percent(containing_block_size.width) +
+                   alignment_offset(grid_align_horizontal, inset_free_width, true, grid_rtl, item_rtl);
         }
     } else if(!css_left.is_predefined() && css_right.is_predefined() && !el_width.is_predefined())
     {
@@ -1885,6 +1966,12 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             {
                 left = containing_block_size.width.value - right - width;
             }
+            if(grid_inline_inset_alignment && !el->css().get_margins().left.is_predefined() &&
+               !el->css().get_margins().right.is_predefined())
+            {
+                left = css_left.calc_percent(containing_block_size.width) +
+                       alignment_offset(grid_align_horizontal, remained, true, grid_rtl, item_rtl);
+            }
         }
     }
     el->m_pos.x = left + el->content_offset_left();
@@ -1923,7 +2010,10 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         // An auto height is the content height at the resolved width. The static layout pass may
         // have measured it against the immediate parent's width (or skipped it for table cells),
         // leaving either a stale height or zero.
-        if(el_height.is_predefined() && (css_top.is_predefined() || css_bottom.is_predefined()))
+        const bool auto_inset_block_alignment =
+            grid_block_inset_alignment && !css_top.is_predefined() && !css_bottom.is_predefined();
+        if(el_height.is_predefined() &&
+           (css_top.is_predefined() || css_bottom.is_predefined() || auto_inset_block_alignment))
         {
             const pixel_t rendered_height = el->m_pos.height;
             pos.height                    = rendered_height;
@@ -1941,6 +2031,45 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
             {
                 const pixel_t margin_box_height = rendered_height + el->content_offset_height();
                 pos.y                           = aligned_static_y(margin_box_height) + el->content_offset_top();
+                if(!viewport_fixed)
+                {
+                    pos.y -= el_static_offset_y;
+                }
+            } else if(auto_inset_block_alignment)
+            {
+                const bool top_auto    = el->css().get_margins().top.is_predefined();
+                const bool bottom_auto = el->css().get_margins().bottom.is_predefined();
+                const pixel_t border_padding_height =
+                    el->content_offset_height() - el->m_margins.top - el->m_margins.bottom;
+                pixel_t non_auto_margins = 0_px;
+                if(!top_auto)
+                {
+                    non_auto_margins += el->m_margins.top;
+                }
+                if(!bottom_auto)
+                {
+                    non_auto_margins += el->m_margins.bottom;
+                }
+                const pixel_t margin_box_height = rendered_height + border_padding_height + non_auto_margins;
+                const pixel_t top_inset         = css_top.calc_percent(containing_block_size.height);
+                const pixel_t bottom_inset      = css_bottom.calc_percent(containing_block_size.height);
+                const pixel_t free_space =
+                    (containing_block_size.height.value - top_inset - bottom_inset) - margin_box_height;
+                pixel_t resolved_top = top_inset;
+                if(top_auto && bottom_auto)
+                {
+                    el->m_margins.top = el->m_margins.bottom = free_space / 2_px;
+                } else if(top_auto)
+                {
+                    el->m_margins.top = free_space;
+                } else if(bottom_auto)
+                {
+                    el->m_margins.bottom = free_space;
+                } else
+                {
+                    resolved_top += alignment_offset(grid_align_vertical, free_space, false, grid_rtl, item_rtl);
+                }
+                pos.y = resolved_top + el->content_offset_top();
                 if(!viewport_fixed)
                 {
                     pos.y -= el_static_offset_y;

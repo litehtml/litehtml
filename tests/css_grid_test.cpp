@@ -1862,6 +1862,80 @@ int main()
                     "static grid abspos child block-axis last baseline should align in the content box");
     }
     {
+        const auto inset_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:80px;height:96px}"
+            ".item{position:absolute;top:24px;bottom:0;left:0;width:10px;border:10px solid}"
+            ".content{height:10px}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='baseline' style='align-self:baseline'><div class='content'></div></div>"
+            "<div class='item' id='last' style='align-self:last baseline'><div class='content'></div></div>"
+            "<div class='item' id='center' style='align-self:center'><div class='content'></div></div>"
+            "<div class='item' id='end' style='align-self:end'><div class='content'></div></div>"
+            "<div class='item' id='stretch' style='align-self:stretch'><div class='content'></div></div>"
+            "<div class='item' id='margin-baseline' style='align-self:baseline;margin-top:auto;margin-bottom:auto'>"
+            "<div class='content'></div></div>"
+            "</div>",
+            &container);
+        inset_doc->render(800);
+        const auto baseline        = inset_doc->root()->select_one("#baseline");
+        const auto last            = inset_doc->root()->select_one("#last");
+        const auto center          = inset_doc->root()->select_one("#center");
+        const auto end             = inset_doc->root()->select_one("#end");
+        const auto stretch         = inset_doc->root()->select_one("#stretch");
+        const auto margin_baseline = inset_doc->root()->select_one("#margin-baseline");
+        ok &= check(baseline && last && center && end && stretch && margin_baseline &&
+                        // get_placement() reports the content box; the 10px borders offset it from the border box.
+                        baseline->get_placement().y == 34_px && baseline->get_placement().height == 10_px &&
+                        last->get_placement().y == 76_px && last->get_placement().height == 10_px &&
+                        center->get_placement().y == 55_px && center->get_placement().height == 10_px &&
+                        end->get_placement().y == 76_px && end->get_placement().height == 10_px &&
+                        stretch->get_placement().y == 34_px && stretch->get_placement().height == 52_px &&
+                        margin_baseline->get_placement().y == 55_px &&
+                        margin_baseline->get_placement().height == 10_px,
+                    "abspos grid child must shrink-wrap an auto block size and align in opposing insets");
+    }
+    {
+        const auto explicit_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:80px;height:96px}"
+            ".item{position:absolute;top:24px;bottom:0;left:0;width:10px;height:20px;border:10px solid}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='center' style='align-self:center'></div>"
+            "<div class='item' id='normal'></div>"
+            "</div>",
+            &container);
+        explicit_doc->render(800);
+        const auto center = explicit_doc->root()->select_one("#center");
+        const auto normal = explicit_doc->root()->select_one("#normal");
+        ok &= check(center && normal && center->get_placement().y == 50_px &&
+                        center->get_placement().height == 20_px && normal->get_placement().y == 34_px &&
+                        normal->get_placement().height == 20_px,
+                    "abspos grid child with a definite size should align within opposing insets");
+    }
+    {
+        const auto inline_inset_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;position:relative;width:80px;height:30px}"
+            ".item{position:absolute;left:10px;right:10px;top:0;height:10px}"
+            ".content{width:20px;height:10px}</style>"
+            "<div class='grid'>"
+            "<div class='item' id='center' style='justify-self:center'><div class='content'></div></div>"
+            "<div class='item' id='start' style='justify-self:start'><div class='content'></div></div>"
+            "<div class='item' id='end' style='justify-self:end'><div class='content'></div></div>"
+            "<div class='item' id='stretch' style='justify-self:stretch'><div class='content'></div></div>"
+            "</div>",
+            &container);
+        inline_inset_doc->render(800);
+        const auto center  = inline_inset_doc->root()->select_one("#center");
+        const auto start   = inline_inset_doc->root()->select_one("#start");
+        const auto end     = inline_inset_doc->root()->select_one("#end");
+        const auto stretch = inline_inset_doc->root()->select_one("#stretch");
+        ok &= check(center && start && end && stretch && center->get_placement().x == 30_px &&
+                        center->get_placement().width == 20_px && start->get_placement().x == 10_px &&
+                        start->get_placement().width == 20_px && end->get_placement().x == 50_px &&
+                        end->get_placement().width == 20_px && stretch->get_placement().x == 10_px &&
+                        stretch->get_placement().width == 60_px,
+                    "abspos grid child must shrink-wrap an auto inline size and align in opposing insets");
+    }
+    {
         const auto overflow_doc = document::createFromString(
             "<style>body{margin:0}.grid{display:grid;position:relative;width:2px;height:8px;"
             "grid-template-columns:0px 2px 0px;grid-template-rows:8px;justify-items:center}"

@@ -288,7 +288,11 @@ regardless of `direction`.
 An auto block size is resolved at the box's final inline size. Opposing inline insets
 (`left` and `right`) can therefore change the auto height of an absolutely positioned box; when
 `top` is `auto` and `bottom` is definite, `top` is solved from that final height. When both `top`
-and `bottom` are definite, `height:auto` still fills the remaining block space.
+and `bottom` are definite, `height:auto` fills the remaining block space for a normal or
+`stretch` alignment; a direct child of a grid container with any other `align-self` shrink-wraps
+to its content and is aligned inside the inset-modified containing block (`baseline` maps to the
+start edge, `last baseline` to the end edge). The same rule applies to `justify-self` with
+opposing `left`/`right` insets; auto margins absorb the free space before alignment.
 
 Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-descendant-pr485.htm),
 [fixed-scroll-pr485.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/fixed-scroll-pr485.htm),
@@ -1108,7 +1112,10 @@ these properties to align their static position within the grid's static-positio
 both insets on an axis are `auto`: the rectangle is the resolved grid area when the grid container
 establishes their containing block, and the grid container's content box otherwise. On either
 axis, `baseline` and `last baseline` fall back to the container's start and end edge respectively
-for that static position. Legacy `grid-gap`, `grid-row-gap`, and `grid-column-gap` are accepted as
+for that static position. When both insets on an axis are definite, a non-stretch alignment
+(`center`, `end`, `baseline`, etc.) shrink-wraps an `auto` size and aligns the margin box inside
+the inset-modified containing block, while `normal`/`stretch` fill it; a definite size is also
+aligned inside that block unless auto margins absorb the free space. Legacy `grid-gap`, `grid-row-gap`, and `grid-column-gap` are accepted as
 aliases for `gap`, `row-gap`, and `column-gap`.
 
 Track sizes include lengths, percentages, `auto`, intrinsic keywords, `fr`, `repeat()`
