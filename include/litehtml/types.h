@@ -430,6 +430,8 @@ namespace litehtml
             // The exact height supplied by the parent is a used size, but is not a definite
             // percentage base for descendants (e.g. a flex item with an indefinite flex basis).
             size_mode_indefinite_height = 0x20,
+            // The exact width/height supplied by the parent comes from box-alignment stretch.
+            size_mode_alignment_stretch = 0x40,
         };
 
         struct typed_pixel

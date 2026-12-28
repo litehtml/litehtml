@@ -1115,7 +1115,12 @@ axis, `baseline` and `last baseline` fall back to the container's start and end 
 for that static position. When both insets on an axis are definite, a non-stretch alignment
 (`center`, `end`, `baseline`, etc.) shrink-wraps an `auto` size and aligns the margin box inside
 the inset-modified containing block, while `normal`/`stretch` fill it; a definite size is also
-aligned inside that block unless auto margins absorb the free space. Legacy `grid-gap`, `grid-row-gap`, and `grid-column-gap` are accepted as
+aligned inside that block unless auto margins absorb the free space. For replaced grid items,
+`normal` alignment resolves as `start`; an explicit `stretch` fills the auto-sized axis with the
+grid area. When only one axis is stretched, the other `auto` axis follows the element's aspect
+ratio (natural image ratio or CSS `aspect-ratio`) after clamping the stretched axis; stretching
+both axes fills both and ignores the ratio. Explicit sizes and auto margins prevent stretching.
+Legacy `grid-gap`, `grid-row-gap`, and `grid-column-gap` are accepted as
 aliases for `gap`, `row-gap`, and `column-gap`.
 
 Track sizes include lengths, percentages, `auto`, intrinsic keywords, `fr`, `repeat()`
@@ -1136,6 +1141,14 @@ tests are disabled. Masonry is not supported. Grid baseline and safe/unsafe
 alignment are not implemented. Explicit and implicit grids are limited to 1024 tracks per
 axis; oversized explicit track declarations are ignored, and oversized implicit grids fall
 back to laying items out vertically.
+
+Tests: [grid-alignment-implies-size-change-011.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/alignment/grid-alignment-implies-size-change-011.html),
+[grid-alignment-implies-size-change-013.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/alignment/grid-alignment-implies-size-change-013.html),
+[grid-alignment-implies-size-change-018.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/alignment/grid-alignment-implies-size-change-018.html),
+[grid-alignment-implies-size-change-029.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/alignment/grid-alignment-implies-size-change-029.html),
+[grid-alignment-implies-size-change-031.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/alignment/grid-alignment-implies-size-change-031.html),
+[grid-alignment-implies-size-change-036.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/alignment/grid-alignment-implies-size-change-036.html),
+and `tests/css_grid_test.cpp`.
 
 ---
 

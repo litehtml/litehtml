@@ -202,10 +202,17 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     // The default stylesheet must not stop an auto-sized control from filling the flex line when
     // the layout passes an exact size for the stretched item.
     const bool stretchable_control = !is_one_of(src_el()->get_control_type(), control_type::none, control_type::image);
-    const bool stretch_width = stretchable_control && src_el()->css().get_width().is_auto_or_none() &&
-                               (containing_block_size.size_mode & containing_block_context::size_mode_exact_width) != 0;
+    // Grid alignment can explicitly stretch a replaced element with an intrinsic ratio; only that
+    // layout request should reach the image path, since other layouts also use exact-size modes.
+    const bool grid_stretch =
+        (containing_block_size.size_mode & containing_block_context::size_mode_alignment_stretch) != 0;
+    const bool stretchable_image = grid_stretch && keep_ratio;
+    const bool stretchable       = stretchable_control || stretchable_image;
+    const bool stretch_width =
+        stretchable && src_el()->css().get_width().is_auto_or_none() &&
+        (containing_block_size.size_mode & containing_block_context::size_mode_exact_width) != 0;
     const bool stretch_height =
-        stretchable_control && height_is_auto &&
+        stretchable && height_is_auto &&
         (containing_block_size.size_mode & containing_block_context::size_mode_exact_height) != 0;
     const auto& height_base = containing_block_size.height_for_percentages(doc->mode());
     const bool  height_base_definite =
@@ -302,13 +309,24 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
         m_pos.height = clamp_height(self_size.height.value - bs_height);
     }
 
-    if(stretch_width)
+    if(stretch_width && stretch_height)
+    {
+        m_pos.width  = clamp_width(containing_block_size.width.value - bs_width);
+        m_pos.height = clamp_height(containing_block_size.height.value - bs_height);
+    } else if(stretch_width)
     {
         m_pos.width = clamp_width(containing_block_size.width.value - bs_width);
-    }
-    if(stretch_height)
+        if(stretchable_image && height_is_auto)
+        {
+            m_pos.height = clamp_height(height_from_width(m_pos.width));
+        }
+    } else if(stretch_height)
     {
         m_pos.height = clamp_height(containing_block_size.height.value - bs_height);
+        if(stretchable_image && src_el()->css().get_width().is_auto_or_none())
+        {
+            m_pos.width = clamp_width(width_from_height(m_pos.height));
+        }
     }
 
     m_pos.x += content_offset_left();

@@ -1362,8 +1362,19 @@ namespace litehtml
             {
                 vertical = flex_align_items_stretch;
             }
+            const auto alignment_value = [](flex_align_items align) {
+                return static_cast<flex_align_items>(static_cast<int>(align) & 0xFF);
+            };
+            const bool  replaced       = children[index]->src_el()->is_replaced();
             bool        stretch_width  = is_one_of(horizontal, flex_align_items_normal, flex_align_items_stretch);
             bool        stretch_height = is_one_of(vertical, flex_align_items_normal, flex_align_items_stretch);
+            if(replaced)
+            {
+                // `normal` resolves to start for replaced grid items; only explicit stretch
+                // fills an auto-sized replaced item.
+                stretch_width  = alignment_value(horizontal) == flex_align_items_stretch;
+                stretch_height = alignment_value(vertical) == flex_align_items_stretch;
+            }
             const auto& margins        = children[index]->css().get_margins();
             const bool  auto_left      = margins.left.is_predefined();
             const bool  auto_right     = margins.right.is_predefined();
@@ -1381,7 +1392,7 @@ namespace litehtml
             }
             const bool auto_width = children[index]->css().get_width().is_auto_or_none();
             const bool is_table = is_one_of(children[index]->css().get_display(), display_table, display_inline_table);
-            if(!stretch_width && auto_width && !children[index]->src_el()->is_replaced())
+            if(!stretch_width && auto_width && !replaced)
             {
                 auto natural                = std::min(area_width, children[index]->get_intrinsic_max_size().width);
                 natural                     = std::max(natural, children[index]->get_intrinsic_min_size().width);
@@ -1389,21 +1400,29 @@ namespace litehtml
                                                                  children[index]->box_sizing_width());
                 context.render_width.value  = context.width.value;
                 context.size_mode          |= containing_block_context::size_mode_exact_width;
-            } else if(stretch_width && (is_table || children[index]->src_el()->tag() == _button_) && auto_width &&
-                      !children[index]->src_el()->is_replaced())
+            } else if(stretch_width && (is_table || children[index]->src_el()->tag() == _button_ || replaced) &&
+                      auto_width)
             {
-                // Tables and buttons shrink to fit an auto width, so stretch them explicitly.
+                // Tables, buttons and explicitly stretched replaced items shrink to fit an auto
+                // width, so stretch them explicitly.
                 context.width.value         = std::max(0_px, area_width - children[index]->content_offset_width() +
                                                                  children[index]->box_sizing_width());
                 context.render_width.value  = context.width.value;
                 context.size_mode          |= containing_block_context::size_mode_exact_width;
+                if(replaced)
+                {
+                    context.size_mode |= containing_block_context::size_mode_alignment_stretch;
+                }
             }
-            if((child_subgrid_rows || (stretch_height && children[index]->css().get_height().is_auto_or_none())) &&
-               !children[index]->src_el()->is_replaced())
+            if(child_subgrid_rows || (stretch_height && children[index]->css().get_height().is_auto_or_none()))
             {
                 context.height.value  = std::max(0_px, area_height - children[index]->content_offset_height() +
                                                            children[index]->box_sizing_height());
                 context.size_mode    |= containing_block_context::size_mode_exact_height;
+                if(replaced)
+                {
+                    context.size_mode |= containing_block_context::size_mode_alignment_stretch;
+                }
             }
             set_child_axes(index);
             children[index]->render(left, top, context, fmt_ctx);

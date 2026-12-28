@@ -12,10 +12,18 @@ namespace
     class grid_image_container : public grid_test_container
     {
       public:
+        explicit grid_image_container(litehtml::size image_size = litehtml::size{100, 100}) :
+            m_image_size(image_size)
+        {
+        }
+
         void get_image_size(litehtml::uint_ptr, litehtml::size& size) override
         {
-            size = {100, 100};
+            size = m_image_size;
         }
+
+      private:
+        litehtml::size m_image_size;
     };
 
     bool check(bool condition, const std::string& message)
@@ -2119,6 +2127,105 @@ int main()
                             image->get_placement().height == test.expected_image_size &&
                             marker->get_placement().y == test.expected_second_row,
                         std::string("percentage-height image grid sizing: ") + test.name);
+        }
+    }
+    {
+        struct replaced_stretch_case
+        {
+            const char* name;
+            const char* grid_style;
+            const char* item_style;
+            pixel_t     expected_x;
+            pixel_t     expected_y;
+            pixel_t     expected_width;
+            pixel_t     expected_height;
+        };
+        const replaced_stretch_case cases[] = {
+            {"vertical stretch grows from ratio",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:stretch;justify-items:normal",
+             "", 0_px, 0_px, 200_px, 200_px},
+            {"vertical stretch shrinks from ratio",
+             "grid-template-columns:100px;grid-template-rows:80px;align-items:stretch;justify-items:normal",
+             "", 0_px, 0_px, 80_px, 80_px},
+            {"horizontal stretch grows from ratio",
+             "grid-template-columns:200px;grid-template-rows:100px;align-items:normal;justify-items:stretch",
+             "", 0_px, 0_px, 200_px, 200_px},
+            {"horizontal stretch shrinks from ratio",
+             "grid-template-columns:80px;grid-template-rows:100px;align-items:normal;justify-items:stretch",
+             "", 0_px, 0_px, 80_px, 80_px},
+            {"normal alignment keeps intrinsic size",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:normal;justify-items:normal",
+             "", 0_px, 0_px, 100_px, 100_px},
+            {"both-axis stretch ignores aspect ratio",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:stretch;justify-items:stretch",
+             "", 0_px, 0_px, 100_px, 200_px},
+            {"item-level stretch overrides normal container",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:normal;justify-items:normal",
+             "align-self:stretch", 0_px, 0_px, 200_px, 200_px},
+            {"explicit width prevents horizontal stretch",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:stretch;justify-items:stretch",
+             "width:50px", 0_px, 0_px, 50_px, 200_px},
+            {"max-width clamps stretched width before ratio",
+             "grid-template-columns:200px;grid-template-rows:100px;align-items:normal;justify-items:stretch",
+             "max-width:50px", 0_px, 0_px, 50_px, 50_px},
+            {"max-width clamps ratio-derived width",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:stretch;justify-items:normal",
+             "max-width:50px", 0_px, 0_px, 50_px, 200_px},
+            {"auto margins prevent stretch",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:stretch;justify-items:stretch",
+             "margin:auto", 0_px, 50_px, 100_px, 100_px},
+        };
+        grid_image_container image_container;
+        for(const auto& test : cases)
+        {
+            const std::string html = "<!DOCTYPE html><style>body{margin:0}.grid{display:grid;" +
+                                     std::string(test.grid_style) + "}img{" + test.item_style +
+                                     "}</style><div class='grid' id='grid'><img id='item' src='test.png'></div>";
+            const auto doc = document::createFromString(html, &image_container);
+            doc->render(800);
+            const auto image = doc->root()->select_one("#item");
+            ok &= check(image && image->get_placement().x == test.expected_x &&
+                            image->get_placement().y == test.expected_y &&
+                            image->get_placement().width == test.expected_width &&
+                            image->get_placement().height == test.expected_height,
+                        std::string("grid replaced stretch: ") + test.name);
+        }
+    }
+    {
+        struct replaced_ratio_case
+        {
+            const char* name;
+            const char* grid_style;
+            pixel_t     expected_x;
+            pixel_t     expected_y;
+            pixel_t     expected_width;
+            pixel_t     expected_height;
+        };
+        const replaced_ratio_case cases[] = {
+            {"height stretch follows tall ratio",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:stretch;justify-items:normal",
+             0_px, 0_px, 100_px, 200_px},
+            {"width stretch follows tall ratio",
+             "grid-template-columns:200px;grid-template-rows:100px;align-items:normal;justify-items:stretch",
+             0_px, 0_px, 200_px, 400_px},
+            {"both-axis stretch ignores tall ratio",
+             "grid-template-columns:100px;grid-template-rows:200px;align-items:stretch;justify-items:stretch",
+             0_px, 0_px, 100_px, 200_px},
+        };
+        grid_image_container image_container({25, 50});
+        for(const auto& test : cases)
+        {
+            const std::string html = "<!DOCTYPE html><style>body{margin:0}.grid{display:grid;" +
+                                     std::string(test.grid_style) +
+                                     "}</style><div class='grid' id='grid'><img id='item' src='test.png'></div>";
+            const auto doc = document::createFromString(html, &image_container);
+            doc->render(800);
+            const auto image = doc->root()->select_one("#item");
+            ok &= check(image && image->get_placement().x == test.expected_x &&
+                            image->get_placement().y == test.expected_y &&
+                            image->get_placement().width == test.expected_width &&
+                            image->get_placement().height == test.expected_height,
+                        std::string("grid replaced ratio stretch: ") + test.name);
         }
     }
     {
