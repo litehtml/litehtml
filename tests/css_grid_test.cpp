@@ -1858,5 +1858,29 @@ int main()
                         self_end->get_placement().y == 80_px,
                     "in-flow grid items should honor block-axis self-start and self-end alignment");
     }
+    {
+        const auto rtl_static_doc = document::createFromString(
+            "<style>body{margin:0}"
+            ".grid{position:relative;display:grid;grid-template-columns:10px 33px;width:20px;height:40px;"
+            "direction:rtl;padding-right:8px}"
+            ".item{padding-left:3px}"
+            ".abs{position:absolute;grid-column:2 / 3}"
+            ".content{float:right;width:20px;height:40px}</style>"
+            "<div class='grid'><div class='item'>\n"
+            "  <div class='abs' id='inline'><div class='content'></div><div class='content'></div></div>\n"
+            "</div></div>"
+            "<div class='grid'><div class='item'><div class='abs' id='block'>"
+            "<div class='content'></div><div class='content'></div></div></div></div>",
+            &container);
+        rtl_static_doc->render(800);
+        const auto inline_abs = rtl_static_doc->root()->select_one("#inline");
+        const auto block_abs  = rtl_static_doc->root()->select_one("#block");
+        ok &= check(inline_abs && block_abs && inline_abs->get_placement().x == -20_px &&
+                        inline_abs->get_placement().y == 0_px && inline_abs->get_placement().width == 40_px &&
+                        inline_abs->get_placement().height == 40_px && block_abs->get_placement().x == -20_px &&
+                        block_abs->get_placement().y == 40_px && block_abs->get_placement().width == 40_px &&
+                        block_abs->get_placement().height == 40_px,
+                    "RTL grid descendants should shrink-to-fit against their grid area from the content right edge");
+    }
     return ok ? 0 : 1;
 }

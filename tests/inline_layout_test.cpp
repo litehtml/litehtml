@@ -1183,6 +1183,27 @@ int main()
         }
     }
 
+    // An out-of-flow box in an RTL container with no in-flow lines starts at the content right edge.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#host{position:relative;width:100px;direction:rtl}"
+            ".abs{position:absolute;width:10px;height:10px}</style>"
+            "<div id=host>  <div id=abs class=abs></div>  </div>",
+            &container);
+        doc->render(800);
+        const auto abs  = doc->root()->select_one("#abs");
+        ok             &= check(abs != nullptr, "RTL whitespace-only out-of-flow static position element missing");
+        if(abs)
+        {
+            const auto p  = abs->get_placement();
+            ok           &= check(p.x == 90_px && p.y == 0_px,
+                                  "RTL out-of-flow static position in a whitespace-only inline context uses the content "
+                                  "right edge");
+        }
+    }
+
     // Hyphenated words can wrap after the hyphen without dropping it, and their min-content
     // width is the widest hyphen-delimited piece rather than the whole word. Numeric ranges,
     // non-breaking hyphens, and nowrap/pre remain unbroken.

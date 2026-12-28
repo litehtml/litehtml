@@ -231,6 +231,10 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
             if(!pending.has_line || pending.line_index >= m_line_boxes.size())
             {
                 pending.el->render(0_px, 0_px, child_size, fmt_ctx);
+                if(rtl)
+                {
+                    pending.el->pos().x += child_size.render_width.value - pending.el->width();
+                }
                 continue;
             }
 

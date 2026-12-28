@@ -270,14 +270,19 @@ When the offsets in the inline axis or block axis are `auto`, the box uses its s
 An inline-level box (based on the display value before position blockification) starts at the
 current inline position on the top of its line box, honoring `text-align` and RTL; a block-level
 box starts on the next line. The line box is finalized before the static position is resolved, so
-the static position does not depend on an unfinished line height.
+the static position does not depend on an unfinished line height. In RTL a block-level
+out-of-flow box starts at its block container's content right edge, including when the container
+has no in-flow line boxes.
 
 For an absolutely positioned child of a grid container, when both insets on an axis are `auto`,
 the child's margin box is aligned within the grid's static-position rectangle using `align-self`
 and `justify-self` (falling back to the container's `align-items` and `justify-items`). The
 static-position rectangle is the grid area resolved from the child's grid-placement properties
 when the grid container establishes its containing block, and the grid container's content box
-otherwise. On the inline axis, `left` and `right` align to the physical left and right edges
+otherwise. An absolutely positioned descendant that is not a direct grid child instead uses its
+parent block's content box for its static position, while grid-placement properties still
+establish its containing block; in RTL an all-auto inline size is shrink-to-fit from that static
+right edge. On the inline axis, `left` and `right` align to the physical left and right edges
 regardless of `direction`.
 
 An auto block size is resolved at the box's final inline size. Opposing inline insets
@@ -299,7 +304,8 @@ Tests: [fixed-descendant-pr485.htm](https://github.com/litehtml/litehtml-tests/b
 [css21/containing-block-017.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-017.htm),
 [css21/containing-block-031.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/containing-block-031.htm),
 [css-grid/abspos/grid-abspos-staticpos-align-self-self-end.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/abspos/grid-abspos-staticpos-align-self-self-end.html),
-[css-grid/abspos/grid-abspos-staticpos-justify-self-001.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/abspos/grid-abspos-staticpos-justify-self-001.html).
+[css-grid/abspos/grid-abspos-staticpos-justify-self-001.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/abspos/grid-abspos-staticpos-justify-self-001.html),
+[css-grid/abspos/descendant-static-position-002.html](https://github.com/litehtml/litehtml-tests/blob/main/render/css-grid/abspos/descendant-static-position-002.html).
 
 #### `transform`
 

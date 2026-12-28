@@ -1281,10 +1281,11 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
     auto [el_static_offset_x, el_static_offset_y]  = element_static_offset(el);
     el_static_offset_x                            -= containing_block.x;
     el_static_offset_y                            -= containing_block.y;
-    const pixel_t base_static_x = el->m_pos.x + el_static_offset_x - el->content_offset_left();
-    const pixel_t base_static_y = el->m_pos.y + el_static_offset_y - el->content_offset_top();
-    pixel_t       el_static_x   = base_static_x;
-    pixel_t       el_static_y   = base_static_y;
+    const pixel_t base_static_x       = el->m_pos.x + el_static_offset_x - el->content_offset_left();
+    const pixel_t base_static_y       = el->m_pos.y + el_static_offset_y - el->content_offset_top();
+    const pixel_t static_margin_width = el->width();
+    pixel_t       el_static_x         = base_static_x;
+    pixel_t       el_static_y         = base_static_y;
 
     // A direct position:absolute child of a grid container uses the grid's static-position
     // rectangle for its static position and aligns its margin box within it (CSS Grid 1 §9.2,
@@ -1825,9 +1826,19 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
         {
             el->m_margins.right = 0;
         }
-        left  = el_static_x;
-        width = shrink_to_fit_width(containing_block_size.width.value - left);
-        left  = aligned_static_x(width);
+        if(grid_child || css().get_direction() != css_direction_rtl)
+        {
+            left  = el_static_x;
+            width = shrink_to_fit_width(containing_block_size.width.value - left);
+            left  = aligned_static_x(width);
+        } else
+        {
+            // RTL resolves the all-auto case from the static right edge: shrink-to-fit has the
+            // space from the containing block's left edge to that right edge.
+            const pixel_t static_right = base_static_x + static_margin_width;
+            width                      = shrink_to_fit_width(static_right);
+            left                       = static_right - width;
+        }
     } else
     {
         // If none of the three is 'auto':
