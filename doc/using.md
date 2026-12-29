@@ -429,7 +429,8 @@ clicks, dragging, double click and `select_all_text`; the text cursor is not sho
 Selected text is painted from the `::selection` pseudo-element. Only `color`, `background-color` and `text-decoration`
 apply to `::selection`; other declarations are ignored. Universal rules (`::selection`, `*::selection`) apply to the whole
 document and scoped rules such as `p::selection` apply to the matching subtree. The built-in stylesheet provides a default
-highlight (`background-color: #b4d5ff`), which author rules can override.
+highlight (`background-color: #b4d5ff`), which author rules can override. The selection background spans both the
+selected words and the whitespace between them.
 
 ## Keyboard navigation and focus
 
