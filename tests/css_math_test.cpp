@@ -534,6 +534,65 @@ namespace
                             near(stretched->get_placement().height.value(), 50.0f * 20.0f / 300.0f),
                         "column flex stretch applies the container width and the canvas aspect ratio");
         }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".flex{display:flex;width:200px;height:50px;justify-content:flex-end}"
+                "canvas{flex:0 0 content;min-width:0;border:2px solid teal}</style>"
+                "<div class=flex><canvas id=stretched width=20></canvas>"
+                "<canvas id=ignored width=20 style='width:8px'></canvas>"
+                "<canvas id=fixed-height width=20 style='height:8px'></canvas></div>",
+                &container);
+            doc->render(800);
+            const auto stretched   = doc->root()->select_one("#stretched");
+            const auto ignored     = doc->root()->select_one("#ignored");
+            const auto fixed_height = doc->root()->select_one("#fixed-height");
+            const float expected_width = 46.0f * 20.0f / 150.0f;
+            ok &= check(stretched && near(stretched->get_placement().width.value(), expected_width) &&
+                            near(stretched->get_placement().height.value(), 46.0f),
+                        "row flex stretch transfers the canvas cross height through its aspect ratio");
+            ok &= check(ignored && near(ignored->get_placement().width.value(), expected_width) &&
+                            near(ignored->get_placement().height.value(), 46.0f),
+                        "row flex-basis content ignores a specified CSS width");
+            ok &= check(fixed_height && near(fixed_height->get_placement().width.value(), 8.0f * 20.0f / 150.0f) &&
+                            near(fixed_height->get_placement().height.value(), 8.0f),
+                        "row flex-basis content honors a specified CSS height");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".flex{display:flex;width:200px;height:50px;align-items:flex-start}"
+                ".auto-height{display:flex;width:200px}"
+                "canvas{flex:0 0 content;min-width:0;border:2px solid teal}</style>"
+                "<div class=flex><canvas id=not-stretched width=20></canvas></div>"
+                "<div class=auto-height><canvas id=auto-height width=20></canvas></div>",
+                &container);
+            doc->render(800);
+            const auto not_stretched = doc->root()->select_one("#not-stretched");
+            const auto auto_height   = doc->root()->select_one("#auto-height");
+            ok &= check(not_stretched && not_stretched->get_placement().width == 20_px &&
+                            not_stretched->get_placement().height == 150_px,
+                        "row flex content basis keeps the intrinsic canvas size without stretch");
+            ok &= check(auto_height && auto_height->get_placement().width == 20_px &&
+                            auto_height->get_placement().height == 150_px,
+                        "row flex content basis keeps the intrinsic canvas size in an auto-height container");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".flex{display:flex;width:200px;height:50px}"
+                "canvas{flex:0 0 content;min-width:0;box-sizing:border-box;padding:5px;border:2px solid teal}</style>"
+                "<div class=flex><canvas id=padded width=20></canvas></div>",
+                &container);
+            doc->render(800);
+            const auto padded = doc->root()->select_one("#padded");
+            ok &= check(padded && near(padded->get_placement().width.value(), 36.0f * 20.0f / 150.0f) &&
+                            near(padded->get_placement().height.value(), 36.0f),
+                        "row flex content basis transfers the content height after box offsets");
+        }
         return ok;
     }
 } // namespace

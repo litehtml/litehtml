@@ -1054,7 +1054,10 @@ values (`center`, `start`, `end`, `flex-start`, `flex-end`).
 `content` (including the used `content` value from `auto` when the main-size property
 is `auto`) resolves to the item's max-content size in the main axis, independent of
 the flex container's main size. In column layouts it uses the measured content height
-and ignores a specified `height`.
+and ignores a specified `height`. In row layouts, a replaced item with an explicit
+intrinsic `flex-basis` and `height: auto` stretched in a single-line container transfers
+its definite cross height through its intrinsic aspect ratio to the main size
+(CSS Flexbox 1 §9.2).
 
 Percentage bases use the flex container's inner main size: in column layouts,
 `border-box` container padding and borders are excluded from the height base.

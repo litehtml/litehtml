@@ -371,10 +371,16 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
         {
             auto size = self_size.new_width(item->main_size - item->el->render_offset_width(),
                                             containing_block_context::size_mode_exact_width);
-            if(stretch_to_height && item->can_reuse_layout() &&
-               is_one_of(item->align & 0xFF, flex_align_items_stretch, flex_align_items_normal) &&
-               item->el->css().get_height().is_auto_or_none() && !item->auto_margin_cross_start &&
-               !item->auto_margin_cross_end)
+            if(stretch_to_height && item->is_stretched_replaced_height())
+            {
+                size.height.value =
+                    self_size.height.value - item->el->content_offset_height() + item->el->box_sizing_height();
+                size.size_mode |= containing_block_context::size_mode_exact_height |
+                                  containing_block_context::size_mode_alignment_stretch;
+            } else if(stretch_to_height && item->can_reuse_layout() &&
+                      is_one_of(item->align & 0xFF, flex_align_items_stretch, flex_align_items_normal) &&
+                      item->el->css().get_height().is_auto_or_none() && !item->auto_margin_cross_start &&
+                      !item->auto_margin_cross_end)
             {
                 size.height.value =
                     self_size.height.value - item->el->content_offset_height() + item->el->box_sizing_height();

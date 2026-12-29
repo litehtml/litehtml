@@ -131,6 +131,15 @@ bool litehtml::flex_item::is_stretched_replaced_width() const
            basis.is_predefined() && basis.predef() != flex_basis_auto;
 }
 
+bool litehtml::flex_item::is_stretched_replaced_height() const
+{
+    const auto& basis = el->css().get_flex_basis();
+    // Symmetric to is_stretched_replaced_width() for row containers: a stretched replaced item
+    // with an explicit intrinsic flex-basis transfers its cross height through the intrinsic ratio.
+    return el->src_el()->is_replaced() && el->css().get_height().is_auto_or_none() &&
+           is_stretched_in_single_line() && basis.is_predefined() && basis.predef() != flex_basis_auto;
+}
+
 void litehtml::flex_item::place(flex_line& ln, pixel_t main_pos, const containing_block_context& self_size,
                                 formatting_context* fmt_ctx)
 {
@@ -299,6 +308,40 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
             flex_basis_predefined = true;
         }
     }
+    const bool explicit_intrinsic_basis = flex_basis_predefined && predef != flex_basis_auto;
+
+    std::optional<pixel_t> transferred_base_width;
+    if(explicit_intrinsic_basis && el->src_el()->is_replaced() && el->css().get_height().is_auto_or_none() &&
+       is_stretched_in_single_line() && self_size.height.type != containing_block_context::cbc_value_type_auto &&
+       !self_size.height_indefinite)
+    {
+        // A stretched replaced item has a definite cross height in a single-line container; transfer
+        // it through the intrinsic ratio to get the flex base main size (CSS Flexbox 1 9.2).
+        pixel_t       stretched_content_height = std::max(0_px, self_size.height.value - el->content_offset_height());
+        const auto    doc                      = el->src_el()->get_document();
+        const auto    fm                       = el->css().get_font_metrics();
+        const auto&   min_height               = el->css().get_min_height();
+        const auto&   max_height               = el->css().get_max_height();
+        const pixel_t bs_height                = el->box_sizing_height();
+        if(!max_height.is_predefined() &&
+           (!max_height.has_percentage() || self_size.height.type != containing_block_context::cbc_value_type_auto))
+        {
+            stretched_content_height =
+                std::min(stretched_content_height,
+                         std::max(0_px, doc->to_pixels(max_height, fm, self_size.height.value) - bs_height));
+        }
+        if(!min_height.is_predefined() &&
+           (!min_height.has_percentage() || self_size.height.type != containing_block_context::cbc_value_type_auto))
+        {
+            stretched_content_height =
+                std::max(stretched_content_height,
+                         std::max(0_px, doc->to_pixels(min_height, fm, self_size.height.value) - bs_height));
+        }
+        if(const auto content_width = el->transferred_content_width(stretched_content_height))
+        {
+            transferred_base_width = *content_width + el->content_offset_width();
+        }
+    }
 
     if(flex_basis_predefined)
     {
@@ -316,14 +359,15 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
                         el->render_offset_width();
             break;
         case flex_basis_fit_content:
-            base_size = std::min(el->get_intrinsic_max_size().width, self_size.render_width.value);
+            base_size = std::min(transferred_base_width.value_or(el->get_intrinsic_max_size().width),
+                                 self_size.render_width.value);
             break;
         case flex_basis_content:
         case flex_basis_max_content:
-            base_size = el->get_intrinsic_max_size().width;
+            base_size = transferred_base_width.value_or(el->get_intrinsic_max_size().width);
             break;
         case flex_basis_min_content:
-            base_size = el->get_intrinsic_min_size().width;
+            base_size = transferred_base_width.value_or(el->get_intrinsic_min_size().width);
             break;
         default:
             base_size = min_size;
@@ -396,11 +440,16 @@ void litehtml::flex_item_row_direction::align_stretch(flex_line& ln, const conta
     set_cross_position(ln.cross_start);
     if(el->css().get_height().is_auto_or_none())
     {
+        auto size_mode = containing_block_context::size_mode_exact_width |
+                         containing_block_context::size_mode_exact_height;
+        if(is_stretched_replaced_height())
+        {
+            size_mode |= containing_block_context::size_mode_alignment_stretch;
+        }
         render(el->left(), el->top(),
                self_size.new_width_height(el->pos().width + el->box_sizing_width(),
                                           ln.cross_size - el->content_offset_height() + el->box_sizing_height(),
-                                          containing_block_context::size_mode_exact_width |
-                                              containing_block_context::size_mode_exact_height),
+                                          size_mode),
                fmt_ctx);
         apply_main_auto_margins();
     }

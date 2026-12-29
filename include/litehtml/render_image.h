@@ -20,6 +20,8 @@ namespace litehtml
         {
         }
 
+        std::optional<pixel_t> transferred_content_width(pixel_t content_height) const override;
+
         std::shared_ptr<render_item> clone() override
         {
             return std::make_shared<render_item_image>(src_el());
