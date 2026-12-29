@@ -71,6 +71,7 @@ set(SOURCE_LITEHTML
 	src/el_body.cpp
 	src/el_break.cpp
 	src/el_button.cpp
+	src/el_canvas.cpp
 	src/el_cdata.cpp
 	src/el_comment.cpp
 	src/el_details.cpp
@@ -162,6 +163,7 @@ set(HEADER_LITEHTML
 	include/litehtml/el_body.h
 	include/litehtml/el_break.h
 	include/litehtml/el_button.h
+	include/litehtml/el_canvas.h
 	include/litehtml/el_cdata.h
 	include/litehtml/el_comment.h
 	include/litehtml/el_details.h

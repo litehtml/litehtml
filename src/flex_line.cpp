@@ -494,6 +494,10 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
             {
                 size_mode |= containing_block_context::size_mode_indefinite_height;
             }
+            if(item->is_stretched_replaced_width())
+            {
+                size_mode |= containing_block_context::size_mode_alignment_stretch;
+            }
             item->render(
                 0_px, 0_px,
                 self_size.new_width_height(

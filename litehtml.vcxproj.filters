@@ -50,6 +50,9 @@
     <ClCompile Include="src\el_break.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\el_canvas.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\el_cdata.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -296,6 +299,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include\litehtml\el_break.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include\litehtml\el_canvas.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include\litehtml\el_cdata.h">

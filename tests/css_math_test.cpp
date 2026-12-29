@@ -458,6 +458,84 @@ namespace
                     "repeated inline stylesheets keep the cascade position of their last copy");
         return ok;
     }
+    bool flex_content_basis_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}.flex{display:flex;width:1px}"
+                ".item{flex:0 0 content;min-width:0}.auto{flex:0 0 auto;min-width:0}"
+                ".inner{width:30px;height:10px}</style>"
+                "<div class=flex><div class=item id=content><div class=inner></div></div>"
+                "<div class=auto id=auto><div class=inner></div></div></div>",
+                &container);
+            doc->render(800);
+            const auto content   = doc->root()->select_one("#content");
+            const auto automatic = doc->root()->select_one("#auto");
+            ok &= check(content && automatic && content->get_placement().width == 30_px &&
+                            automatic->get_placement().width == 30_px && automatic->get_placement().x == 30_px,
+                        "row flex-basis content uses max-content instead of the container width");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".flex{display:flex;flex-direction:column;width:100px;height:100px}"
+                ".item{flex:0 0 content;min-height:0;height:0}.inner{height:10px}</style>"
+                "<div class=flex><div class=item id=item><div class=inner></div></div></div>",
+                &container);
+            doc->render(800);
+            const auto item = doc->root()->select_one("#item");
+            ok &= check(item && item->get_placement().height == 10_px,
+                        "column flex-basis content ignores the specified height and uses the content height");
+        }
+        return ok;
+    }
+
+    bool canvas_replaced_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}canvas{display:block}</style>"
+                "<canvas id=default></canvas><canvas id=attrs width=25 height=10></canvas>"
+                "<canvas id=ratio width=25 height=10 style='width:50px;height:auto'></canvas>",
+                &container);
+            doc->render(800);
+            const auto default_canvas = doc->root()->select_one("#default");
+            const auto attrs          = doc->root()->select_one("#attrs");
+            const auto ratio          = doc->root()->select_one("#ratio");
+            ok &= check(default_canvas && default_canvas->is_replaced() &&
+                            default_canvas->get_placement().width == 300_px &&
+                            default_canvas->get_placement().height == 150_px,
+                        "canvas defaults to a 300x150 replaced box");
+            ok &= check(attrs && attrs->get_placement().width == 25_px &&
+                            attrs->get_placement().height == 10_px,
+                        "canvas width and height attributes set the intrinsic size");
+            ok &= check(ratio && ratio->get_placement().width == 50_px &&
+                            ratio->get_placement().height == 20_px,
+                        "a canvas CSS width keeps the intrinsic 25:10 aspect ratio");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}.flex{display:flex;flex-direction:column;width:50px}"
+                "canvas{flex:0 0 content;min-height:0}</style>"
+                "<div class=flex><canvas id=stretched height=20></canvas></div>",
+                &container);
+            doc->render(800);
+            const auto stretched = doc->root()->select_one("#stretched");
+            ok &= check(stretched && near(stretched->get_placement().width.value(), 50) &&
+                            near(stretched->get_placement().height.value(), 50.0f * 20.0f / 300.0f),
+                        "column flex stretch applies the container width and the canvas aspect ratio");
+        }
+        return ok;
+    }
 } // namespace
 
 int main()
@@ -1233,5 +1311,7 @@ int main()
     ok &= image_id_tests();
     ok &= list_style_shorthand_tests();
     ok &= element_dispatch_tests();
+    ok &= flex_content_basis_tests();
+    ok &= canvas_replaced_tests();
     return ok ? 0 : 1;
 }

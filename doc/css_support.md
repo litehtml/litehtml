@@ -20,6 +20,7 @@
   - [Generated content & counters](#generated-content--counters)
   - [UI & misc](#ui--misc)
   - [Inline SVG](#inline-svg)
+  - [HTML `<canvas>`](#html-canvas)
 - [Selectors](#selectors)
   - [Type & universal selectors](#type--universal-selectors)
   - [ID & class selectors](#id--class-selectors)
@@ -1050,6 +1051,11 @@ values (`center`, `start`, `end`, `flex-start`, `flex-end`).
 ✅ Supported — `auto`, `content`, `fit-content`, `min-content`, `max-content`, or
 `<length-percentage>`.
 
+`content` (including the used `content` value from `auto` when the main-size property
+is `auto`) resolves to the item's max-content size in the main axis, independent of
+the flex container's main size. In column layouts it uses the measured content height
+and ignores a specified `height`.
+
 Percentage bases use the flex container's inner main size: in column layouts,
 `border-box` container padding and borders are excluded from the height base.
 An indefinite container height leaves percentage `flex-basis` content-sized,
@@ -1447,6 +1453,19 @@ Tests: `render/svg/` in the test suite — [svg-basic.htm](https://github.com/li
 [svg-current-color-hover.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-current-color-hover.htm),
 [svg-fill.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-fill.htm),
 [svg-fill-hover.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-fill-hover.htm).
+
+---
+
+### HTML `<canvas>`
+
+⚠️ Partial — `<canvas>` is laid out as a replaced element. Its intrinsic size is
+300×150 by default, or the non-negative integer `width`/`height` content attributes.
+CSS `width`, `height`, `min-`/`max-` sizes, `box-sizing`, margins, borders,
+backgrounds, `display` and flex/grid sizing apply like any other replaced box,
+including intrinsic aspect-ratio sizing when one CSS dimension is `auto`. The CSS
+background and border are painted; litehtml does not run scripts or paint canvas bitmap
+contents. Containers that need custom painting can override
+`document_container::create_element`.
 
 ---
 

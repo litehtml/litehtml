@@ -90,6 +90,7 @@ namespace litehtml
         void    place(flex_line& ln, pixel_t main_pos, const containing_block_context& self_size,
                       formatting_context* fmt_ctx);
         bool    is_stretched_in_single_line() const;
+        bool    is_stretched_replaced_width() const;
         pixel_t get_last_baseline(baseline::_baseline_type type) const;
         pixel_t get_first_baseline(baseline::_baseline_type type) const;
 
