@@ -1760,38 +1760,9 @@ namespace litehtml
 
         case _align_items_:
         case _align_self_:
-            parse_align_self(name, value, important);
-            break;
-
         case _justify_items_:
         case _justify_self_:
-            {
-                auto index = css_values(justify_align_items_strings).value_index(ident);
-                if(index.has_value() && (name == _justify_self_ || *index != flex_align_items_auto))
-                {
-                    add_parsed_property(name, property_value(*index, important));
-                } else if(ident == "baseline" && value.size() == 1)
-                {
-                    add_parsed_property(name, property_value(flex_align_items_baseline, important));
-                } else if(value.size() == 2 && value[0].type == IDENT && value[1].type == IDENT)
-                {
-                    const auto first  = value[0].ident();
-                    const auto second = value[1].ident();
-                    if((first == "first" || first == "last") && second == "baseline")
-                    {
-                        add_parsed_property(name, property_value(flex_align_items_baseline |
-                                                                     (first == "first" ? flex_align_items_first
-                                                                                       : flex_align_items_last),
-                                                                 important));
-                    } else if(first == "baseline" && (second == "first" || second == "last"))
-                    {
-                        add_parsed_property(name, property_value(flex_align_items_baseline |
-                                                                     (second == "first" ? flex_align_items_first
-                                                                                        : flex_align_items_last),
-                                                                 important));
-                    }
-                }
-            }
+            parse_align_self(name, value, important);
             break;
 
         case _order_: // <integer>
@@ -3880,14 +3851,18 @@ namespace litehtml
     }
 
     // https://www.w3.org/TR/css-align/#align-self-property
-    // value = auto | normal | stretch |  [ [first | last]? && baseline ]  |  [safe | unsafe]? <self-position>
+    // value = auto | normal | stretch | [ [first | last]? && baseline ] | [safe | unsafe]? <self-position>
     // <self-position> = center | start | end | self-start | self-end | flex-start | flex-end
     // https://www.w3.org/TR/css-align/#align-items-property
     // same as align-self, except auto is not allowed
+    // https://www.w3.org/TR/css-align/#justify-self-property
+    // value = auto | normal | stretch | [ [first | last]? && baseline ] | [safe | unsafe]? [ <self-position> | left | right ]
+    // https://www.w3.org/TR/css-align/#justify-items-property
+    // same as justify-self, except auto is not allowed
     void style::parse_align_self(string_id name, const css_token_vector& tokens, bool important)
     {
-        auto n = tokens.size();
-        if(n > 2)
+        const auto n = tokens.size();
+        if(n == 0 || n > 2)
         {
             return;
         }
@@ -3896,25 +3871,21 @@ namespace litehtml
             return;
         }
 
-        std::string a = tokens[0].ident();
-
-        if(name == _align_items_ && a == "auto")
-        {
-            return;
-        }
+        const bool justify = is_one_of(name, _justify_items_, _justify_self_);
+        const bool items   = is_one_of(name, _align_items_, _justify_items_);
 
         if(n == 1)
         {
-            auto idx = css_values(flex_align_items_strings).value_index(a);
-            if(idx.has_value())
+            const auto idx = justify ? css_values(justify_align_items_strings).value_index(tokens[0].ident())
+                                     : css_values(flex_align_items_strings).value_index(tokens[0].ident());
+            if(idx.has_value() && (!items || *idx != flex_align_items_auto))
             {
                 add_parsed_property(name, property_value(*idx, important));
             }
             return;
         }
 
-        // Otherwise: n == 2
-
+        std::string a = tokens[0].ident();
         std::string b = tokens[1].ident();
 
         if(a == "baseline")
@@ -3923,17 +3894,39 @@ namespace litehtml
         }
         if(b == "baseline" && is_one_of(a, "first", "last"))
         {
-            int idx = flex_align_items_baseline | (a == "first" ? flex_align_items_first : flex_align_items_last);
+            const int idx = flex_align_items_baseline | (a == "first" ? flex_align_items_first : flex_align_items_last);
             add_parsed_property(name, property_value(idx, important));
             return;
         }
 
-        // <overflow-position> <self-position>
-        auto idx = css_values(self_position_strings).value_index(b);
-        if(idx.has_value() && is_one_of(a, "safe", "unsafe"))
+        if(!is_one_of(a, "safe", "unsafe"))
         {
-            int value = *idx | (a == "safe" ? flex_align_items_safe : flex_align_items_unsafe);
-            add_parsed_property(name, property_value(value, important));
+            return;
+        }
+
+        // The enum values match the keyword-table indices, including the four
+        // leading non-self-position entries and left/right only for justify forms.
+        std::optional<int> idx;
+        if(justify)
+        {
+            idx = css_values(justify_align_items_strings).value_index(b);
+            if(idx.has_value() && (*idx < flex_align_items_center || *idx > flex_align_items_right))
+            {
+                idx.reset();
+            }
+        } else
+        {
+            idx = css_values(flex_align_items_strings).value_index(b);
+            if(idx.has_value() && (*idx < flex_align_items_center || *idx > flex_align_items_flex_end))
+            {
+                idx.reset();
+            }
+        }
+
+        if(idx.has_value())
+        {
+            const int flag = a == "safe" ? flex_align_items_safe : flex_align_items_unsafe;
+            add_parsed_property(name, property_value(*idx | flag, important));
         }
     }
 

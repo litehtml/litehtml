@@ -134,7 +134,12 @@ void litehtml::flex_item::place(flex_line& ln, pixel_t main_pos, const containin
     set_main_position(main_pos);
     if(!apply_cross_auto_margins(ln))
     {
-        switch(align & 0xFF)
+        const auto base_align = static_cast<flex_align_items>(static_cast<int>(align) & 0xFF);
+        const auto effective_align =
+            (static_cast<int>(align) & flex_align_items_safe) != 0 && ln.cross_size < get_el_cross_size()
+                ? flex_align_items_start
+                : base_align;
+        switch(effective_align)
         {
         case flex_align_items_baseline:
             align_baseline(ln, self_size, fmt_ctx);

@@ -1033,10 +1033,10 @@ content-position values (`center`, `start`, `end`, `flex-start`, `flex-end`, `le
 
 #### `align-items`
 ✅ Supported — `normal`, `stretch`, `baseline`, `center`, `start`, `end`, `self-start`,
-`self-end`, `flex-start`, `flex-end`.
+`self-end`, `flex-start`, `flex-end`, and `safe`/`unsafe` prefixes on self-position values.
 
 #### `align-self`
-✅ Supported — `auto` + the `align-items` values.
+✅ Supported — `auto` + the `align-items` values, including `safe`/`unsafe` prefixes.
 
 #### `align-content`
 ✅ Supported — `normal`, `flex-start`, `start`, `flex-end`, `end`, `center`, `space-between`,
@@ -1108,8 +1108,10 @@ row/column auto-placement, gaps, and common item and content alignment.
 For grid items, `justify-items` accepts `normal`, `stretch`, `start`, `end`, `self-start`,
 `self-end`, `flex-start`, `flex-end`, `center`, `left`, and `right`; `justify-self` accepts the
 same values plus `auto`, which falls back to the container's `justify-items`. `left` and `right`
-align to the physical edges regardless of `direction`. The block axis uses `align-items` and
-`align-self` (including `self-start` and `self-end`). Absolute children of a grid container use
+align to the physical edges regardless of `direction`. Both also accept `safe`/`unsafe`
+overflow-position prefixes; safe alignment clamps an overflowing item to the grid area's start
+edge. The block axis uses `align-items` and `align-self` (including `self-start` and `self-end`,
+and the same `safe`/`unsafe` prefixes). Absolute children of a grid container use
 these properties to align their static position within the grid's static-position rectangle when
 both insets on an axis are `auto`: the rectangle is the resolved grid area when the grid container
 establishes their containing block, and the grid container's content box otherwise. On either
@@ -1139,8 +1141,8 @@ the remaining non-collapsed tracks. Subgrid has partial
 support for inherited tracks, line names, gaps, and basic descendant contributions on both
 axes. Complex intrinsic sizing, automatic spans, box-edge adjustments, and inherited named
 areas may differ from browsers. Vertical writing modes are not supported; affected subgrid
-tests are disabled. Masonry is not supported. Grid baseline alignment and safe/unsafe item
-alignment are not implemented; `safe`/`unsafe` overflow positions are supported for
+tests are disabled. Masonry is not supported. Grid baseline alignment is not implemented;
+`safe`/`unsafe` overflow positions are supported for item self-alignment and for
 `align-content` and `justify-content`. Explicit and implicit grids are limited to 1024 tracks per
 axis; oversized explicit track declarations are ignored, and oversized implicit grids fall
 back to laying items out vertically.

@@ -2427,5 +2427,102 @@ int main()
         ok           &= check(a && b && a->get_placement().y == 30_px && b->get_placement().y == 50_px,
                               "flex safe align-content should center when free cross space is positive");
     }
+    {
+        const auto check_grid_item = [&](const char* name, const std::string& grid_style,
+                                         const std::string& item_style, pixel_t expected_x, pixel_t expected_y) {
+            const auto doc = document::createFromString(
+                "<!DOCTYPE html><style>body{margin:0}.grid{display:grid;" + grid_style + "}"
+                ".item{" + item_style + "}</style>"
+                "<div class='grid'><div class='item' id='item'></div></div>",
+                &container);
+            doc->render(800);
+            const auto item = doc->root()->select_one("#item");
+            ok &= check(item && item->get_placement().x == expected_x && item->get_placement().y == expected_y,
+                        std::string("grid item overflow alignment: ") + name);
+        };
+        const std::string single = "width:100px;height:100px;grid-template-columns:100px;grid-template-rows:100px;";
+        const std::string second =
+            "width:200px;height:200px;grid-template-columns:100px 100px;grid-template-rows:100px 100px;";
+        check_grid_item("safe center uses center with positive free space",
+                        single + "align-items:safe center;justify-items:safe center", "width:40px;height:40px;", 30_px,
+                        30_px);
+        check_grid_item("safe end uses end with positive free space",
+                        single + "align-items:safe end;justify-items:safe end", "width:40px;height:40px;", 60_px,
+                        60_px);
+        check_grid_item("unsafe center uses center with positive free space",
+                        single + "align-items:unsafe center;justify-items:unsafe center", "width:40px;height:40px;",
+                        30_px, 30_px);
+        check_grid_item("unsafe end uses end with positive free space",
+                        single + "align-items:unsafe end;justify-items:unsafe end", "width:40px;height:40px;", 60_px,
+                        60_px);
+        check_grid_item("default center overflows both start edges",
+                        single + "align-items:center;justify-items:center", "width:120px;height:120px;", -10_px,
+                        -10_px);
+        check_grid_item("unsafe center overflows both start edges",
+                        single + "align-items:unsafe center;justify-items:unsafe center", "width:120px;height:120px;",
+                        -10_px, -10_px);
+        check_grid_item("safe center clamps both axes to the area start",
+                        single + "align-items:safe center;justify-items:safe center", "width:120px;height:120px;", 0_px,
+                        0_px);
+        check_grid_item("unsafe end overflows both start edges",
+                        single + "align-items:unsafe end;justify-items:unsafe end", "width:120px;height:120px;",
+                        -20_px, -20_px);
+        check_grid_item("safe end clamps both axes to the area start",
+                        single + "align-items:safe end;justify-items:safe end", "width:120px;height:120px;", 0_px,
+                        0_px);
+        check_grid_item("safe center clamps to the second track start",
+                        second + "align-items:safe center;justify-items:safe center",
+                        "grid-column:2;grid-row:2;width:120px;height:120px;", 100_px, 100_px);
+        check_grid_item("unsafe center overflows from the second track start",
+                        second + "align-items:unsafe center;justify-items:unsafe center",
+                        "grid-column:2;grid-row:2;width:120px;height:120px;", 90_px, 90_px);
+        check_grid_item("item unsafe center overrides safe end container",
+                        second + "align-items:safe end;justify-items:safe end",
+                        "align-self:unsafe center;justify-self:unsafe center;"
+                        "grid-column:2;grid-row:2;width:120px;height:120px;",
+                        90_px, 90_px);
+        check_grid_item("item unsafe center overrides safe end with positive free space",
+                        single + "align-items:safe end;justify-items:safe end",
+                        "align-self:unsafe center;justify-self:unsafe center;width:40px;height:40px;", 30_px, 30_px);
+        check_grid_item("item safe center clamps overflowing override",
+                        single + "align-items:start;justify-items:start",
+                        "align-self:safe center;justify-self:safe center;width:120px;height:120px;", 0_px, 0_px);
+        check_grid_item("safe center falls back to the RTL inline start",
+                        single + "direction:rtl;align-items:safe center;justify-items:safe center",
+                        "width:120px;height:120px;", -20_px, 0_px);
+        check_grid_item("safe center with auto margins keeps margin alignment",
+                        single + "align-items:safe center;justify-items:safe center",
+                        "width:40px;height:40px;margin-left:auto;margin-top:auto;", 60_px, 60_px);
+    }
+    {
+        const auto check_flex_item = [&](const char* name, const std::string& flex_style,
+                                         const std::string& item_style, pixel_t expected_x, pixel_t expected_y) {
+            const auto doc = document::createFromString(
+                "<!DOCTYPE html><style>body{margin:0}.flex{display:flex;" + flex_style + "}"
+                ".item{" + item_style + "}</style>"
+                "<div class='flex'><div class='item' id='item'></div></div>",
+                &container);
+            doc->render(800);
+            const auto item = doc->root()->select_one("#item");
+            ok &= check(item && item->get_placement().x == expected_x && item->get_placement().y == expected_y,
+                        std::string("flex item overflow alignment: ") + name);
+        };
+        check_flex_item("safe center uses center with positive cross space",
+                        "width:200px;height:100px;align-items:safe center", "width:40px;height:40px;", 0_px, 30_px);
+        check_flex_item("safe center clamps overflowing row cross axis",
+                        "width:200px;height:100px;align-items:safe center", "width:40px;height:150px;", 0_px, 0_px);
+        check_flex_item("unsafe center overflows row cross axis",
+                        "width:200px;height:100px;align-items:unsafe center", "width:40px;height:150px;", 0_px,
+                        -25_px);
+        check_flex_item("safe center clamps overflowing column cross axis",
+                        "flex-direction:column;width:100px;height:200px;align-items:safe center",
+                        "width:150px;height:40px;", 0_px, 0_px);
+        check_flex_item("unsafe center overflows column cross axis",
+                        "flex-direction:column;width:100px;height:200px;align-items:unsafe center",
+                        "width:150px;height:40px;", -25_px, 0_px);
+        check_flex_item("item safe center clamps overflowing override",
+                        "width:200px;height:100px;align-items:flex-start", "align-self:safe center;width:40px;height:150px;",
+                        0_px, 0_px);
+    }
     return ok ? 0 : 1;
 }

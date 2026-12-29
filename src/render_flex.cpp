@@ -48,6 +48,10 @@ namespace
                                             bool reverse, bool logical_reverse, bool self_reverse)
     {
         using namespace litehtml;
+        if((static_cast<int>(align) & flex_align_items_safe) != 0 && free_space < 0_px)
+        {
+            return logical_reverse ? free_space : 0_px;
+        }
         switch(align & 0xFF)
         {
         case flex_align_items_center:

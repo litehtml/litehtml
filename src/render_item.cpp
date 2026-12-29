@@ -1173,6 +1173,10 @@ void litehtml::render_item::render_positioned_children(render_item&             
 litehtml::pixel_t litehtml::render_item::alignment_offset(flex_align_items align, pixel_t free_space,
                                                           bool horizontal_axis, bool container_rtl, bool item_rtl)
 {
+    if((static_cast<int>(align) & flex_align_items_safe) != 0 && free_space < 0_px)
+    {
+        return horizontal_axis && container_rtl ? free_space : 0_px;
+    }
     switch(static_cast<flex_align_items>(static_cast<int>(align) & 0xFF))
     {
     case flex_align_items_center:

@@ -1482,21 +1482,10 @@ namespace litehtml
                 {
                     children[index]->get_margins().right = margin;
                 }
-            } else if(horizontal == flex_align_items_left)
+            } else
             {
-                // Physical left edge: no offset.
-            } else if(horizontal == flex_align_items_right)
-            {
-                children[index]->pos().x += free_width;
-            } else if(horizontal == flex_align_items_center)
-            {
-                children[index]->pos().x += free_width / 2;
-            } else if((is_one_of(horizontal, flex_align_items_self_start, flex_align_items_self_end)
-                           ? (horizontal == flex_align_items_self_start) ==
-                                 (children[index]->css().get_direction() == css_direction_rtl)
-                           : is_one_of(horizontal, flex_align_items_end, flex_align_items_flex_end) != rtl))
-            {
-                children[index]->pos().x += free_width;
+                children[index]->pos().x += alignment_offset(
+                    horizontal, free_width, true, rtl, children[index]->css().get_direction() == css_direction_rtl);
             }
             if(auto_top || auto_bottom)
             {
