@@ -385,13 +385,13 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         pixel_t content_height = self_size.height.type == containing_block_context::cbc_value_type_auto
                                      ? m_pos.height
                                      : self_size.height.value;
-        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
-        {
-            content_height = std::max(content_height, self_size.min_height.value);
-        }
         if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
         {
             content_height = std::min(content_height, self_size.max_height.value);
+        }
+        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+        {
+            content_height = std::max(content_height, self_size.min_height.value);
         }
 
         for(const auto& el : m_children)

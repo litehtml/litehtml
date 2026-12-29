@@ -595,6 +595,114 @@ namespace
         }
         return ok;
     }
+
+    bool min_max_precedence_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".row{display:flex}.row>div{height:10px}"
+            ".ra{flex:1 1 20px;max-width:60px}"
+            ".rb{flex:1 1 20px;min-width:40px;max-width:60px}"
+            ".rc{flex:1 1 40px;min-width:10px;max-width:60px}"
+            "#w58{min-width:58px;max-width:20px}"
+            "#w140{min-width:140px;max-width:20px}"
+            ".col{display:flex;flex-direction:column;float:left;width:10px}"
+            ".ca{flex:1 1 20px;max-height:60px}"
+            ".cb{flex:1 1 20px;min-height:40px;max-height:60px}"
+            ".cc{flex:1 1 40px;min-height:10px;max-height:60px}"
+            "#h58{min-height:58px;max-height:20px}"
+            "#h140{min-height:140px;max-height:20px}"
+            "#rowh{display:flex;width:100px;min-height:30px;max-height:5px}"
+            ".floatw{display:flex;flex-direction:column;float:left;min-width:30px;max-width:5px}"
+            ".blockw{min-width:30px;max-width:5px;height:10px}"
+            ".blockh{min-height:30px;max-height:5px}"
+            ".fixedh{height:10px;min-height:30px;max-height:5px}"
+            ".absflex{display:flex;width:100px;min-height:30px;max-height:5px;align-items:flex-end}"
+            ".absflex>div{position:absolute;width:10px;height:10px}"
+            "</style>"
+            "<div class='row' id='w58'><div class='ra' id='w58a'></div><div class='rb' id='w58b'></div>"
+            "<div class='rc' id='w58c'></div></div>"
+            "<div class='row' id='w140'><div class='ra' id='w140a'></div><div class='rb' id='w140b'></div>"
+            "<div class='rc' id='w140c'></div></div>"
+            "<div class='col' id='h58'><div class='ca' id='h58a'></div><div class='cb' id='h58b'></div>"
+            "<div class='cc' id='h58c'></div></div>"
+            "<div class='col' id='h140'><div class='ca' id='h140a'></div><div class='cb' id='h140b'></div>"
+            "<div class='cc' id='h140c'></div></div>"
+            "<div id='rowh'><div style='height:10px'></div></div>"
+            "<div class='floatw' id='floatw'><div style='width:14px;height:100px'></div></div>"
+            "<div class='blockw' id='blockw'></div>"
+            "<div class='blockh' id='blockh'></div>"
+            "<div class='fixedh' id='fixedh'><div id='fixedhchild' style='height:50%'></div></div>"
+            "<div class='absflex' id='absflex'><div id='absflexchild'></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto w58       = doc->root()->select_one("#w58");
+        const auto w58a      = doc->root()->select_one("#w58a");
+        const auto w58b      = doc->root()->select_one("#w58b");
+        const auto w58c      = doc->root()->select_one("#w58c");
+        const auto w140      = doc->root()->select_one("#w140");
+        const auto w140a     = doc->root()->select_one("#w140a");
+        const auto w140b     = doc->root()->select_one("#w140b");
+        const auto w140c     = doc->root()->select_one("#w140c");
+        const auto h58       = doc->root()->select_one("#h58");
+        const auto h58a      = doc->root()->select_one("#h58a");
+        const auto h58b      = doc->root()->select_one("#h58b");
+        const auto h58c      = doc->root()->select_one("#h58c");
+        const auto h140      = doc->root()->select_one("#h140");
+        const auto h140a     = doc->root()->select_one("#h140a");
+        const auto h140b     = doc->root()->select_one("#h140b");
+        const auto h140c     = doc->root()->select_one("#h140c");
+        const auto rowh      = doc->root()->select_one("#rowh");
+        const auto floatw    = doc->root()->select_one("#floatw");
+        const auto blockw    = doc->root()->select_one("#blockw");
+        const auto blockh    = doc->root()->select_one("#blockh");
+        const auto fixedh    = doc->root()->select_one("#fixedh");
+        const auto fixedhchild = doc->root()->select_one("#fixedhchild");
+        const auto absflex   = doc->root()->select_one("#absflex");
+        const auto absflexchild = doc->root()->select_one("#absflexchild");
+
+        ok &= check(w58 && w58->get_placement().width == 58_px, "row flex min-width wins over max-width");
+        ok &= check(w58a && w58b && w58c && w58a->get_placement().width == 6_px &&
+                        w58b->get_placement().width == 40_px && w58c->get_placement().width == 12_px,
+                    "row flex items distribute against the min-width-clamped container");
+        ok &= check(w140 && w140->get_placement().width == 140_px,
+                    "row flex larger min-width wins over max-width");
+        ok &= check(w140a && w140b && w140c && w140a->get_placement().width == 40_px &&
+                        w140b->get_placement().width == 40_px && w140c->get_placement().width == 60_px,
+                    "row flex items grow inside the min-width-clamped container");
+        ok &= check(rowh && rowh->get_placement().height == 30_px,
+                    "row flex min-height wins over max-height");
+        ok &= check(h58 && h58->get_placement().height == 58_px,
+                    "column flex min-height wins over max-height");
+        ok &= check(h58a && h58b && h58c && h58a->get_placement().height == 6_px &&
+                        h58b->get_placement().height == 40_px && h58c->get_placement().height == 12_px,
+                    "column flex items shrink inside the min-height-clamped container");
+        ok &= check(h140 && h140->get_placement().height == 140_px,
+                    "column flex larger min-height wins over max-height");
+        ok &= check(h140a && h140b && h140c && h140a->get_placement().height == 40_px &&
+                        h140b->get_placement().height == 40_px && h140c->get_placement().height == 60_px,
+                    "column flex items grow inside the min-height-clamped container");
+        ok &= check(floatw && floatw->get_placement().width == 30_px,
+                    "floated column flex min-width wins over max-width");
+        ok &= check(blockw && blockw->get_placement().width == 30_px,
+                    "block min-width wins over max-width");
+        ok &= check(blockh && blockh->get_placement().height == 30_px,
+                    "block min-height wins over max-height");
+        ok &= check(fixedh && fixedh->get_placement().height == 30_px,
+                    "definite block height is clamped to min-height over max-height");
+        ok &= check(fixedhchild && fixedhchild->get_placement().height == 15_px,
+                    "children resolve percentages against the min-height-clamped definite height");
+        ok &= check(absflex && absflex->get_placement().height == 30_px,
+                    "flex min-height wins over max-height for out-of-flow alignment");
+        ok &= check(absflexchild && absflexchild->get_placement().y - absflex->get_placement().y == 20_px,
+                    "out-of-flow flex alignment uses the min-height-clamped container height");
+        return ok;
+    }
 } // namespace
 
 int main()
@@ -1371,6 +1479,7 @@ int main()
     ok &= list_style_shorthand_tests();
     ok &= element_dispatch_tests();
     ok &= flex_content_basis_tests();
+    ok &= min_max_precedence_tests();
     ok &= canvas_replaced_tests();
     return ok ? 0 : 1;
 }

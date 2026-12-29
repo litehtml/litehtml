@@ -334,13 +334,13 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
     {
         const pixel_t box_sizing = box_sizing_height();
         pixel_t       height     = self_size.height.value - box_sizing;
-        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
-        {
-            height = std::max(height, self_size.min_height.value);
-        }
         if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
         {
             height = std::min(height, self_size.max_height.value);
+        }
+        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+        {
+            height = std::max(height, self_size.min_height.value);
         }
         self_size.height.value = height + box_sizing;
     }
@@ -472,15 +472,8 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
             m_pos.height = std::min<pixel_t>(m_pos.height, self_size.max_height);
         }
     };
-    if(css().get_height().is_intrinsic_sizing() || intrinsic_min_height || intrinsic_max_height)
-    {
-        apply_max_height();
-        apply_min_height();
-    } else
-    {
-        apply_min_height();
-        apply_max_height();
-    }
+    apply_max_height();
+    apply_min_height();
 
     if(src_el()->centers_in_flow_content())
     {

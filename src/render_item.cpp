@@ -3577,16 +3577,8 @@ litehtml::containing_block_context litehtml::render_item::calculate_containing_b
                 std::min(ret.render_width.value, ret.max_width.value - auto_width_sizing);
         }
     };
-    if(css().get_width().is_intrinsic_sizing() || css().get_min_width().is_intrinsic_sizing() ||
-       css().get_max_width().is_intrinsic_sizing())
-    {
-        apply_max_width();
-        apply_min_width();
-    } else
-    {
-        apply_min_width();
-        apply_max_width();
-    }
+    apply_max_width();
+    apply_min_width();
 
     // Fix box sizing
     if(ret.width.type != containing_block_context::cbc_value_type_auto)
