@@ -399,6 +399,7 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
         containing_block_context natural_size    = self_size;
         formatting_context       natural_fmt_ctx = *fmt_ctx; // keep the measuring pass from leaving floats behind
         natural_size.width.value = natural_size.render_width.value = self_size.unclamped_render_width;
+        natural_size.size_mode  |= containing_block_context::size_mode_measure_width;
         natural_width = _render_content(x, y, second_pass, natural_size, &natural_fmt_ctx);
         m_margins     = old_margins;
     }

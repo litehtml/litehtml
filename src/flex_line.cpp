@@ -326,11 +326,13 @@ bool litehtml::flex_line::distribute_main_auto_margins(pixel_t free_main_size)
 }
 
 void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, bool is_row_direction,
-                               bool stretch_to_height, const litehtml::containing_block_context& self_size,
+                               bool single_line, bool stretch_to_height,
+                               const litehtml::containing_block_context& self_size,
                                litehtml::formatting_context* fmt_ctx)
 {
     first_baseline.set(0_px, baseline::baseline_type_none);
     last_baseline.set(0_px, baseline::baseline_type_none);
+    intrinsic_cross_size = 0_px;
 
     if(is_row_direction)
     {
@@ -449,6 +451,16 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
         {
             cross_size = max_cross_size;
         }
+        if(single_line)
+        {
+            if(self_size.height.type != containing_block_context::cbc_value_type_auto)
+            {
+                cross_size = self_size.height.value;
+            } else if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+            {
+                cross_size = std::max(cross_size, pixel_t(self_size.min_height));
+            }
+        }
 
         first_baseline.calc(first_baseline_top, first_baseline_bottom);
         last_baseline.calc(last_baseline_top, last_baseline_bottom);
@@ -526,6 +538,27 @@ void litehtml::flex_line::init(pixel_t container_main_size, bool fit_container, 
         if(!max_cross_size.is_default() && cross_size > max_cross_size)
         {
             cross_size = max_cross_size;
+        }
+        if(single_line)
+        {
+            intrinsic_cross_size = cross_size;
+            if(self_size.min_width.type != containing_block_context::cbc_value_type_none)
+            {
+                intrinsic_cross_size = std::max(intrinsic_cross_size, pixel_t(self_size.min_width));
+            }
+            if((self_size.size_mode & containing_block_context::size_mode_measure_width) == 0)
+            {
+                pixel_t cross_width = self_size.render_width;
+                if(self_size.max_width.type != containing_block_context::cbc_value_type_none)
+                {
+                    cross_width = std::min(cross_width, pixel_t(self_size.max_width));
+                }
+                if(self_size.min_width.type != containing_block_context::cbc_value_type_none)
+                {
+                    cross_width = std::max(cross_width, pixel_t(self_size.min_width));
+                }
+                cross_size = cross_width;
+            }
         }
     }
 }

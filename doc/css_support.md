@@ -441,12 +441,16 @@ Tests: [table-1-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/
 `fit-content` | `fit-content(<length-percentage>)`.
 
 When an auto-height flex container has a `min-height`, the min-height determines the cross size
-used by `align-content`/`align-items` and by stretched items, as in a definite height.
+used by `align-content`/`align-items` and by stretched items, as in a definite height. In a
+single-line flex container, the line's cross size is set to the container's definite inner cross
+size or clamped to its computed min/max cross size before alignment, so `align-content:
+flex-start` does not leave the line shorter than `min-height`.
 
 Tests: [floats-min-width-01.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/floats-min-width-01.htm),
 [css21/min-width-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/min-width-001.htm),
 [css21/min-height-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/min-height-001.htm),
-[flex-min-height-align.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex-min-height-align.htm).
+[flex-min-height-align.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex-min-height-align.htm),
+[flex/flexbox-single-line-clamp-3.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-single-line-clamp-3.htm).
 
 #### `max-width`, `max-height`
 ✅ Supported — `none` | `<length-percentage>` | `min-content` | `max-content` |

@@ -801,6 +801,95 @@ namespace
         return ok;
     }
 
+    bool flex_single_line_cross_size_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".row{display:flex;align-content:flex-start;width:200px}"
+            ".min{min-height:80px}.h80{height:80px}.max{max-height:80px}"
+            ".minmax{min-height:80px;max-height:40px}"
+            ".panel{width:50px}.ten{width:10px;height:10px}.tall{width:10px;height:120px}"
+            ".col{display:flex;flex-direction:column;align-content:flex-start;height:20px}"
+            ".colitem{height:10px}.colwidth{width:100px}"
+            ".colmin{width:10px;min-width:100px}.colmax{width:120px;max-width:100px}"
+            ".wrap{display:flex;flex-wrap:wrap;align-content:center;min-height:100px;width:100px}"
+            ".wrap>div{width:100%;height:20px}"
+            "</style>"
+            "<div class='row min' id=min><div class=panel id=min-item><div class=ten></div></div></div>"
+            "<div class='row h80' id=height><div class=panel id=height-item><div class=ten></div></div></div>"
+            "<div class='row max' id=max><div class=panel id=max-item><div class=ten></div></div></div>"
+            "<div class='row max' id=max-tall><div class=panel id=max-tall-item><div class=tall></div></div></div>"
+            "<div class='row minmax' id=minmax><div class=panel id=minmax-item><div class=ten></div></div></div>"
+            "<div class='col colwidth' id=col-width><div class=colitem id=col-width-item></div></div>"
+            "<div class='col colmin' id=col-min><div class=colitem id=col-min-item></div></div>"
+            "<div class='col colmax' id=col-max><div class=colitem id=col-max-item></div></div>"
+            "<div class=col id=col-auto><div class=colitem id=col-auto-item></div></div>"
+            "<div class=wrap id=wrap><div id=wrap-first></div><div id=wrap-second></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto min             = doc->root()->select_one("#min");
+        const auto min_item        = doc->root()->select_one("#min-item");
+        const auto height          = doc->root()->select_one("#height");
+        const auto height_item     = doc->root()->select_one("#height-item");
+        const auto max             = doc->root()->select_one("#max");
+        const auto max_item        = doc->root()->select_one("#max-item");
+        const auto max_tall        = doc->root()->select_one("#max-tall");
+        const auto max_tall_item   = doc->root()->select_one("#max-tall-item");
+        const auto minmax          = doc->root()->select_one("#minmax");
+        const auto minmax_item     = doc->root()->select_one("#minmax-item");
+        const auto col_width       = doc->root()->select_one("#col-width");
+        const auto col_width_item  = doc->root()->select_one("#col-width-item");
+        const auto col_min         = doc->root()->select_one("#col-min");
+        const auto col_min_item    = doc->root()->select_one("#col-min-item");
+        const auto col_max         = doc->root()->select_one("#col-max");
+        const auto col_max_item    = doc->root()->select_one("#col-max-item");
+        const auto col_auto        = doc->root()->select_one("#col-auto");
+        const auto col_auto_item   = doc->root()->select_one("#col-auto-item");
+        const auto wrap            = doc->root()->select_one("#wrap");
+        const auto wrap_first      = doc->root()->select_one("#wrap-first");
+        const auto wrap_second     = doc->root()->select_one("#wrap-second");
+
+        ok &= check(min && min_item && min->get_placement().height == 80_px &&
+                        min_item->get_placement().height == 80_px,
+                    "a single-line row min-height clamps the flex line before align-content");
+        ok &= check(height && height_item && height->get_placement().height == 80_px &&
+                        height_item->get_placement().height == 80_px,
+                    "a definite single-line row cross size fills the flex line with align-content:flex-start");
+        ok &= check(max && max_item && max->get_placement().height == 10_px &&
+                        max_item->get_placement().height == 10_px,
+                    "max-height alone does not raise a single-line flex line");
+        ok &= check(max_tall && max_tall_item && max_tall->get_placement().height == 80_px &&
+                        max_tall_item->get_placement().height == 80_px,
+                    "max-height caps a tall single-line flex line");
+        ok &= check(minmax && minmax_item && minmax->get_placement().height == 80_px &&
+                        minmax_item->get_placement().height == 80_px,
+                    "min-height wins over max-height when clamping a single-line flex line");
+        ok &= check(col_width && col_width_item && col_width->get_placement().width == 100_px &&
+                        col_width_item->get_placement().width == 100_px,
+                    "a single-line column uses the container width as its cross size");
+        ok &= check(col_min && col_min_item && col_min->get_placement().width == 100_px &&
+                        col_min_item->get_placement().width == 100_px,
+                    "a single-line column min-width clamps its line width");
+        ok &= check(col_auto && col_auto_item && col_auto->get_placement().width == 800_px &&
+                        col_auto_item->get_placement().width == 800_px,
+                    "a block-level single-line column stretches to its used width");
+        ok &= check(col_max && col_max_item && col_max->get_placement().width == 100_px &&
+                        col_max_item->get_placement().width == 100_px,
+                    "a single-line column max-width clamps its line width");
+        ok &= check(wrap && wrap_first && wrap_second && wrap->get_placement().height == 100_px &&
+                        wrap_first->get_placement().height == 20_px &&
+                        wrap_first->get_placement().y - wrap->get_placement().y == 30_px &&
+                        wrap_second->get_placement().height == 20_px &&
+                        wrap_second->get_placement().y - wrap->get_placement().y == 50_px,
+                    "multi-line min-height still distributes free space instead of clamping each line");
+        return ok;
+    }
+
     bool flex_nested_intrinsic_transfer_tests()
     {
         using namespace litehtml;
@@ -1805,6 +1894,7 @@ int main()
     ok &= flex_aspect_ratio_content_basis_tests();
     ok &= flex_whitespace_tests();
     ok &= flex_replaced_stretch_tests();
+    ok &= flex_single_line_cross_size_tests();
     ok &= flex_nested_intrinsic_transfer_tests();
     ok &= min_max_precedence_tests();
     ok &= canvas_replaced_tests();

@@ -161,9 +161,10 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
     m_lines = get_lines(self_size, fmt_ctx, is_row_direction, max_main_size ? *max_main_size : container_main_size,
                         main_gap, single_line, second_pass);
 
-    pixel_t    sum_cross_size = 0_px;
-    pixel_t    sum_main_size  = 0_px;
-    pixel_t    ret_width      = 0_px;
+    pixel_t    sum_cross_size  = 0_px;
+    pixel_t    ret_cross_width = 0_px;
+    pixel_t    sum_main_size   = 0_px;
+    pixel_t    ret_width       = 0_px;
     const bool stretch_to_height =
         is_row_direction && single_line &&
         (static_cast<int>(css().get_flex_align_content()) & 0xFF) == flex_align_content_stretch &&
@@ -185,10 +186,11 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         if(max_main_size && ln.main_size + ln.gap_size() > *max_main_size)
         {
             // The line holds more than the max-height: the container is that tall and the items shrink.
-            ln.init(*max_main_size, false, is_row_direction, stretch_to_height, self_size, fmt_ctx);
+            ln.init(*max_main_size, false, is_row_direction, single_line, stretch_to_height, self_size, fmt_ctx);
         } else
         {
-            ln.init(container_main_size, fit_container, is_row_direction, stretch_to_height, self_size, fmt_ctx);
+            ln.init(container_main_size, fit_container, is_row_direction, single_line, stretch_to_height, self_size,
+                    fmt_ctx);
         }
         if(is_row_direction)
         {
@@ -196,6 +198,14 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
             ret_width += std::max(base_size, ln.main_size) + ln.gap_size();
         }
         sum_cross_size += ln.cross_size;
+        if(!is_row_direction)
+        {
+            // An auto-width column reports its item-derived width for best-fit sizing even when
+            // its single-line flex line is stretched to the container's used width.
+            ret_cross_width += single_line && self_size.width.type == containing_block_context::cbc_value_type_auto
+                                   ? ln.intrinsic_cross_size
+                                   : ln.cross_size;
+        }
         sum_main_size   = std::max(sum_main_size, ln.main_size + ln.gap_size());
     }
     if(m_lines.size() > 1)
@@ -222,15 +232,14 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
             free_cross_size = height - sum_cross_size;
         } else if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
         {
-            // An auto cross size is still clamped by min-height before align-content/align-items are
-            // applied, so the space added by min-height has to be distributed over the lines. Otherwise
-            // align-items: center/end inside a min-height flex container behaves like flex-start.
+            // Multi-line auto-height containers distribute min-height as free cross space between
+            // lines. Single-line lines already incorporate the min-height clamp in flex_line::init.
             free_cross_size = std::max(0_px, self_size.min_height.value - sum_cross_size);
         }
     } else
     {
         free_cross_size = self_size.render_width.value - sum_cross_size;
-        ret_width       = sum_cross_size;
+        ret_width       = ret_cross_width;
     }
 
     /////////////////////////////////////////////////////////////////

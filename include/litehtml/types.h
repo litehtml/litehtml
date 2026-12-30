@@ -433,6 +433,8 @@ namespace litehtml
             // The exact width/height supplied by the parent comes from box-alignment stretch
             // (grid or flex).
             size_mode_alignment_stretch = 0x40,
+            // The exact width is an unclamped natural-width probe, not the final used width.
+            size_mode_measure_width = 0x80,
         };
 
         struct typed_pixel
