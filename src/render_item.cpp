@@ -3417,6 +3417,29 @@ litehtml::containing_block_context litehtml::render_item::content_box_for_childr
     return ret;
 }
 
+std::optional<litehtml::pixel_t> litehtml::render_item::transferred_content_width(pixel_t content_height) const
+{
+    const auto& aspect = css().get_aspect_ratio();
+    if(!aspect.has_ratio() || src_el()->is_replaced())
+    {
+        return std::nullopt;
+    }
+    const auto display = css().get_display();
+    if(!is_one_of(display, display_block, display_list_item, display_inline_block, display_flex, display_inline_flex,
+                  display_grid, display_inline_grid))
+    {
+        return std::nullopt;
+    }
+    const float   ratio      = aspect.value();
+    const pixel_t box_width  = box_sizing_width();
+    const pixel_t box_height = box_sizing_height();
+    if(css().get_box_sizing() == box_sizing_border_box)
+    {
+        return std::max(0_px, (content_height + box_height) * ratio - box_width);
+    }
+    return std::max(0_px, content_height * ratio);
+}
+
 litehtml::containing_block_context litehtml::render_item::calculate_containing_block_context(
     const containing_block_context& cb_context) const
 {

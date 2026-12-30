@@ -71,19 +71,11 @@ namespace
             }
             return std::max(0_px, content_width / ratio);
         };
-        const auto width_from_height = [&](pixel_t content_height) -> pixel_t {
-            if(border_box)
-            {
-                return std::max(0_px, (content_height + box_height) * ratio - box_width);
-            }
-            return std::max(0_px, content_height * ratio);
-        };
-
         if(!height_auto && width_auto)
         {
             const pixel_t content_height = std::max(0_px, self_size.height.value - box_height);
-            const pixel_t content_width =
-                clamp_transferred_width(width_from_height(content_height), self_size);
+            const pixel_t content_width   = clamp_transferred_width(
+                item.transferred_content_width(content_height).value_or(0_px), self_size);
             self_size.width.value            = content_width + box_width;
             self_size.width.type             = containing_block_context::cbc_value_type_absolute;
             self_size.render_width           = {content_width, containing_block_context::cbc_value_type_absolute};

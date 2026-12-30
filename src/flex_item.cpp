@@ -309,37 +309,77 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
         }
     }
     const bool explicit_intrinsic_basis = flex_basis_predefined && predef != flex_basis_auto;
+    const bool content_basis =
+        flex_basis_predefined &&
+        (is_one_of(predef, flex_basis_content, flex_basis_max_content, flex_basis_min_content, flex_basis_fit_content) ||
+         (predef == flex_basis_auto && width.is_auto_or_none()));
 
-    std::optional<pixel_t> transferred_base_width;
-    if(explicit_intrinsic_basis && el->src_el()->is_replaced() && el->css().get_height().is_auto_or_none() &&
-       is_stretched_in_single_line() && self_size.height.type != containing_block_context::cbc_value_type_auto &&
-       !self_size.height_indefinite)
-    {
-        // A stretched replaced item has a definite cross height in a single-line container; transfer
-        // it through the intrinsic ratio to get the flex base main size (CSS Flexbox 1 9.2).
-        pixel_t       stretched_content_height = std::max(0_px, self_size.height.value - el->content_offset_height());
-        const auto    doc                      = el->src_el()->get_document();
-        const auto    fm                       = el->css().get_font_metrics();
-        const auto&   min_height               = el->css().get_min_height();
-        const auto&   max_height               = el->css().get_max_height();
-        const pixel_t bs_height                = el->box_sizing_height();
-        if(!max_height.is_predefined() &&
-           (!max_height.has_percentage() || self_size.height.type != containing_block_context::cbc_value_type_auto))
+    const auto& height          = el->css().get_height();
+    const auto& percentage_base = self_size.height_for_percentages(el->src_el()->get_document()->mode());
+    const bool  height_is_auto =
+        height.is_predefined() ||
+        (height.has_percentage() && percentage_base.type == containing_block_context::cbc_value_type_auto);
+    const bool stretched_cross = is_stretched_in_single_line() &&
+                                 self_size.height.type != containing_block_context::cbc_value_type_auto &&
+                                 !self_size.height_indefinite;
+
+    // The preferred cross-axis content height when the cross size is definite: the used CSS height,
+    // or the outer size a single-line container with a definite cross size stretches the item to.
+    // Definite min/max cross sizes clamp it (CSS Sizing 4 4.4).
+    const auto transferred_content_height = [&]() -> std::optional<pixel_t> {
+        std::optional<pixel_t> content_height;
+        if(!height_is_auto)
         {
-            stretched_content_height =
-                std::min(stretched_content_height,
-                         std::max(0_px, doc->to_pixels(max_height, fm, self_size.height.value) - bs_height));
+            content_height = std::max(0_px, el->src_el()->get_document()->to_pixels(
+                                                  height, el->css().get_font_metrics(), percentage_base.value) -
+                                                  el->box_sizing_height());
+        } else if(height.is_auto_or_none() && stretched_cross)
+        {
+            content_height = std::max(0_px, self_size.height.value - el->content_offset_height());
+        }
+        if(!content_height)
+        {
+            return std::nullopt;
+        }
+        const auto    doc        = el->src_el()->get_document();
+        const auto    fm         = el->css().get_font_metrics();
+        const auto&   min_height = el->css().get_min_height();
+        const auto&   max_height = el->css().get_max_height();
+        const pixel_t bs_height  = el->box_sizing_height();
+        const auto    clamp      = [&](const css_length& value) {
+            return std::max(0_px, doc->to_pixels(value, fm, percentage_base.value) - bs_height);
+        };
+        if(!max_height.is_predefined() &&
+           (!max_height.has_percentage() || percentage_base.type != containing_block_context::cbc_value_type_auto))
+        {
+            *content_height = std::min(*content_height, clamp(max_height));
         }
         if(!min_height.is_predefined() &&
-           (!min_height.has_percentage() || self_size.height.type != containing_block_context::cbc_value_type_auto))
+           (!min_height.has_percentage() || percentage_base.type != containing_block_context::cbc_value_type_auto))
         {
-            stretched_content_height =
-                std::max(stretched_content_height,
-                         std::max(0_px, doc->to_pixels(min_height, fm, self_size.height.value) - bs_height));
+            *content_height = std::max(*content_height, clamp(min_height));
         }
-        if(const auto content_width = el->transferred_content_width(stretched_content_height))
+        return content_height;
+    };
+
+    // A stretched replaced item has a definite cross height in a single-line container; transfer it
+    // through the intrinsic ratio to get the flex base main size (CSS Flexbox 1 9.2). A non-replaced
+    // box with a preferred aspect ratio and a definite cross size transfers that size through the
+    // ratio to its content-based main size as well (CSS Sizing 4 4.2); a content-based flex basis
+    // ignores the specified main size, so the transferred size replaces the intrinsic content width.
+    const bool replaced_stretch_transfer =
+        explicit_intrinsic_basis && el->src_el()->is_replaced() && height.is_auto_or_none() && stretched_cross;
+    const bool non_replaced_ratio_transfer =
+        content_basis && !el->src_el()->is_replaced() && el->css().get_aspect_ratio().has_ratio();
+    std::optional<pixel_t> transferred_base_width;
+    if(replaced_stretch_transfer || non_replaced_ratio_transfer)
+    {
+        if(const auto content_height = transferred_content_height())
         {
-            transferred_base_width = *content_width + el->content_offset_width();
+            if(const auto content_width = el->transferred_content_width(*content_height))
+            {
+                transferred_base_width = *content_width + el->content_offset_width();
+            }
         }
     }
 

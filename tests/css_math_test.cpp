@@ -495,6 +495,138 @@ namespace
         return ok;
     }
 
+    bool flex_aspect_ratio_content_basis_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        // CSS Flexbox 9.2 / CSS Sizing 4 4.2: a flex item with a content-based flex basis and a
+        // preferred aspect ratio transfers its definite cross size to the main size.
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".r{display:flex}.c{display:flex;flex-direction:column}"
+                ".item{flex-basis:content;height:100px;aspect-ratio:1/1;min-width:0}"
+                ".width{width:20px}"
+                ".ratio2{aspect-ratio:2/1}"
+                ".col{flex-basis:content;width:100px;aspect-ratio:1/1;min-height:0}"
+                ".colheight{height:20px}"
+                "</style>"
+                "<div class=r><div class=item id=row></div></div>"
+                "<div class=r><div class='item width' id=row-width></div></div>"
+                "<div class=c><div class=col id=col></div></div>"
+                "<div class=c><div class='col colheight' id=col-height></div></div>"
+                "<div class=r><div class='item ratio2' id=row-ratio2></div></div>",
+                &container);
+            doc->render(800);
+            const auto row       = doc->root()->select_one("#row");
+            const auto row_width = doc->root()->select_one("#row-width");
+            const auto col       = doc->root()->select_one("#col");
+            const auto col_h     = doc->root()->select_one("#col-height");
+            const auto ratio2    = doc->root()->select_one("#row-ratio2");
+            ok &= check(row && row->get_placement().width == 100_px && row->get_placement().height == 100_px,
+                        "row flex-basis content transfers a definite height through aspect-ratio");
+            ok &= check(row_width && row_width->get_placement().width == 100_px &&
+                            row_width->get_placement().height == 100_px,
+                        "row flex-basis content ignores a specified width when transferring aspect-ratio");
+            ok &= check(col && col->get_placement().width == 100_px && col->get_placement().height == 100_px,
+                        "column flex-basis content transfers a definite width through aspect-ratio");
+            ok &= check(col_h && col_h->get_placement().width == 100_px && col_h->get_placement().height == 100_px,
+                        "column flex-basis content ignores a specified height when transferring aspect-ratio");
+            ok &= check(ratio2 && ratio2->get_placement().width == 200_px && ratio2->get_placement().height == 100_px,
+                        "row flex-basis content uses the aspect-ratio value for the transferred width");
+        }
+        // The transferred main size replaces the item's content width for every content-based
+        // basis (including the used content of flex-basis: auto with auto width), and applies to
+        // the stretched cross size of a single-line container with a definite height.
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".flex{display:flex;height:100px}"
+                ".item{flex-basis:content;aspect-ratio:1/1;min-width:0}"
+                ".inner{width:200px;height:10px}"
+                ".auto{flex-basis:auto;width:auto}"
+                ".max{flex-basis:max-content}.min{flex-basis:min-content}.fit{flex-basis:fit-content}"
+                "</style>"
+                "<div class=flex><div class=item id=content><div class=inner></div></div></div>"
+                "<div class=flex><div class='item auto' id=auto></div></div>"
+                "<div class=flex><div class='item max' id=max></div></div>"
+                "<div class=flex><div class='item min' id=min></div></div>"
+                "<div class=flex><div class='item fit' id=fit></div></div>",
+                &container);
+            doc->render(800);
+            const auto content      = doc->root()->select_one("#content");
+            const auto automatic    = doc->root()->select_one("#auto");
+            const auto max_content  = doc->root()->select_one("#max");
+            const auto min_content  = doc->root()->select_one("#min");
+            const auto fit_content  = doc->root()->select_one("#fit");
+            ok &= check(content && content->get_placement().width == 100_px &&
+                            content->get_placement().height == 100_px,
+                        "a stretched aspect-ratio item transfers its height over its content width");
+            ok &= check(automatic && automatic->get_placement().width == 100_px &&
+                            automatic->get_placement().height == 100_px,
+                        "flex-basis auto with auto width transfers the stretched cross height");
+            ok &= check(max_content && max_content->get_placement().width == 100_px && min_content &&
+                            min_content->get_placement().width == 100_px && fit_content &&
+                            fit_content->get_placement().width == 100_px,
+                        "intrinsic flex-basis keywords transfer a stretched cross height through aspect-ratio");
+        }
+        // Definite min/max cross sizes clamp the transferred cross size before it is converted,
+        // while main-axis min/max constraints clamp the transferred main size.
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".flex{display:flex}"
+                ".item{flex-basis:content;height:100px;aspect-ratio:1/1;min-width:0}"
+                ".max{max-height:50px}.min{min-height:150px}"
+                ".ratio2{aspect-ratio:2/1;max-width:120px}"
+                ".border{box-sizing:border-box;padding:10px;border:5px solid teal}"
+                ".percent-wrap{height:100px}"
+                "</style>"
+                "<div class=flex><div class='item max' id=max></div></div>"
+                "<div class=flex><div class='item min' id=min></div></div>"
+                "<div class=flex><div class='item ratio2' id=maxw></div></div>"
+                "<div class=flex><div class='item border' id=border></div></div>"
+                "<div class='flex percent-wrap'><div class=item id=pct style='height:50%'></div></div>",
+                &container);
+            doc->render(800);
+            const auto max_h  = doc->root()->select_one("#max");
+            const auto min_h  = doc->root()->select_one("#min");
+            const auto max_w  = doc->root()->select_one("#maxw");
+            const auto border = doc->root()->select_one("#border");
+            const auto pct    = doc->root()->select_one("#pct");
+            ok &= check(max_h && max_h->get_placement().width == 50_px && max_h->get_placement().height == 50_px,
+                        "max-height clamps the cross size transferred through aspect-ratio");
+            ok &= check(min_h && min_h->get_placement().width == 150_px && min_h->get_placement().height == 150_px,
+                        "min-height clamps the cross size transferred through aspect-ratio");
+            ok &= check(max_w && max_w->get_placement().width == 120_px && max_w->get_placement().height == 100_px,
+                        "max-width clamps the main size transferred through aspect-ratio");
+            ok &= check(border && border->get_placement().width == 70_px && border->get_placement().height == 70_px,
+                        "a border-box aspect-ratio transfer uses the content box dimensions");
+            ok &= check(pct && pct->get_placement().width == 50_px && pct->get_placement().height == 50_px,
+                        "a percentage height transfers through aspect-ratio against a definite container");
+        }
+        // An automatic min-width keeps its content min-content size over the transferred size.
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".flex{display:flex}.item{flex-basis:content;height:100px;aspect-ratio:1/1}"
+                ".inner{width:200px;height:10px}"
+                "</style>"
+                "<div class=flex><div class=item id=item><div class=inner></div></div></div>",
+                &container);
+            doc->render(800);
+            const auto item = doc->root()->select_one("#item");
+            ok &= check(item && item->get_placement().width == 200_px && item->get_placement().height == 100_px,
+                        "an automatic min-width keeps its content min-content size over the transferred size");
+        }
+        return ok;
+    }
+
     bool canvas_replaced_tests()
     {
         using namespace litehtml;
@@ -1479,6 +1611,7 @@ int main()
     ok &= list_style_shorthand_tests();
     ok &= element_dispatch_tests();
     ok &= flex_content_basis_tests();
+    ok &= flex_aspect_ratio_content_basis_tests();
     ok &= min_max_precedence_tests();
     ok &= canvas_replaced_tests();
     return ok ? 0 : 1;

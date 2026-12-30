@@ -465,12 +465,17 @@ when the content has one and the fallback ratio before decoding. Degenerate rati
 the natural ratio.
 
 On non-replaced boxes the ratio transfers a definite width to an auto height (or a definite height
-to an auto width), respecting `box-sizing` and min/max constraints. For block and grid boxes with
-`overflow: visible` and `min-height: auto`, the content height is an automatic minimum: a
-ratio-derived height grows to fit taller content before grid alignment and final sizing. An
-explicit `min-height` or non-visible overflow keeps the ratio-derived height.
+to an auto width), respecting `box-sizing` and min/max constraints. In row flex containers a
+content-based `flex-basis` transfers the item's definite cross height — its specified `height`,
+or the stretched `height: auto` of a single-line container with a definite cross size, clamped by
+the item's definite min/max-height — through the ratio to the main size, replacing the content
+width. For block and grid boxes with `overflow: visible` and `min-height: auto`, the content
+height is an automatic minimum: a ratio-derived height grows to fit taller content before grid
+alignment and final sizing. An explicit `min-height` or non-visible overflow keeps the
+ratio-derived height.
 
-Tests: `render/aspect-ratio/` and `tests/reflow_test.cpp` in this repository.
+Tests: `render/aspect-ratio/`, `render/flex/flex-aspect-ratio-01{9,20,21,22}.htm` and
+`tests/reflow_test.cpp` in this repository.
 
 #### `margin` (shorthand), `margin-top/right/bottom/left`
 ✅ Supported — `auto` | `<length-percentage>` (1–4 values).
@@ -1054,10 +1059,16 @@ values (`center`, `start`, `end`, `flex-start`, `flex-end`).
 `content` (including the used `content` value from `auto` when the main-size property
 is `auto`) resolves to the item's max-content size in the main axis, independent of
 the flex container's main size. In column layouts it uses the measured content height
-and ignores a specified `height`. In row layouts, a replaced item with an explicit
-intrinsic `flex-basis` and `height: auto` stretched in a single-line container transfers
-its definite cross height through its intrinsic aspect ratio to the main size
-(CSS Flexbox 1 §9.2).
+and ignores a specified `height`. In row layouts, a definite cross height — a specified
+`height`, or `height: auto` stretched in a single-line container with a definite cross
+size, clamped by the item's definite min/max-height — transfers through the item's
+aspect ratio (the CSS `aspect-ratio` of a non-replaced box or the intrinsic ratio of a
+replaced element) to the main size, replacing the content width; a content-based basis
+also ignores a specified main size (CSS Flexbox 1 §9.2, CSS Sizing 4 §4.2). Tests:
+[flex/flex-aspect-ratio-019.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-019.htm),
+[flex/flex-aspect-ratio-020.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-020.htm),
+[flex/flex-aspect-ratio-021.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-021.htm),
+[flex/flex-aspect-ratio-022.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-022.htm).
 
 Percentage bases use the flex container's inner main size: in column layouts,
 `border-box` container padding and borders are excluded from the height base.
