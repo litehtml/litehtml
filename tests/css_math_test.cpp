@@ -798,6 +798,49 @@ namespace
         ok &= check(row_start && row_start->get_placement().width == 40_px &&
                         row_start->get_placement().height == 20_px,
                     "row flex does not stretch a replaced item with align-self flex-start");
+
+        image_container column_container;
+        const auto      column_doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".column{display:flex;flex-direction:column;width:50px;margin-bottom:2px}</style>"
+            "<div class=column><img id=column-auto src=x></div>"
+            "<div class=column><img id=column-basis src=x style='flex:0 0 20px'></div>"
+            "<div class=column><img id=column-start src=x style='align-self:flex-start'></div>",
+            &column_container);
+        column_doc->render(800);
+
+        const auto column_auto  = column_doc->root()->select_one("#column-auto");
+        const auto column_basis = column_doc->root()->select_one("#column-basis");
+        const auto column_start = column_doc->root()->select_one("#column-start");
+        ok &= check(column_auto && column_auto->get_placement().width == 50_px &&
+                        column_auto->get_placement().height == 25_px,
+                    "column flex stretches a default-basis replaced item and transfers its width through the ratio");
+        ok &= check(column_basis && column_basis->get_placement().width == 50_px &&
+                        column_basis->get_placement().height == 25_px,
+                    "column flex uses the automatic minimum size for a non-auto flex basis");
+        ok &= check(column_start && column_start->get_placement().width == 20_px &&
+                        column_start->get_placement().height == 10_px,
+                    "column flex does not stretch a replaced item with align-self flex-start");
+
+        image_container bordered_container;
+        bordered_container.image_size = {1, 1};
+        const auto bordered_doc       = document::createFromString(
+            "<!doctype html><style>body{margin:0}</style>"
+            "<div style='height:100px;overflow:hidden'>"
+            "<div style='display:flex;flex-direction:column;height:0;width:100px'>"
+            "<img id=bordered img src=x style='border-bottom:99px solid green'>"
+            "<div id=below style='background:red;min-height:100px'></div>"
+            "</div></div>",
+            &bordered_container);
+        bordered_doc->render(800);
+
+        const auto bordered_img = bordered_doc->root()->select_one("#bordered");
+        const auto below        = bordered_doc->root()->select_one("#below");
+        ok &= check(bordered_img && bordered_img->get_placement().width == 100_px &&
+                        bordered_img->get_placement().height == 100_px &&
+                        below && below->get_placement().y == 199_px &&
+                        below->get_placement().height == 100_px,
+                    "a bordered replaced flex item includes its border in the stretched automatic minimum height");
         return ok;
     }
 

@@ -1067,8 +1067,11 @@ content-position values (`center`, `start`, `end`, `flex-start`, `flex-end`, `le
 ✅ Supported — `normal`, `stretch`, `baseline`, `center`, `start`, `end`, `self-start`,
 `self-end`, `flex-start`, `flex-end`, and `safe`/`unsafe` prefixes on self-position values.
 
-In single-line row flex containers, cross-axis stretch applies to replaced flex items with
-an auto height and the default `flex-basis: auto`.
+In single-line flex containers, cross-axis stretch applies to replaced flex items with
+an auto cross size regardless of `flex-basis` (including `auto`, lengths, percentages,
+and intrinsic keywords). The stretched definite cross size participates in the item's
+flex base size and automatic minimum size through its intrinsic aspect ratio (CSS
+Flexbox 1 §9.2, §9.4, §9.8, §4.5).
 
 #### `align-self`
 ✅ Supported — `auto` + the `align-items` values, including `safe`/`unsafe` prefixes.
@@ -1094,9 +1097,9 @@ size, clamped by the item's definite min/max-height — transfers through the it
 aspect ratio (the CSS `aspect-ratio` of a non-replaced box or the intrinsic ratio of a
 replaced element) to the main size, replacing the content width; a content-based basis
 also ignores a specified main size (CSS Flexbox 1 §9.2, CSS Sizing 4 §4.2). A stretched
-replaced item with a content-based basis transfers its definite cross height through its
-intrinsic ratio to the main size in row layouts. A single-line row flex container's own
-intrinsic main-size contribution likewise uses its definite content height (clamped by
+replaced item with a content-based basis transfers its definite cross size through its
+intrinsic ratio to the main size in row and column layouts. A single-line row flex
+container's own intrinsic main-size contribution likewise uses its definite content height (clamped by
 definite min/max-height): children stretched by `normal`/`stretch` with a content-based
 flex basis transfer that height through their aspect ratio, including nested flex
 containers (CSS Flexbox 1 §9.9). Tests:
@@ -1105,7 +1108,8 @@ containers (CSS Flexbox 1 §9.9). Tests:
 [flex/flex-aspect-ratio-021.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-021.htm),
 [flex/flex-aspect-ratio-022.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-022.htm),
 [flex/flexbox-min-width-auto-005.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-min-width-auto-005.htm),
-[flex/flexbox-min-width-auto-006.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-min-width-auto-006.htm).
+[flex/flexbox-min-width-auto-006.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-min-width-auto-006.htm),
+[flex/flex-minimum-height-flex-items-022.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-minimum-height-flex-items-022.htm).
 
 Percentage bases use the flex container's inner main size: in column layouts,
 `border-box` container padding and borders are excluded from the height base.

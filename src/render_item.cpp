@@ -198,10 +198,11 @@ void litehtml::render_item::update_height_dependency(uint64_t generation)
     const bool  flex  = is_one_of(style.get_display(), display_flex, display_inline_flex);
     // A multi-column container's layout depends on whether its height is definite: it changes the
     // used column height and how much content flows into each column.
+    // Intrinsic min/max-height constraints depend on content and width, not on whether height is
+    // definite, so only percentage/intrinsic height properties make the layout height-dependent.
     m_height_dependent = style.is_multicol_container() || style.get_height().has_percentage() ||
                          style.get_min_height().has_percentage() || style.get_max_height().has_percentage() ||
-                         style.get_height().is_intrinsic_sizing() || style.get_min_height().is_intrinsic_sizing() ||
-                         style.get_max_height().is_intrinsic_sizing() || style.get_row_gap().has_percentage() ||
+                         style.get_height().is_intrinsic_sizing() || style.get_row_gap().has_percentage() ||
                          style.get_offsets().top.has_percentage() || style.get_offsets().bottom.has_percentage() ||
                          is_one_of(style.get_display(), display_grid, display_inline_grid) ||
                          (flex && style.get_flex_wrap() != flex_wrap_nowrap);

@@ -44,8 +44,10 @@ void litehtml::flex_item::render(pixel_t x, pixel_t y, const containing_block_co
             promote = (previous.size_mode & containing_block_context::size_mode_exact_height) == 0 &&
                       !el->height_dependent(el->src_el()->get_document()->layout_generation()) &&
                       (el->css().get_min_height().is_auto_or_none() ||
+                       el->css().get_min_height().is_intrinsic_sizing() ||
                        el->css().get_min_height().calc_percent(0_px) == 0_px) &&
-                      el->css().get_max_height().is_auto_or_none() &&
+                      (el->css().get_max_height().is_auto_or_none() ||
+                       el->css().get_max_height().is_intrinsic_sizing()) &&
                       size.height.value == m_last_position.height + el->box_sizing_height();
             reuse   = promote;
         }
@@ -159,11 +161,8 @@ bool litehtml::flex_item::is_stretched_in_single_line() const
 
 bool litehtml::flex_item::is_stretched_replaced_width() const
 {
-    const auto& basis = el->css().get_flex_basis();
-    // Keep the flex-basis:auto path on the existing sizing path; stretching it during nested
-    // column intrinsic measurement repeatedly measures the replaced subtree.
     return el->src_el()->is_replaced() && el->css().get_width().is_auto_or_none() &&
-           is_stretched_in_single_line() && basis.is_predefined() && basis.predef() != flex_basis_auto;
+           is_stretched_in_single_line();
 }
 
 bool litehtml::flex_item::is_stretched_replaced_height() const
@@ -589,7 +588,8 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
         }
     }
 
-    const bool stretch_cross = el->css().get_width().is_auto_or_none() && is_stretched_in_single_line();
+    const bool stretch_cross = el->css().get_width().is_auto_or_none() && is_stretched_in_single_line() &&
+                               (self_size.size_mode & containing_block_context::size_mode_measure_width) == 0;
 
     pixel_t render_width;
     // intrinsic size doesn't include width property processing, so we need to check it here
@@ -617,14 +617,23 @@ void litehtml::flex_item_column_direction::direction_specific_init(const litehtm
         size_mode |= containing_block_context::size_mode_alignment_stretch;
     }
 
-    render(0_px, 0_px, self_size.new_width(render_width, size_mode), fmt_ctx);
-
-    // A stretched item gets the full cross width, which can change its height (e.g. text wrapping).
     stretch_full_width = false;
-    if(stretch_cross)
+    auto full_width    = self_size.render_width.value - el->content_offset_width() + el->box_sizing_width();
+    if(stretch_cross && full_width != render_width && el->css().get_height().is_predefined())
     {
-        pixel_t full_width = self_size.render_width.value - el->content_offset_width() + el->box_sizing_width();
-        if(full_width != render_width)
+        // An auto-height stretched item is already laid out at its used cross width. Its intrinsic
+        // height tells whether the main size still depends on that width, avoiding a second layout.
+        const pixel_t intrinsic_height = el->get_intrinsic_max_size().height;
+        render(0_px, 0_px, self_size.new_width(full_width, size_mode), fmt_ctx);
+        if(el->height() != intrinsic_height)
+        {
+            stretch_full_width   = true;
+            stretch_render_width = full_width;
+        }
+    } else
+    {
+        render(0_px, 0_px, self_size.new_width(render_width, size_mode), fmt_ctx);
+        if(stretch_cross && full_width != render_width)
         {
             auto measured_height = el->height();
             render(0_px, 0_px, self_size.new_width(full_width, size_mode), fmt_ctx);
