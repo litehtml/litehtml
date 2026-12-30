@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <iterator>
 #include <optional>
+#include <vector>
 
 namespace
 {
@@ -13,6 +14,57 @@ namespace
     bool may_have_gap(const litehtml::css_length& gap)
     {
         return gap.calc_percent(0_px) != 0_px || gap.has_nonzero_percentage();
+    }
+
+    struct intrinsic_flex_item
+    {
+        litehtml::pixel_t main_size;
+        litehtml::pixel_t cross_size;
+        int               order;
+    };
+
+    litehtml::pixel_t intrinsic_column_lines_width(std::vector<intrinsic_flex_item>& items,
+                                                   litehtml::pixel_t main_limit, litehtml::pixel_t main_gap,
+                                                   litehtml::pixel_t cross_gap)
+    {
+        std::stable_sort(items.begin(), items.end(),
+                         [](const intrinsic_flex_item& a, const intrinsic_flex_item& b) { return a.order < b.order; });
+
+        litehtml::pixel_t total_cross_size = 0_px;
+        litehtml::pixel_t line_main_size   = 0_px;
+        litehtml::pixel_t line_cross_size  = 0_px;
+        int               line_count       = 0;
+        size_t            item_count       = 0;
+
+        for(const auto& item : items)
+        {
+            if(item_count > 0 && line_main_size + main_gap + item.main_size > main_limit)
+            {
+                total_cross_size += line_cross_size;
+                ++line_count;
+                line_main_size  = item.main_size;
+                line_cross_size = item.cross_size;
+                item_count      = 1;
+                continue;
+            }
+            if(item_count > 0)
+            {
+                line_main_size += main_gap;
+            }
+            line_main_size  += item.main_size;
+            line_cross_size  = item_count == 0 ? item.cross_size : std::max(line_cross_size, item.cross_size);
+            ++item_count;
+        }
+        if(item_count > 0)
+        {
+            total_cross_size += line_cross_size;
+            ++line_count;
+        }
+        if(line_count > 1)
+        {
+            total_cross_size += cross_gap * (line_count - 1);
+        }
+        return total_cross_size;
     }
 
     litehtml::pixel_t static_main_position(litehtml::flex_justify_content justify, litehtml::pixel_t free_space,
@@ -736,6 +788,33 @@ void litehtml::render_item_flex::calc_intrinsic_size()
         const pixel_t height = std::max(0_px, doc->to_pixels(css().get_height(), fm, 0_px) - box_sizing_height());
         definite_content_height = clamp_flex_content_height(*this, height, std::nullopt);
     }
+
+    std::optional<pixel_t>           wrapped_column_main_size;
+    bool                             column_main_definite = false;
+    std::vector<intrinsic_flex_item> column_items;
+    if(!is_row_direction && !single_line)
+    {
+        const auto  doc                 = src_el()->get_document();
+        const auto  fm                  = css().get_font_metrics();
+        const auto& height              = css().get_height();
+        const auto& max_height          = css().get_max_height();
+        const bool  height_definite     = !height.is_predefined() && !height.has_percentage();
+        const bool  max_height_definite = !max_height.is_predefined() && !max_height.has_percentage();
+        if(height_definite)
+        {
+            const pixel_t content_height = std::max(0_px, doc->to_pixels(height, fm, 0_px) - box_sizing_height());
+            wrapped_column_main_size     = clamp_flex_content_height(*this, content_height, std::nullopt);
+            column_main_definite         = true;
+        } else if(max_height_definite)
+        {
+            const pixel_t content_height = std::max(0_px, doc->to_pixels(max_height, fm, 0_px) - box_sizing_height());
+            wrapped_column_main_size     = clamp_flex_content_height(*this, content_height, std::nullopt);
+        }
+        if(wrapped_column_main_size)
+        {
+            column_items.reserve(m_children.size());
+        }
+    }
     size_t item_count = 0;
 
     for(const auto& el : m_children)
@@ -788,7 +867,7 @@ void litehtml::render_item_flex::calc_intrinsic_size()
                     clamp_flex_content_height(*el, stretched_content_height, definite_content_height);
                 if(const auto content_width = el->transferred_content_width(child_content_height))
                 {
-                    pixel_t outer_width = *content_width + el->content_offset_width();
+                    pixel_t    outer_width = *content_width + el->content_offset_width();
                     const auto width_limit = [&](const css_length& value) -> std::optional<pixel_t> {
                         if(value.is_predefined() || value.has_percentage() || value.is_intrinsic_sizing())
                         {
@@ -840,10 +919,33 @@ void litehtml::render_item_flex::calc_intrinsic_size()
                 child_max.width = std::max(child_max.width, el->get_intrinsic_min_size().width);
             }
         }
+        const pixel_t intrinsic_min_height = child_min.height;
+        const pixel_t intrinsic_max_height = child_max.height;
         if(!el->css().get_height().is_predefined())
         {
             child_min.height = child_max.height =
                 std::max(el->css().get_height().calc_percent(0), el->box_sizing_height()) + el->render_offset_height();
+        }
+        if(wrapped_column_main_size)
+        {
+            pixel_t     item_main_size = child_max.height;
+            const auto& basis          = el->css().get_flex_basis();
+            const int   basis_predef   = basis.is_predefined() ? basis.predef() : -1;
+            if(basis_predef == flex_basis_content || basis_predef == flex_basis_max_content ||
+               basis_predef == flex_basis_fit_content)
+            {
+                item_main_size = intrinsic_max_height;
+            } else if(basis_predef == flex_basis_min_content)
+            {
+                item_main_size = intrinsic_min_height;
+            } else if(!basis.is_predefined() && !basis.has_percentage())
+            {
+                item_main_size = basis.calc_percent(0_px) + el->render_offset_height();
+            } else if(basis.has_percentage() && column_main_definite)
+            {
+                item_main_size = basis.calc_percent(*wrapped_column_main_size) + el->render_offset_height();
+            }
+            column_items.push_back({item_main_size, child_max.width, el->css().get_order()});
         }
 
         if(is_row_direction)
@@ -877,6 +979,14 @@ void litehtml::render_item_flex::calc_intrinsic_size()
             }
             m_intrinsic_max_size.height += child_max.height;
         }
+    }
+
+    if(wrapped_column_main_size && !column_items.empty())
+    {
+        const pixel_t multiline_width =
+            intrinsic_column_lines_width(column_items, *wrapped_column_main_size, main_gap.calc_percent(0_px),
+                                         css().get_column_gap().calc_percent(0_px));
+        m_intrinsic_max_size.width = std::max(m_intrinsic_max_size.width, multiline_width);
     }
 
     if(item_count > 1)

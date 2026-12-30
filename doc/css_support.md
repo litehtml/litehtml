@@ -1049,6 +1049,15 @@ anonymous flex items, unless the run consists solely of white space (see
 #### `flex-wrap`
 ✅ Supported — `nowrap`, `wrap`, `wrap-reverse`.
 
+In a column flex container, a definite `height` (or `max-height`) wraps items into
+columns. The max-content cross size is the sum of the generated flex line cross sizes,
+including `column-gap` between them, so shrink-to-fit widths account for every wrapped
+column. The min-content cross size remains the largest item contribution. Percentage
+gaps contribute zero during intrinsic sizing.
+
+Tests: [flex/flexbox_flex-wrap-wrap.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_flex-wrap-wrap.htm),
+[flex/multiline-shrink-to-fit.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/multiline-shrink-to-fit.htm).
+
 #### `justify-content`
 ✅ Supported — `normal`, `flex-start`, `flex-end`, `center`, `space-between`, `space-around`,
 `start`, `end`, `left`, `right`, `space-evenly`, `stretch`, and `safe`/`unsafe` prefixes on
@@ -1126,7 +1135,9 @@ In a [multi-column container](#multi-column) `column-gap` separates the columns 
 value computes to `1em` (the initial value); everywhere else `normal` is `0`.
 
 For compatibility, containers without a potentially nonzero gap retain the engine's
-legacy intrinsic sizing and handling of absolutely/fixed-positioned children.
+legacy intrinsic sizing and handling of absolutely/fixed-positioned children, except
+that a wrapped column container's max-content cross size always sums its flex line
+cross sizes.
 
 Tests:
 [flex/gap-axes-wrap.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/gap-axes-wrap.htm),

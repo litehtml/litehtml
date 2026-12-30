@@ -890,6 +890,83 @@ namespace
         return ok;
     }
 
+    bool flex_multiline_column_cross_size_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        const std::string items = "<div style='width:100px;height:20px'></div>"
+                                  "<div style='width:100px;height:10px'></div>"
+                                  "<div class=c3 style='width:100px;height:10px'></div>"
+                                  "<div style='width:100px;height:20px'></div>";
+
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".flexbox{display:flex;flex-wrap:wrap;flex-direction:column;float:left;align-content:flex-start}"
+            ".flexbox>*{flex:none}</style>"
+            "<div class=flexbox id=auto>" +
+                items +
+                "</div><div style='clear:left'></div>"
+                "<div class=flexbox id=h30 style='height:30px'>" +
+                items +
+                "</div><div style='clear:left'></div>"
+                "<div style='width:150px'><div class=flexbox id=w150auto>" +
+                items +
+                "</div></div><div style='clear:left'></div>"
+                "<div style='width:150px'><div class=flexbox id=w150h35 style='height:35px'>" +
+                items +
+                "</div></div><div style='clear:left'></div>"
+                "<div class=flexbox id=nowrap style='height:30px;flex-wrap:nowrap'>" +
+                items +
+                "</div><div style='clear:left'></div>"
+                "<div class=flexbox id=maxh style='max-height:30px'>" +
+                items +
+                "</div><div style='clear:left'></div>"
+                "<div class=flexbox id=gap style='height:35px;column-gap:10px'>"
+                "<div id=gap-1 style='width:40px;height:20px'></div>"
+                "<div id=gap-2 style='width:100px;height:10px'></div>"
+                "<div id=gap-3 style='width:60px;height:10px'></div>"
+                "<div id=gap-4 style='width:80px;height:20px'></div>"
+                "</div><div style='clear:left'></div>"
+                "<div style='width:50px'><div class=flexbox id=narrow style='height:35px'>" +
+                items + "</div></div>",
+            &container);
+        doc->render(800);
+
+        const auto auto_box  = doc->root()->select_one("#auto");
+        const auto h30       = doc->root()->select_one("#h30");
+        const auto h30_3     = doc->root()->select_one("#h30 .c3");
+        const auto w150auto  = doc->root()->select_one("#w150auto");
+        const auto w150h35   = doc->root()->select_one("#w150h35");
+        const auto w150h35_3 = doc->root()->select_one("#w150h35 .c3");
+        const auto nowrap    = doc->root()->select_one("#nowrap");
+        const auto maxh      = doc->root()->select_one("#maxh");
+        const auto maxh_3    = doc->root()->select_one("#maxh .c3");
+        const auto gap       = doc->root()->select_one("#gap");
+        const auto narrow    = doc->root()->select_one("#narrow");
+
+        ok &= check(auto_box && auto_box->get_placement().width == 100_px && auto_box->get_placement().height == 60_px,
+                    "an auto-height wrapping column flexbox uses its widest item");
+        ok &= check(h30 && h30->get_placement().width == 200_px && h30->get_placement().height == 30_px && h30_3 &&
+                        h30_3->get_placement().x == 100_px,
+                    "wrapping column lines sum their max-content cross sizes for shrink-to-fit width");
+        ok &= check(w150auto && w150auto->get_placement().width == 100_px,
+                    "an auto-height column flexbox inside a 150px parent stays one line wide");
+        ok &= check(w150h35 && w150h35->get_placement().width == 150_px && w150h35->get_placement().height == 35_px &&
+                        w150h35_3 && w150h35_3->get_placement().x == 100_px,
+                    "a wrapped column flexbox is fit-content clamped to the 150px containing block");
+        ok &= check(nowrap && nowrap->get_placement().width == 100_px,
+                    "flex-wrap: nowrap does not add column lines to the intrinsic width");
+        ok &= check(maxh && maxh->get_placement().width == 200_px && maxh_3 && maxh_3->get_placement().x == 100_px,
+                    "max-height wraps the column and contributes both line widths");
+        ok &= check(gap && gap->get_placement().width == 190_px,
+                    "column-gap separates wrapped column lines in the intrinsic width");
+        ok &= check(narrow && narrow->get_placement().width == 100_px,
+                    "the min-content cross size floors shrink-to-fit width when the available width is narrower");
+        return ok;
+    }
+
     bool flex_nested_intrinsic_transfer_tests()
     {
         using namespace litehtml;
@@ -1895,6 +1972,7 @@ int main()
     ok &= flex_whitespace_tests();
     ok &= flex_replaced_stretch_tests();
     ok &= flex_single_line_cross_size_tests();
+    ok &= flex_multiline_column_cross_size_tests();
     ok &= flex_nested_intrinsic_transfer_tests();
     ok &= min_max_precedence_tests();
     ok &= canvas_replaced_tests();
