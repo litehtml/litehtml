@@ -728,6 +728,78 @@ namespace
         return ok;
     }
 
+    bool flex_whitespace_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".f{display:flex;width:200px;height:20px;white-space:pre;justify-content:flex-start}"
+            ".sa{justify-content:space-around}"
+            ".n{white-space:normal}.a,.b{flex:none;width:40px;height:10px}</style>"
+            "<div class='f sa' id=trailing><div class=a id=only></div> \t</div>"
+            "<div class='f sa' id=leading>  <div class=a id=first></div><div class=b id=second></div></div>"
+            "<div class='f sa' id=between><div class=a id=left></div>\n  <div class=b id=right></div></div>"
+            "<div class=f id=pre>  abc   <div class=a id=afterpre></div></div>"
+            "<div class='f n' id=normal>  abc   <div class=a id=afternormal></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto only        = doc->root()->select_one("#only");
+        const auto first       = doc->root()->select_one("#first");
+        const auto second      = doc->root()->select_one("#second");
+        const auto left        = doc->root()->select_one("#left");
+        const auto right       = doc->root()->select_one("#right");
+        const auto after_pre   = doc->root()->select_one("#afterpre");
+        const auto after_norm  = doc->root()->select_one("#afternormal");
+        ok &= check(only && only->get_placement().x == 80_px,
+                    "whitespace-only flex run after an item does not create an anonymous flex item");
+        ok &= check(first && second && first->get_placement().x == 30_px &&
+                        second->get_placement().x == 130_px,
+                    "whitespace-only flex run before items does not create an anonymous flex item");
+        ok &= check(left && right && left->get_placement().x == 30_px && right->get_placement().x == 130_px,
+                    "whitespace-only flex run between items does not create an anonymous flex item");
+        ok &= check(after_pre && after_pre->get_placement().x == 64_px,
+                    "white-space pre keeps leading and trailing spaces in an anonymous flex item");
+        ok &= check(after_norm && after_norm->get_placement().x == 24_px,
+                    "collapsing white-space trims leading and trailing spaces in an anonymous flex item");
+        return ok;
+    }
+
+    bool flex_replaced_stretch_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        image_container container;
+        const auto      doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".row{display:flex;width:300px;height:100px}</style>"
+            "<div class=row>"
+            "<img id=row-width src=x style='width:40px'>"
+            "<img id=row-auto src=x>"
+            "<img id=row-start src=x style='width:40px;align-self:flex-start'>"
+            "</div>",
+            &container);
+        doc->render(800);
+
+        const auto row_width = doc->root()->select_one("#row-width");
+        const auto row_auto  = doc->root()->select_one("#row-auto");
+        const auto row_start = doc->root()->select_one("#row-start");
+        ok &= check(row_width && row_width->get_placement().width == 40_px &&
+                        row_width->get_placement().height == 100_px,
+                    "row flex stretches a default-basis replaced item's auto height");
+        ok &= check(row_auto && row_auto->get_placement().width == 200_px &&
+                        row_auto->get_placement().height == 100_px,
+                    "row flex transfers a stretched replaced item's cross height through its ratio");
+        ok &= check(row_start && row_start->get_placement().width == 40_px &&
+                        row_start->get_placement().height == 20_px,
+                    "row flex does not stretch a replaced item with align-self flex-start");
+        return ok;
+    }
+
     bool min_max_precedence_tests()
     {
         using namespace litehtml;
@@ -1612,6 +1684,8 @@ int main()
     ok &= element_dispatch_tests();
     ok &= flex_content_basis_tests();
     ok &= flex_aspect_ratio_content_basis_tests();
+    ok &= flex_whitespace_tests();
+    ok &= flex_replaced_stretch_tests();
     ok &= min_max_precedence_tests();
     ok &= canvas_replaced_tests();
     return ok ? 0 : 1;

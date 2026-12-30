@@ -2,6 +2,8 @@
 #include "document.h"
 #include "render_flex.h"
 #include "html_tag.h"
+#include <algorithm>
+#include <iterator>
 #include <optional>
 
 namespace
@@ -546,15 +548,25 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_flex::init()
     auto convert_inlines = [&]() {
         if(!inlines.empty())
         {
-            // Find last not space
-            auto not_space =
-                std::find_if(inlines.rbegin(), inlines.rend(),
-                             [&](const std::shared_ptr<render_item>& el) { return !el->src_el()->is_space(); });
-            if(not_space != inlines.rend())
+            if(std::all_of(inlines.begin(), inlines.end(),
+                           [](const std::shared_ptr<render_item>& el) { return el->src_el()->is_space(); }))
             {
-                // Erase all spaces at the end
-                inlines.erase((not_space.base()), inlines.end());
+                inlines.clear();
+                return;
             }
+
+            // Only collapsible trailing whitespace is removed; pre/pre-wrap preserve it at the item edge.
+            auto trim_from = inlines.end();
+            while(trim_from != inlines.begin())
+            {
+                const auto trailing = std::prev(trim_from);
+                if(!(*trailing)->src_el()->is_white_space())
+                {
+                    break;
+                }
+                trim_from = trailing;
+            }
+            inlines.erase(trim_from, inlines.end());
 
             auto anon_el = std::make_shared<html_tag>(src_el());
             auto anon_ri = std::make_shared<render_item_block>(anon_el);

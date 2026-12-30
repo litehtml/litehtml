@@ -124,20 +124,16 @@ bool litehtml::flex_item::is_stretched_in_single_line() const
 bool litehtml::flex_item::is_stretched_replaced_width() const
 {
     const auto& basis = el->css().get_flex_basis();
-    // Explicit intrinsic flex-basis values size replaced boxes from their content; their stretched
-    // cross width must reach the image renderer so the aspect ratio derives the main size. The
-    // flex-basis:auto path keeps the historical replaced-item sizing used by nested flex layouts.
-    return el->src_el()->is_replaced() && el->css().get_width().is_auto_or_none() && is_stretched_in_single_line() &&
-           basis.is_predefined() && basis.predef() != flex_basis_auto;
+    // Keep the flex-basis:auto path on the existing sizing path; stretching it during nested
+    // column intrinsic measurement repeatedly measures the replaced subtree.
+    return el->src_el()->is_replaced() && el->css().get_width().is_auto_or_none() &&
+           is_stretched_in_single_line() && basis.is_predefined() && basis.predef() != flex_basis_auto;
 }
 
 bool litehtml::flex_item::is_stretched_replaced_height() const
 {
-    const auto& basis = el->css().get_flex_basis();
-    // Symmetric to is_stretched_replaced_width() for row containers: a stretched replaced item
-    // with an explicit intrinsic flex-basis transfers its cross height through the intrinsic ratio.
     return el->src_el()->is_replaced() && el->css().get_height().is_auto_or_none() &&
-           is_stretched_in_single_line() && basis.is_predefined() && basis.predef() != flex_basis_auto;
+           is_stretched_in_single_line();
 }
 
 void litehtml::flex_item::place(flex_line& ln, pixel_t main_pos, const containing_block_context& self_size,
@@ -308,7 +304,6 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
             flex_basis_predefined = true;
         }
     }
-    const bool explicit_intrinsic_basis = flex_basis_predefined && predef != flex_basis_auto;
     const bool content_basis =
         flex_basis_predefined &&
         (is_one_of(predef, flex_basis_content, flex_basis_max_content, flex_basis_min_content, flex_basis_fit_content) ||
@@ -368,7 +363,7 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
     // ratio to its content-based main size as well (CSS Sizing 4 4.2); a content-based flex basis
     // ignores the specified main size, so the transferred size replaces the intrinsic content width.
     const bool replaced_stretch_transfer =
-        explicit_intrinsic_basis && el->src_el()->is_replaced() && height.is_auto_or_none() && stretched_cross;
+        content_basis && el->src_el()->is_replaced() && height.is_auto_or_none() && stretched_cross;
     const bool non_replaced_ratio_transfer =
         content_basis && !el->src_el()->is_replaced() && el->css().get_aspect_ratio().has_ratio();
     std::optional<pixel_t> transferred_base_width;

@@ -943,8 +943,17 @@ Tests: [text-transform-unicode.htm](https://github.com/litehtml/litehtml-tests/b
 #### `white-space`
 ✅ Supported — `normal`, `nowrap`, `pre`, `pre-line`, `pre-wrap`.
 
+In a flex container, a contiguous inline text run containing only white space does not
+generate an anonymous flex item, even when `white-space` preserves spaces (`pre`,
+`pre-wrap`). In a mixed inline run, leading/trailing spaces are preserved when
+`white-space` preserves them and trimmed when whitespace collapses (`normal`, `nowrap`,
+`pre-line`).
+
 Tests: [css21/white-space-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/white-space-001.htm),
-[css21/white-space-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/white-space-002.htm).
+[css21/white-space-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/white-space-002.htm),
+[flex/flexbox-whitespace-handling-001a.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-whitespace-handling-001a.htm),
+[flex/flexbox-whitespace-handling-001b.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-whitespace-handling-001b.htm),
+[flex/flexbox-whitespace-handling-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-whitespace-handling-002.htm).
 
 #### `overflow-wrap` (and legacy alias `word-wrap`)
 ✅ Supported — `normal`, `break-word`, `anywhere` (inherited).
@@ -1026,6 +1035,10 @@ Tests: [css21/list-style-001.htm](https://github.com/litehtml/litehtml-tests/blo
 Shorthands: `flex` (→ `flex-grow`, `flex-shrink`, `flex-basis`), `flex-flow` (→ `flex-direction`,
 `flex-wrap`).
 
+In-flow children of a flex container are blockified. Contiguous inline text runs become
+anonymous flex items, unless the run consists solely of white space (see
+[`white-space`](#white-space)).
+
 #### `flex-direction`
 ✅ Supported — `row`, `row-reverse`, `column`, `column-reverse`.
 
@@ -1040,6 +1053,9 @@ content-position values (`center`, `start`, `end`, `flex-start`, `flex-end`, `le
 #### `align-items`
 ✅ Supported — `normal`, `stretch`, `baseline`, `center`, `start`, `end`, `self-start`,
 `self-end`, `flex-start`, `flex-end`, and `safe`/`unsafe` prefixes on self-position values.
+
+In single-line row flex containers, cross-axis stretch applies to replaced flex items with
+an auto height and the default `flex-basis: auto`.
 
 #### `align-self`
 ✅ Supported — `auto` + the `align-items` values, including `safe`/`unsafe` prefixes.
@@ -1064,7 +1080,9 @@ and ignores a specified `height`. In row layouts, a definite cross height — a 
 size, clamped by the item's definite min/max-height — transfers through the item's
 aspect ratio (the CSS `aspect-ratio` of a non-replaced box or the intrinsic ratio of a
 replaced element) to the main size, replacing the content width; a content-based basis
-also ignores a specified main size (CSS Flexbox 1 §9.2, CSS Sizing 4 §4.2). Tests:
+also ignores a specified main size (CSS Flexbox 1 §9.2, CSS Sizing 4 §4.2). A stretched
+replaced item with a content-based basis transfers its definite cross height through its
+intrinsic ratio to the main size in row layouts. Tests:
 [flex/flex-aspect-ratio-019.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-019.htm),
 [flex/flex-aspect-ratio-020.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-020.htm),
 [flex/flex-aspect-ratio-021.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-021.htm),
