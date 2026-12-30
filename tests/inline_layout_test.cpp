@@ -524,6 +524,79 @@ int main()
         ok &= check(blk.y == 20_px, "following block must keep its normal-flow position");
     }
 
+    // CSS Flexbox 1 §3 + CSS 2.1 §9.5: a flex container establishes an independent formatting
+    // context, so a preceding float pushes its border box beside the float. With a negative
+    // margin the unshifted border box ends at x = 0; when the float leaves no room the box
+    // clears below the float with the negative margin retained. The returned best-fit width
+    // covers the float and the shifted flex container so re-rendering keeps the same layout.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".float{float:left;width:200px;height:20px}"
+            "#flex{display:flex;width:200px;height:40px;margin-left:-200px}"
+            "#item{flex:none;width:300px;height:10px}</style>"
+            "<div class=float></div><div id=flex><div id=item></div></div>",
+            &container);
+        const pixel_t best = doc->render(800);
+        const auto    flex = doc->root()->select_one("#flex");
+        const auto    item = doc->root()->select_one("#item");
+        ok &= check(best == 400_px, "flex BFC beside a float best-fit width must cover the float row");
+        ok &= check(flex && item, "flex BFC float test elements missing");
+        if(flex && item)
+        {
+            auto fp = flex->get_placement();
+            auto ip = item->get_placement();
+            ok &= check(fp.x == 200_px && fp.y == 0_px && fp.width == 200_px && fp.height == 40_px,
+                        "a flex container beside a float must shift past the float's margin box");
+            ok &= check(ip.x == 200_px && ip.y == 0_px && ip.width == 300_px,
+                        "a flex:none item keeps its max-content width and overflows the container");
+            doc->render(best);
+            fp = flex->get_placement();
+            ip = item->get_placement();
+            ok &= check(fp.x == 200_px && fp.y == 0_px && ip.x == 200_px && ip.y == 0_px,
+                        "re-rendering at the returned best-fit width must keep the float row");
+            doc->render(399);
+            fp = flex->get_placement();
+            ip = item->get_placement();
+            ok &= check(fp.x == -200_px && fp.y == 20_px && ip.x == -200_px && ip.y == 20_px,
+                        "without room beside the float a negative-margin flex container clears below it");
+        }
+    }
+
+    // The formatting-interop fixture shape (2em item margins and 2px borders) has the same
+    // clearance boundary: at 800px the item sits at (234, 2) inside a 200x52 flex box, and at
+    // 399px the flex box drops below the float keeping its -200px margin.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>*{margin:0}"
+            ".float{width:200px;float:left}"
+            "#flex{width:200px;margin-left:-200px;display:flex}"
+            "div div{border:2px solid transparent;margin:0 2em 2em;flex:none}</style>"
+            "<div class=float>float</div>"
+            "<div id=flex><div>xxx xxx xxx xxx xxx xxx xxx xxx xxx xxx xxx</div></div>",
+            &container);
+        doc->render(800);
+        const auto flex  = doc->root()->select_one("#flex");
+        const auto child = doc->root()->select_one("#flex div");
+        ok &= check(flex && child, "flex formatting-interop fixture elements missing");
+        if(flex && child)
+        {
+            auto fp = flex->get_placement();
+            auto cp = child->get_placement();
+            ok &= check(fp.x == 200_px && fp.y == 0_px && fp.width == 200_px && fp.height == 52_px,
+                        "flex formatting-interop: float-avoiding container geometry");
+            ok &= check(cp.x == 234_px && cp.y == 2_px && cp.width == 344_px,
+                        "flex formatting-interop: item border and 2em margins at 800px");
+            doc->render(399);
+            fp = flex->get_placement();
+            cp = child->get_placement();
+            ok &= check(fp.x == -200_px && fp.y == 16_px && cp.x == -166_px && cp.y == 18_px,
+                        "flex formatting-interop: container clears below the float at 399px");
+        }
+    }
+
     // CSS Text: inline box boundaries do not create line break opportunities. Adjacent spans with no
     // whitespace stay in one unbreakable run that overflows a narrow block; only the explicit space
     // between the runs allows wrapping.
