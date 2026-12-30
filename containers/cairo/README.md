@@ -147,8 +147,13 @@ is updated. Alpha in the computed color is not represented by nanosvg's color pa
 
 The implementation lives in [`svg.cpp`](svg.cpp); [`svg.h`](svg.h) declares the cached
 `container_cairo_svg_image` entry and keeps nanosvg out of the other container sources.
+[`svg.h`](svg.h) also declares `rasterize_svg_image()`, which parses an SVG image source
+and rasterizes it at its intrinsic size into a new Cairo image surface. Host containers
+can use it to implement `<img>` loading for `image/svg+xml` sources (the render2png test
+container uses it for SVG data URLs).
 
-Limitations: only inline `<svg>` is supported (not `<img src="image.svg">`); external
+Limitations: the document container callbacks cover only inline `<svg>` elements (the base
+container does not implement `<img src="image.svg">` loading by itself); external
 resources referenced by the SVG, filters, animation and scripting are not implemented by
 nanosvg. Parsed images live for the lifetime of the container.
 

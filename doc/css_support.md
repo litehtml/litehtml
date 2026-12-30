@@ -1082,11 +1082,17 @@ aspect ratio (the CSS `aspect-ratio` of a non-replaced box or the intrinsic rati
 replaced element) to the main size, replacing the content width; a content-based basis
 also ignores a specified main size (CSS Flexbox 1 §9.2, CSS Sizing 4 §4.2). A stretched
 replaced item with a content-based basis transfers its definite cross height through its
-intrinsic ratio to the main size in row layouts. Tests:
+intrinsic ratio to the main size in row layouts. A single-line row flex container's own
+intrinsic main-size contribution likewise uses its definite content height (clamped by
+definite min/max-height): children stretched by `normal`/`stretch` with a content-based
+flex basis transfer that height through their aspect ratio, including nested flex
+containers (CSS Flexbox 1 §9.9). Tests:
 [flex/flex-aspect-ratio-019.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-019.htm),
 [flex/flex-aspect-ratio-020.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-020.htm),
 [flex/flex-aspect-ratio-021.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-021.htm),
-[flex/flex-aspect-ratio-022.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-022.htm).
+[flex/flex-aspect-ratio-022.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-022.htm),
+[flex/flexbox-min-width-auto-005.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-min-width-auto-005.htm),
+[flex/flexbox-min-width-auto-006.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-min-width-auto-006.htm).
 
 Percentage bases use the flex container's inner main size: in column layouts,
 `border-box` container padding and borders are excluded from the height base.
@@ -1470,7 +1476,9 @@ Containers that keep the default callbacks leave the element blank.
 - The reference Cairo container rasterizes at the device scale, so inline SVG stays sharp on
   fractional HiDPI displays.
 
-Limitations: only inline `<svg>` is supported (not `<img src="*.svg">`); litehtml does not support
+Limitations: inline `<svg>` elements are handled by the container callbacks; `<img src="*.svg">`
+loading is a container responsibility (the render2png container supports `image/svg+xml` data URLs
+using the Cairo container's `rasterize_svg_image()` helper); litehtml does not support
 referencing an SVG `<mask>` from CSS `mask`; the feature set inside the markup (paths, shapes,
 gradients, text, filters, animation, scripting, external resources) depends on the container — the
 bundled nanosvg parser, for example, does not implement filters, animation, scripting or external

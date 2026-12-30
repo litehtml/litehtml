@@ -114,6 +114,42 @@ void litehtml::flex_item::init(const litehtml::containing_block_context& self_si
     frozen = false;
 }
 
+bool litehtml::flex_content_basis(const render_item& el)
+{
+    bool flex_basis_predefined = el.css().get_flex_basis().is_predefined();
+    int  predef                = flex_basis_predefined ? el.css().get_flex_basis().predef() : flex_basis_auto;
+    if(!flex_basis_predefined && el.css().get_flex_basis().val() < 0)
+    {
+        flex_basis_predefined = true;
+    }
+    return flex_basis_predefined &&
+           (is_one_of(predef, flex_basis_content, flex_basis_max_content, flex_basis_min_content,
+                      flex_basis_fit_content) ||
+            (predef == flex_basis_auto && el.css().get_width().is_auto_or_none()));
+}
+
+litehtml::pixel_t litehtml::clamp_flex_content_height(const render_item& el, pixel_t content_height,
+                                                      std::optional<pixel_t> percentage_base)
+{
+    const auto    doc        = el.src_el()->get_document();
+    const auto    fm         = el.css().get_font_metrics();
+    const auto&   min_height = el.css().get_min_height();
+    const auto&   max_height = el.css().get_max_height();
+    const pixel_t bs_height  = el.box_sizing_height();
+    const auto    clamp      = [&](const css_length& value) {
+        return std::max(0_px, doc->to_pixels(value, fm, percentage_base.value_or(0_px)) - bs_height);
+    };
+    if(!max_height.is_predefined() && (!max_height.has_percentage() || percentage_base.has_value()))
+    {
+        content_height = std::min(content_height, clamp(max_height));
+    }
+    if(!min_height.is_predefined() && (!min_height.has_percentage() || percentage_base.has_value()))
+    {
+        content_height = std::max(content_height, clamp(min_height));
+    }
+    return content_height;
+}
+
 bool litehtml::flex_item::is_stretched_in_single_line() const
 {
     auto parent = el->parent();
@@ -304,10 +340,7 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
             flex_basis_predefined = true;
         }
     }
-    const bool content_basis =
-        flex_basis_predefined &&
-        (is_one_of(predef, flex_basis_content, flex_basis_max_content, flex_basis_min_content, flex_basis_fit_content) ||
-         (predef == flex_basis_auto && width.is_auto_or_none()));
+    const bool content_basis = flex_content_basis(*el);
 
     const auto& height          = el->css().get_height();
     const auto& percentage_base = self_size.height_for_percentages(el->src_el()->get_document()->mode());
@@ -336,25 +369,11 @@ void litehtml::flex_item_row_direction::direction_specific_init(const litehtml::
         {
             return std::nullopt;
         }
-        const auto    doc        = el->src_el()->get_document();
-        const auto    fm         = el->css().get_font_metrics();
-        const auto&   min_height = el->css().get_min_height();
-        const auto&   max_height = el->css().get_max_height();
-        const pixel_t bs_height  = el->box_sizing_height();
-        const auto    clamp      = [&](const css_length& value) {
-            return std::max(0_px, doc->to_pixels(value, fm, percentage_base.value) - bs_height);
-        };
-        if(!max_height.is_predefined() &&
-           (!max_height.has_percentage() || percentage_base.type != containing_block_context::cbc_value_type_auto))
-        {
-            *content_height = std::min(*content_height, clamp(max_height));
-        }
-        if(!min_height.is_predefined() &&
-           (!min_height.has_percentage() || percentage_base.type != containing_block_context::cbc_value_type_auto))
-        {
-            *content_height = std::max(*content_height, clamp(min_height));
-        }
-        return content_height;
+        const std::optional<pixel_t> definite_percentage_base =
+            percentage_base.type != containing_block_context::cbc_value_type_auto
+                ? std::optional<pixel_t>(percentage_base.value)
+                : std::nullopt;
+        return clamp_flex_content_height(*el, *content_height, definite_percentage_base);
     };
 
     // A stretched replaced item has a definite cross height in a single-line container; transfer it

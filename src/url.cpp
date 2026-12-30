@@ -31,12 +31,147 @@
 
 #include <sstream>
 #include <algorithm>
+#include <cctype>
+#include <iterator>
 #include "codepoint.h"
 #include "url_path.h"
 #include <iomanip>
 
 namespace litehtml
 {
+    namespace
+    {
+        std::string url_lower_ascii(std::string text)
+        {
+            std::transform(text.begin(), text.end(), text.begin(),
+                           [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+            return text;
+        }
+
+        bool url_ascii_whitespace(char ch)
+        {
+            return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f';
+        }
+
+        int url_hex_digit(char ch)
+        {
+            if(ch >= '0' && ch <= '9')
+            {
+                return ch - '0';
+            }
+            if(ch >= 'a' && ch <= 'f')
+            {
+                return ch - 'a' + 10;
+            }
+            if(ch >= 'A' && ch <= 'F')
+            {
+                return ch - 'A' + 10;
+            }
+            return -1;
+        }
+    } // namespace
+
+    std::optional<std::string> data_url(const std::string& src)
+    {
+        const auto c0_or_space = [](char ch) { return static_cast<unsigned char>(ch) <= 0x20; };
+        auto       begin       = std::find_if_not(src.begin(), src.end(), c0_or_space);
+        auto       end =
+            std::find_if_not(src.rbegin(), std::string::const_reverse_iterator(begin), c0_or_space).base();
+        std::string url;
+        url.reserve(static_cast<size_t>(end - begin));
+        std::copy_if(begin, end, std::back_inserter(url),
+                     [](char ch) { return ch != '\t' && ch != '\n' && ch != '\r'; });
+        if(url_lower_ascii(url.substr(0, 5)) != "data:")
+        {
+            return std::nullopt;
+        }
+        return url;
+    }
+
+    std::optional<std::string> data_url_bytes(std::string_view url)
+    {
+        // The fragment is not part of the body; percent-encoded '#' still is.
+        url              = url.substr(0, url.find('#'));
+        const auto comma = url.find(',');
+        if(comma == std::string_view::npos)
+        {
+            return std::nullopt;
+        }
+        auto metadata = url.substr(5, comma - 5);
+        while(!metadata.empty() && url_ascii_whitespace(metadata.back()))
+        {
+            metadata.remove_suffix(1);
+        }
+        bool base64 = false;
+        if(metadata.size() >= 6 &&
+           url_lower_ascii(std::string(metadata.substr(metadata.size() - 6))) == "base64")
+        {
+            metadata.remove_suffix(6);
+            while(!metadata.empty() && metadata.back() == ' ')
+            {
+                metadata.remove_suffix(1);
+            }
+            base64 = !metadata.empty() && metadata.back() == ';';
+        }
+
+        const auto  encoded = url.substr(comma + 1);
+        std::string bytes;
+        bytes.reserve(encoded.size());
+        for(size_t i = 0; i < encoded.size(); ++i)
+        {
+            if(encoded[i] == '%' && i + 2 < encoded.size())
+            {
+                const int high = url_hex_digit(encoded[i + 1]);
+                const int low  = url_hex_digit(encoded[i + 2]);
+                if(high >= 0 && low >= 0)
+                {
+                    bytes += static_cast<char>((high << 4) | low);
+                    i     += 2;
+                    continue;
+                }
+            }
+            bytes += encoded[i];
+        }
+        if(!base64)
+        {
+            return bytes;
+        }
+
+        // WHATWG forgiving Base64: whitespace and omitted padding are allowed.
+        bytes.erase(std::remove_if(bytes.begin(), bytes.end(), url_ascii_whitespace), bytes.end());
+        if(bytes.size() % 4 == 0)
+        {
+            for(int i = 0; i < 2 && !bytes.empty() && bytes.back() == '='; ++i)
+            {
+                bytes.pop_back();
+            }
+        }
+        if(bytes.size() % 4 == 1)
+        {
+            return std::nullopt;
+        }
+        constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        std::string                decoded;
+        decoded.reserve(bytes.size() / 4 * 3);
+        unsigned int buffer = 0;
+        int          bits   = 0;
+        for(char ch : bytes)
+        {
+            const auto value = alphabet.find(ch);
+            if(value == std::string_view::npos)
+            {
+                return std::nullopt;
+            }
+            buffer  = (buffer << 6) | static_cast<unsigned int>(value);
+            bits   += 6;
+            if(bits >= 8)
+            {
+                bits    -= 8;
+                decoded += static_cast<char>((buffer >> bits) & 0xff);
+            }
+        }
+        return decoded;
+    }
 
     url::url(const std::string& str) :
         str_(str)

@@ -94,6 +94,7 @@ namespace
         std::string                                                       base      = "original";
         int                                                               loads     = 0;
         int                                                               gradients = 0;
+        litehtml::size                                                    image_size = {20, 10};
 
         litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl, bool) override
         {
@@ -103,7 +104,7 @@ namespace
         void get_image_size(litehtml::uint_ptr image_id, litehtml::size& size) override
         {
             sized.push_back(image_id);
-            size = {20, 10};
+            size = image_size;
         }
         void draw_image(litehtml::uint_ptr, const litehtml::background_layer&, litehtml::uint_ptr image_id,
                         const litehtml::clipping*) override
@@ -797,6 +798,124 @@ namespace
         ok &= check(row_start && row_start->get_placement().width == 40_px &&
                         row_start->get_placement().height == 20_px,
                     "row flex does not stretch a replaced item with align-self flex-start");
+        return ok;
+    }
+
+    bool flex_nested_intrinsic_transfer_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        {
+            image_container container;
+            container.image_size = {20, 10};
+            const auto doc       = document::createFromString(
+                "<!doctype html><style>body{margin:0}.outer{display:flex}.inner{display:flex;height:50px}</style>"
+                "<div class=outer><div class=inner id=inner><img id=img src=x></div></div>",
+                &container);
+            doc->render(800);
+            const auto inner = doc->root()->select_one("#inner");
+            const auto img   = doc->root()->select_one("#img");
+            ok &= check(inner && inner->get_placement().width == 100_px &&
+                            inner->get_placement().height == 50_px,
+                        "a nested row flex container transfers its definite height through a stretched image's ratio");
+            ok &= check(img && img->get_placement().width == 100_px && img->get_placement().height == 50_px,
+                        "the stretched image fills the nested flex container's transferred main size");
+        }
+        {
+            image_container container;
+            container.image_size = {20, 20};
+            const auto doc       = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".outer{display:flex;width:100px;border:1px solid black}.inner{display:flex;height:100px}</style>"
+                "<div class=outer><div class=inner id=inner><img id=img src=x></div></div>",
+                &container);
+            doc->render(800);
+            const auto inner = doc->root()->select_one("#inner");
+            const auto img   = doc->root()->select_one("#img");
+            ok &= check(inner && inner->get_placement().width == 100_px &&
+                            inner->get_placement().height == 100_px,
+                        "a constrained outer flex container keeps the nested item at its transferred width");
+            ok &= check(img && img->get_placement().width == 100_px && img->get_placement().height == 100_px,
+                        "a square image stretches to the nested container's 100x100 box");
+        }
+        {
+            image_container container;
+            container.image_size = {20, 10};
+            const auto doc       = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".outer{display:flex}.inner{display:flex;height:50px}"
+                ".inner.start{align-items:flex-start}.inner.auto{height:auto}</style>"
+                "<div class=outer><div class=inner id=inner-self><img id=img-self src=x "
+                "style='align-self:flex-start'></div></div>"
+                "<div class=outer><div class='inner start' id=inner-start><img id=img-start src=x></div></div>"
+                "<div class=outer><div class='inner auto' id=inner-auto><img id=img-auto src=x></div></div>"
+                "<div class=outer><div class=inner id=inner-explicit><img id=img-explicit src=x "
+                "style='width:30px'></div></div>",
+                &container);
+            doc->render(800);
+            const auto inner_self     = doc->root()->select_one("#inner-self");
+            const auto img_self       = doc->root()->select_one("#img-self");
+            const auto inner_start    = doc->root()->select_one("#inner-start");
+            const auto img_start      = doc->root()->select_one("#img-start");
+            const auto inner_auto     = doc->root()->select_one("#inner-auto");
+            const auto inner_explicit = doc->root()->select_one("#inner-explicit");
+            ok &= check(inner_self && inner_self->get_placement().width == 20_px && img_self &&
+                            img_self->get_placement().width == 20_px && img_self->get_placement().height == 10_px,
+                        "a flex-start image does not transfer the container's definite cross height");
+            ok &= check(inner_start && inner_start->get_placement().width == 20_px && img_start &&
+                            img_start->get_placement().width == 20_px && img_start->get_placement().height == 10_px,
+                        "align-items:flex-start disables the nested cross-height transfer");
+            ok &= check(inner_auto && inner_auto->get_placement().width == 20_px &&
+                            inner_auto->get_placement().height == 10_px,
+                        "an auto-height nested flex container keeps its intrinsic image size");
+            ok &= check(inner_explicit && inner_explicit->get_placement().width == 30_px,
+                        "an explicit image width is not replaced by the stretched cross height");
+        }
+        {
+            image_container container;
+            container.image_size = {20, 10};
+            const auto doc       = document::createFromString(
+                "<!doctype html><style>body{margin:0}.outer{display:flex}"
+                ".inner{display:flex;height:50px}"
+                ".border{box-sizing:border-box;height:100px;padding:10px;border:5px solid teal}"
+                ".max{max-height:50px}.min{height:100px;min-height:150px}"
+                ".clamp{box-sizing:border-box;height:100px;max-height:50px;padding:10px;border:5px solid teal}"
+                "</style>"
+                "<div class=outer><div class='inner border' id=border><img id=img-border src=x></div></div>"
+                "<div class=outer><div class='inner max' id=max><img id=img-max src=x></div></div>"
+                "<div class=outer><div class='inner min' id=min><img id=img-min src=x></div></div>"
+                "<div class=outer><div class='inner clamp' id=clamp><img id=img-clamp src=x></div></div>"
+                "<div class=outer><div class=inner id=child-max><img id=img-child-max src=x "
+                "style='max-width:80px'></div></div>",
+                &container);
+            doc->render(800);
+            const auto border        = doc->root()->select_one("#border");
+            const auto img_border    = doc->root()->select_one("#img-border");
+            const auto max_h         = doc->root()->select_one("#max");
+            const auto img_max       = doc->root()->select_one("#img-max");
+            const auto min_h         = doc->root()->select_one("#min");
+            const auto img_min       = doc->root()->select_one("#img-min");
+            const auto clamped       = doc->root()->select_one("#clamp");
+            const auto child_max     = doc->root()->select_one("#child-max");
+            const auto img_child_max = doc->root()->select_one("#img-child-max");
+            ok &= check(border && border->get_placement().width == 140_px && border->get_placement().height == 70_px &&
+                            img_border && img_border->get_placement().width == 140_px &&
+                            img_border->get_placement().height == 70_px,
+                        "nested cross-height transfer uses the border-box content height");
+            ok &= check(max_h && max_h->get_placement().width == 100_px && max_h->get_placement().height == 50_px &&
+                            img_max && img_max->get_placement().width == 100_px,
+                        "max-height clamps the nested cross-height transfer");
+            ok &= check(min_h && min_h->get_placement().width == 300_px && min_h->get_placement().height == 150_px &&
+                            img_min && img_min->get_placement().width == 300_px,
+                        "min-height clamps the nested cross-height transfer");
+            ok &= check(clamped && clamped->get_placement().width == 40_px &&
+                            clamped->get_placement().height == 20_px,
+                        "a border-box max-height caps the content height before transfer");
+            ok &= check(child_max && child_max->get_placement().width == 80_px && img_child_max &&
+                            img_child_max->get_placement().width == 80_px,
+                        "a child max-width caps the transferred nested main size");
+        }
         return ok;
     }
 
@@ -1686,6 +1805,7 @@ int main()
     ok &= flex_aspect_ratio_content_basis_tests();
     ok &= flex_whitespace_tests();
     ok &= flex_replaced_stretch_tests();
+    ok &= flex_nested_intrinsic_transfer_tests();
     ok &= min_max_precedence_tests();
     ok &= canvas_replaced_tests();
     return ok ? 0 : 1;

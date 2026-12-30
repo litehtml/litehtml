@@ -718,6 +718,15 @@ void litehtml::render_item_flex::calc_intrinsic_size()
     const auto& main_gap  = is_row_direction ? css().get_column_gap() : css().get_row_gap();
     bool   wraps = may_have_gap(main_gap) && css().get_flex_wrap() != flex_wrap_nowrap &&
                    (is_row_direction || !css().get_height().is_predefined() || !css().get_max_height().is_predefined());
+    const bool single_line = css().get_flex_wrap() == flex_wrap_nowrap;
+    std::optional<pixel_t> definite_content_height;
+    if(is_row_direction && !css().get_height().is_predefined() && !css().get_height().has_percentage())
+    {
+        const auto    doc    = src_el()->get_document();
+        const auto    fm     = css().get_font_metrics();
+        const pixel_t height = std::max(0_px, doc->to_pixels(css().get_height(), fm, 0_px) - box_sizing_height());
+        definite_content_height = clamp_flex_content_height(*this, height, std::nullopt);
+    }
     size_t item_count = 0;
 
     for(const auto& el : m_children)
@@ -748,6 +757,47 @@ void litehtml::render_item_flex::calc_intrinsic_size()
             // intrinsic sizing, so they behave as auto (CSS Flexbox 9.9.1).
             child_min.width = child_max.width =
                 std::max(width.calc_percent(0_px), el->box_sizing_width()) + el->render_offset_width();
+        }
+        if(is_row_direction && single_line && definite_content_height && el->css().get_height().is_auto_or_none())
+        {
+            flex_align_items child_align = el->css().get_flex_align_self();
+            if(child_align == flex_align_items_auto)
+            {
+                child_align = css().get_flex_align_items();
+            }
+            const bool stretch = is_one_of(child_align & 0xFF, flex_align_items_stretch, flex_align_items_normal) &&
+                                 !el->css().get_margins().top.is_predefined() &&
+                                 !el->css().get_margins().bottom.is_predefined();
+            if(stretch && flex_content_basis(*el))
+            {
+                // A stretched item in a single-line row flex container with a definite cross size
+                // transfers that height through its preferred/natural aspect ratio to its main size
+                // (CSS Flexbox 1 9.9 / CSS Sizing 4 4.2).
+                const pixel_t stretched_content_height =
+                    std::max(0_px, *definite_content_height - el->content_offset_height());
+                const pixel_t child_content_height =
+                    clamp_flex_content_height(*el, stretched_content_height, definite_content_height);
+                if(const auto content_width = el->transferred_content_width(child_content_height))
+                {
+                    pixel_t outer_width = *content_width + el->content_offset_width();
+                    const auto width_limit = [&](const css_length& value) -> std::optional<pixel_t> {
+                        if(value.is_predefined() || value.has_percentage() || value.is_intrinsic_sizing())
+                        {
+                            return std::nullopt;
+                        }
+                        return std::max(value.calc_percent(0_px), el->box_sizing_width()) + el->render_offset_width();
+                    };
+                    if(const auto maximum = width_limit(el->css().get_max_width()))
+                    {
+                        outer_width = std::min(outer_width, *maximum);
+                    }
+                    if(const auto minimum = width_limit(el->css().get_min_width()))
+                    {
+                        outer_width = std::max(outer_width, *minimum);
+                    }
+                    child_min.width = child_max.width = outer_width;
+                }
+            }
         }
         if(intrinsic_width)
         {
