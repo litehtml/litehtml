@@ -845,13 +845,15 @@ namespace litehtml
             }
         }
 
-        token.repr = str.substr(start, index - start);
+        token.repr.assign(str, start, index - start);
         return token;
     }
 
     css_token_vector css_tokenizer::tokenize()
     {
         css_token_vector tokens;
+        // CSS averages roughly one token per 3 bytes; reserving avoids repeatedly moving the tokens on growth.
+        tokens.reserve(str.size() / 3 + 1);
         while(true)
         {
             css_token token = consume_token();
