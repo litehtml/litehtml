@@ -135,6 +135,9 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
                                                               formatting_context*             fmt_ctx)
 {
     containing_block_context self_size = content_box_for_children(containing_block_size);
+    // Percentage margins and paddings on flex items resolve against the flex container's content-box
+    // inline size, even when an item is rendered at its assigned main size (CSS Flexbox 1 §3.2).
+    self_size.outline_percentage_width = self_size.render_width;
 
     bool    is_row_direction    = true;
     bool    reverse             = false;

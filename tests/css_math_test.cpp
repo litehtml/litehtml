@@ -1128,6 +1128,199 @@ namespace
         return ok;
     }
 
+    bool flex_percentage_outlines_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        const auto near_px = [](pixel_t actual, float expected) { return near(actual.value(), expected); };
+
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".row{display:flex;width:200px}"
+                ".item{flex:none;width:10px;height:10px}"
+                ".paddingA{padding:8% 6% 4% 2%}.paddingB{padding:6% 8% 10% 12%}"
+                ".marginA{margin:10% 8% 6% 4%}.marginB{margin:8% 10% 12% 14%}"
+                "</style><div class=row id=row>"
+                "<div class='item paddingA' id=paddingA></div>"
+                "<div class='item paddingB' id=paddingB></div>"
+                "<div class='item marginA' id=marginA></div>"
+                "<div class='item marginB' id=marginB></div></div>",
+                &container);
+            doc->render(800);
+            const auto row      = doc->root()->select_one("#row");
+            const auto paddingA = doc->root()->select_one("#paddingA");
+            const auto paddingB = doc->root()->select_one("#paddingB");
+            const auto marginA  = doc->root()->select_one("#marginA");
+            const auto marginB  = doc->root()->select_one("#marginB");
+            const auto paddingA_ri = paddingA ? paddingA->get_render_item() : nullptr;
+            const auto paddingB_ri = paddingB ? paddingB->get_render_item() : nullptr;
+            const auto marginA_ri  = marginA ? marginA->get_render_item() : nullptr;
+            const auto marginB_ri  = marginB ? marginB->get_render_item() : nullptr;
+            ok &= check(row && near(row->get_placement().height.value(), 50) &&
+                            paddingA_ri && near_px(paddingA_ri->get_paddings().left, 4) &&
+                            near_px(paddingA_ri->get_paddings().right, 12) &&
+                            near_px(paddingA_ri->get_paddings().top, 16) &&
+                            near_px(paddingA_ri->get_paddings().bottom, 8) &&
+                            near_px(paddingA_ri->width(), 26) && near_px(paddingA_ri->height(), 34) &&
+                            paddingA && near(paddingA->get_placement().x.value(), 4) &&
+                            near(paddingA->get_placement().y.value(), 16) &&
+                            paddingB_ri && near_px(paddingB_ri->get_paddings().left, 24) &&
+                            near_px(paddingB_ri->get_paddings().right, 16) &&
+                            near_px(paddingB_ri->get_paddings().top, 12) &&
+                            near_px(paddingB_ri->get_paddings().bottom, 20) &&
+                            near_px(paddingB_ri->width(), 50) && near_px(paddingB_ri->height(), 42) &&
+                            paddingB && near(paddingB->get_placement().x.value(), 50) &&
+                            near(paddingB->get_placement().y.value(), 12),
+                        "row flex item percentage padding resolves against the flex container inline size");
+            ok &= check(marginA_ri && near_px(marginA_ri->get_margins().left, 8) &&
+                            near_px(marginA_ri->get_margins().right, 16) &&
+                            near_px(marginA_ri->get_margins().top, 20) &&
+                            near_px(marginA_ri->get_margins().bottom, 12) &&
+                            near_px(marginA_ri->width(), 34) && near_px(marginA_ri->height(), 42) &&
+                            marginA && near(marginA->get_placement().x.value(), 84) &&
+                            near(marginA->get_placement().y.value(), 20) &&
+                            marginB_ri && near_px(marginB_ri->get_margins().left, 28) &&
+                            near_px(marginB_ri->get_margins().right, 20) &&
+                            near_px(marginB_ri->get_margins().top, 16) &&
+                            near_px(marginB_ri->get_margins().bottom, 24) &&
+                            near_px(marginB_ri->width(), 58) && near_px(marginB_ri->height(), 50) &&
+                            marginB && near(marginB->get_placement().x.value(), 138) &&
+                            near(marginB->get_placement().y.value(), 16),
+                        "row flex item percentage margins resolve against the flex container inline size");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".row{display:flex;width:200px;height:50px;align-items:flex-end}"
+                ".item{flex:none;width:10px;height:10px}"
+                ".paddingA{padding:8% 6% 4% 2%}.paddingB{padding:6% 8% 10% 12%}"
+                ".marginA{margin:10% 8% 6% 4%}.marginB{margin:8% 10% 12% 14%}"
+                "</style><div class=row id=row>"
+                "<div class='item paddingA' id=paddingA></div>"
+                "<div class='item paddingB' id=paddingB></div>"
+                "<div class='item marginA' id=marginA></div>"
+                "<div class='item marginB' id=marginB></div></div>",
+                &container);
+            doc->render(800);
+            const auto paddingA = doc->root()->select_one("#paddingA");
+            const auto paddingB = doc->root()->select_one("#paddingB");
+            const auto marginA  = doc->root()->select_one("#marginA");
+            const auto marginB  = doc->root()->select_one("#marginB");
+            ok &= check(paddingA && paddingB && marginA && marginB &&
+                            near(paddingA->get_placement().y.value(), 32) &&
+                            near(paddingB->get_placement().y.value(), 20) &&
+                            near(marginA->get_placement().y.value(), 28) &&
+                            near(marginB->get_placement().y.value(), 16),
+                        "align-items:flex-end positions percentage-padded and margined flex items by their outer sizes");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".row{display:flex;width:200px}"
+                ".item{flex:none;width:10px;height:10px}"
+                ".paddingA{padding:8% 6% 4% 2%}.marginA{margin:10% 8% 6% 4%}"
+                ".paddingB{padding:6% 8% 10% 12%}.marginB{margin:8% 10% 12% 14%}"
+                "</style><div class=row id=row>"
+                "<div class='item paddingA marginA' id=combinedA></div>"
+                "<div class='item paddingB marginB' id=combinedB></div></div>",
+                &container);
+            doc->render(800);
+            const auto row       = doc->root()->select_one("#row");
+            const auto combinedA = doc->root()->select_one("#combinedA");
+            const auto combinedB = doc->root()->select_one("#combinedB");
+            const auto a_ri      = combinedA ? combinedA->get_render_item() : nullptr;
+            const auto b_ri      = combinedB ? combinedB->get_render_item() : nullptr;
+            ok &= check(row && near(row->get_placement().height.value(), 82) && a_ri && b_ri &&
+                            near_px(a_ri->width(), 50) && near_px(a_ri->height(), 66) &&
+                            near_px(b_ri->width(), 98) && near_px(b_ri->height(), 82) &&
+                            combinedA && near(combinedA->get_placement().x.value(), 12) &&
+                            near(combinedA->get_placement().y.value(), 36) &&
+                            combinedB && near(combinedB->get_placement().x.value(), 102) &&
+                            near(combinedB->get_placement().y.value(), 28),
+                        "flex item percentage padding and margins combine in the margin box");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".col{display:flex;flex-direction:column;width:200px}"
+                ".item{flex:none;width:10px;height:10px}"
+                ".padding{padding:8% 6% 4% 2%}.margin{margin:10% 8% 6% 4%}"
+                "</style><div class=col id=col>"
+                "<div class='item padding' id=padded></div>"
+                "<div class='item margin' id=margined></div></div>",
+                &container);
+            doc->render(800);
+            const auto col      = doc->root()->select_one("#col");
+            const auto padded   = doc->root()->select_one("#padded");
+            const auto margined = doc->root()->select_one("#margined");
+            const auto padded_ri   = padded ? padded->get_render_item() : nullptr;
+            const auto margined_ri = margined ? margined->get_render_item() : nullptr;
+            ok &= check(col && near(col->get_placement().height.value(), 76) && padded_ri &&
+                            near_px(padded_ri->get_paddings().left, 4) &&
+                            near_px(padded_ri->get_paddings().right, 12) &&
+                            near_px(padded_ri->get_paddings().top, 16) &&
+                            near_px(padded_ri->get_paddings().bottom, 8) &&
+                            near_px(padded_ri->width(), 26) && near_px(padded_ri->height(), 34) &&
+                            padded && near(padded->get_placement().x.value(), 4) &&
+                            near(padded->get_placement().y.value(), 16) && margined_ri &&
+                            near_px(margined_ri->get_margins().left, 8) &&
+                            near_px(margined_ri->get_margins().right, 16) &&
+                            near_px(margined_ri->get_margins().top, 20) &&
+                            near_px(margined_ri->get_margins().bottom, 12) &&
+                            near_px(margined_ri->width(), 34) && near_px(margined_ri->height(), 42) &&
+                            margined && near(margined->get_placement().x.value(), 8) &&
+                            near(margined->get_placement().y.value(), 54),
+                        "column flex item percentage padding and margins resolve against the container inline size");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".row{display:flex;width:50%}"
+                ".item{flex:none;width:10px;height:10px;padding:8% 6% 4% 2%}"
+                "</style><div class=row><div class=item id=item></div></div>",
+                &container);
+            const auto item = doc->root()->select_one("#item");
+            doc->render(800);
+            auto ri = item ? item->get_render_item() : nullptr;
+            ok &= check(ri && near_px(ri->get_paddings().top, 32) && near_px(ri->get_paddings().left, 8) &&
+                            near_px(ri->width(), 42) && near_px(ri->height(), 58),
+                        "flex item percentage padding uses the flex container width on first render");
+            doc->render(400);
+            ri = item ? item->get_render_item() : nullptr;
+            ok &= check(ri && near_px(ri->get_paddings().top, 16) && near_px(ri->get_paddings().left, 4) &&
+                            near_px(ri->width(), 26) && near_px(ri->height(), 34),
+                        "flex item percentage padding follows a resized flex container");
+            doc->render(800);
+            ri = item ? item->get_render_item() : nullptr;
+            ok &= check(ri && near_px(ri->get_paddings().top, 32) && near_px(ri->get_paddings().left, 8) &&
+                            near_px(ri->width(), 42) && near_px(ri->height(), 58),
+                        "flex item percentage padding is restored when the flex container grows again");
+        }
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".row{display:flex;width:200px}"
+                ".item{flex:none;width:100px}"
+                ".inner{height:10px;padding-left:10%}"
+                "</style><div class=row><div class=item><div class=inner id=inner></div></div></div>",
+                &container);
+            doc->render(800);
+            const auto inner = doc->root()->select_one("#inner");
+            const auto ri    = inner ? inner->get_render_item() : nullptr;
+            ok &= check(ri && near_px(ri->get_paddings().left, 10),
+                        "flex item descendants resolve percentage outlines against the item content box");
+        }
+        return ok;
+    }
+
     bool min_max_precedence_tests()
     {
         using namespace litehtml;
@@ -2017,6 +2210,7 @@ int main()
     ok &= flex_single_line_cross_size_tests();
     ok &= flex_multiline_column_cross_size_tests();
     ok &= flex_nested_intrinsic_transfer_tests();
+    ok &= flex_percentage_outlines_tests();
     ok &= min_max_precedence_tests();
     ok &= canvas_replaced_tests();
     return ok ? 0 : 1;

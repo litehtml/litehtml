@@ -1043,6 +1043,11 @@ In-flow children of a flex container are blockified. Contiguous inline text runs
 anonymous flex items, unless the run consists solely of white space (see
 [`white-space`](#white-space)).
 
+Percentage margins and paddings on flex items resolve against the flex container's
+content-box inline size for all four sides, in both row and column containers (CSS
+Flexbox 1 §3.2; matches Chrome). Tests:
+[flex/flexbox-mbp-horiz-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-mbp-horiz-004.htm).
+
 #### `flex-direction`
 ✅ Supported — `row`, `row-reverse`, `column`, `column-reverse`.
 
