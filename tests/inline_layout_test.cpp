@@ -1572,6 +1572,52 @@ int main()
         }
     }
 
+    // CSS 2.1 9.5.2: 'clear' applies to block-level elements only, so an inline span after a float
+    // stays on the float's line. There is no whitespace before the span, so the span start reaches
+    // new_box() directly (the clear-applies-to-008 shape).
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;line-height:20px}"
+            "#flt{float:left;width:20px;height:40px}"
+            "#mark{display:inline-block;width:10px;height:20px}</style>"
+            "<div id=box><div id=flt></div><span style='clear:left'>A</span><i id=mark></i></div>",
+            &container);
+        doc->render(800);
+        const auto box  = doc->root()->select_one("#box");
+        const auto mark = doc->root()->select_one("#mark");
+        ok &= check(box && mark, "inline clear test elements are missing");
+        if(box && mark)
+        {
+            const auto p = mark->get_placement();
+            ok &= check(p.x == 28_px && p.y == 0_px,
+                        "a cleared inline span must stay beside the float");
+        }
+    }
+
+    // CSS 2.1 9.5.2: 'clear' does not apply to inline-block boxes either. With no preceding
+    // whitespace the inline-block is the first item in the new line box; it must still sit beside
+    // the float instead of moving below it.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;line-height:20px}"
+            "#flt{float:left;width:20px;height:40px}"
+            "#box{display:inline-block;clear:both;width:10px;height:20px}</style>"
+            "<div id=parent><div id=flt></div><i id=box></i></div>",
+            &container);
+        doc->render(800);
+        const auto parent = doc->root()->select_one("#parent");
+        const auto box    = doc->root()->select_one("#box");
+        ok &= check(parent && box, "inline-block clear test elements are missing");
+        if(parent && box)
+        {
+            const auto p = box->get_placement();
+            ok &= check(p.x == 20_px && p.y == 0_px,
+                        "a cleared inline-block must stay beside the float");
+        }
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";

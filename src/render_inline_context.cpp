@@ -354,7 +354,8 @@ void litehtml::render_item_inline_context::fix_line_width(element_float flt, con
 
         std::vector<std::shared_ptr<render_item>> els;
         bool                                      was_cleared = false;
-        if(el_front && el_front->src_el()->css().get_clear() != clear_none)
+        // Only a clearing break is legitimately "already cleared"; inline-level boxes ignore 'clear'.
+        if(el_front && el_front->src_el()->is_break() && el_front->src_el()->css().get_clear() != clear_none)
         {
             if(el_front->src_el()->css().get_clear() == clear_both)
             {

@@ -252,7 +252,9 @@ litehtml::formatting_context::get_clearance_bottom(element_clear clear) const
 litehtml::pixel_t litehtml::formatting_context::get_cleared_top(const std::shared_ptr<render_item>& el,
                                                                 pixel_t                             line_top) const
 {
-    if(el->src_el()->css().get_float() != float_none)
+    const auto& src = el->src_el();
+
+    if(src->css().get_float() != float_none)
     {
         // CSS 2.1 9.5.1: the top of a float may not be higher than the top of an earlier float.
         for(const auto& fb : m_floats_left)
@@ -265,7 +267,14 @@ litehtml::pixel_t litehtml::formatting_context::get_cleared_top(const std::share
         }
     }
 
-    switch(el->src_el()->css().get_clear())
+    // CSS 2.1 9.5.2: 'clear' applies to block-level elements. Floats are blockified by 9.7, and a
+    // clearing <br> behaves like a block-level box.
+    if(!src->is_break() && src->css().get_float() == float_none && !src->is_block_box())
+    {
+        return line_top;
+    }
+
+    switch(src->css().get_clear())
     {
     case clear_left:
         {
