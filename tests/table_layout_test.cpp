@@ -877,6 +877,208 @@ int main()
         }
     }
 
+    // CSS 2.1 8.3.1: an ordinary empty block (no clear) collapses its top and bottom margins
+    // through to its following sibling, and the collapsed-through box keeps its border edge.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=a style='height:20px;margin-bottom:20px'></div>"
+            "<div id=empty style='margin-top:20px;margin-bottom:30px'></div>"
+            "<div id=after style='height:20px;margin-top:10px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto empty = doc->root()->select_one("#empty");
+        const auto after = doc->root()->select_one("#after");
+        ok &= check(empty && after, "the collapsed-through empty boxes should exist");
+        if(empty && after)
+        {
+            ok &= check(empty->get_placement().y == 40_px,
+                        "an empty block's top border edge uses its own top margin");
+            ok &= check(empty->get_placement().height == 0_px, "an empty collapsed-through block has no height");
+            ok &= check(after->get_placement().y == 50_px,
+                        "the largest adjoining margin positions the following block");
+        }
+    }
+
+    // CSS 2.1 8.3.1: a leading collapsed-through child collapses its margins with the parent's
+    // top margin; the following sibling stays at the parent's content top.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=spacer style='height:10px'></div>"
+            "<div id=parent><div id=empty style='margin:40px 0'></div>"
+            "<div id=after style='height:20px;margin-top:40px'></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto parent = doc->root()->select_one("#parent");
+        const auto empty  = doc->root()->select_one("#empty");
+        const auto after  = doc->root()->select_one("#after");
+        ok &= check(parent && empty && after, "the leading collapsed-through boxes should exist");
+        if(parent && empty && after)
+        {
+            ok &= check(parent->get_placement().y == 50_px,
+                        "the leading child's margins move the borderless parent down");
+            ok &= check(empty->get_placement().y == parent->get_placement().y,
+                        "a leading collapsed-through child shares the parent's border edge");
+            ok &= check(after->get_placement().y == parent->get_placement().y,
+                        "the following sibling also shares the parent's border edge");
+            ok &= check(parent->get_placement().height == 20_px,
+                        "the parent's height is the following sibling's height");
+        }
+    }
+
+    // CSS 2.1 8.3.1: three or more mixed-sign margins collapse to the largest positive margin
+    // plus the most negative one.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=a style='height:20px;margin-bottom:-10px'></div>"
+            "<div id=empty style='margin-top:20px;margin-bottom:20px'></div>"
+            "<div id=b style='height:20px;margin-top:30px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto empty = doc->root()->select_one("#empty");
+        const auto b     = doc->root()->select_one("#b");
+        ok &= check(empty && b, "the mixed-sign margin boxes should exist");
+        if(empty && b)
+        {
+            ok &= check(empty->get_placement().y == 30_px,
+                        "a collapsed-through block keeps the collapsed top edge");
+            ok &= check(b->get_placement().y == 40_px,
+                        "the most-negative margin is deducted from the largest positive margin");
+        }
+    }
+
+    // CSS 2.1 8.3.1: nested collapsed-through wrappers, floats and out-of-flow boxes do not
+    // interrupt the parent top-margin chain.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=c1 style='margin:2px'><div id=c2 style='margin:-4px 20px'>"
+            "<div id=c3 style='margin:0 0 14px'></div></div></div>"
+            "<div id=flt style='float:left;width:20px;height:10px'></div>"
+            "<div id=c4 style='margin:50px'></div>"
+            "<div id=after style='height:10px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto c1    = doc->root()->select_one("#c1");
+        const auto c3    = doc->root()->select_one("#c3");
+        const auto flt   = doc->root()->select_one("#flt");
+        const auto c4    = doc->root()->select_one("#c4");
+        const auto after = doc->root()->select_one("#after");
+        ok &= check(c1 && c3 && flt && c4 && after, "the nested collapsed-through boxes should exist");
+        if(c1 && c3 && flt && c4 && after)
+        {
+            ok &= check(c1->get_placement().y == 46_px && c3->get_placement().y == 46_px &&
+                            flt->get_placement().y == 46_px && c4->get_placement().y == 46_px &&
+                            after->get_placement().y == 46_px,
+                        "the nested, float and empty margins collapse into the body top margin");
+        }
+    }
+
+    // CSS 2.1 8.3.1: a zero-height in-flow BFC child prevents its parent's top and bottom
+    // margins from collapsing through each other.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=empty style='margin:20px 0'><div style='display:flex'></div></div>"
+            "<div id=after style='height:10px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto empty = doc->root()->select_one("#empty");
+        const auto after = doc->root()->select_one("#after");
+        ok &= check(empty && after, "the BFC-parent collapse-through boxes should exist");
+        if(empty && after)
+        {
+            ok &= check(empty->get_placement().y == 20_px && empty->get_placement().height == 0_px,
+                        "a zero-height BFC child keeps the parent's box at its top margin");
+            ok &= check(after->get_placement().y == 40_px,
+                        "both parent margins count when the BFC child blocks collapse-through");
+        }
+    }
+
+    // CSS 2.1 8.3.1: collapsed-through margins must not leave a phantom margin box in the
+    // document bounds.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=empty style='margin-top:100px'></div>"
+            "<div id=ref style='height:50px;margin-top:200px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto empty = doc->root()->select_one("#empty");
+        const auto ref   = doc->root()->select_one("#ref");
+        ok &= check(empty && ref, "the collapsed-through bounds boxes should exist");
+        if(empty && ref)
+        {
+            ok &= check(empty->get_placement().y == 200_px && ref->get_placement().y == 200_px,
+                        "the empty and reference boxes share the collapsed margin position");
+            ok &= check(doc->height() == 250_px,
+                        "the collapsed-through margin does not add a phantom margin box to the document");
+        }
+    }
+
+    // CSS 2.1 8.3.1: a relative collapsed-through box positions absolute descendants and the
+    // following static sibling relative to its collapsed border edge.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=rel style='position:relative;margin-bottom:80px'>"
+            "<div id=abs style='position:absolute;top:0;left:0;width:10px;height:10px'></div></div>"
+            "<div id=static style='height:16px'></div>",
+            &container);
+        doc->render(800);
+
+        const auto rel    = doc->root()->select_one("#rel");
+        const auto abs    = doc->root()->select_one("#abs");
+        const auto static_el = doc->root()->select_one("#static");
+        ok &= check(rel && abs && static_el, "the relative collapsed-through boxes should exist");
+        if(rel && abs && static_el)
+        {
+            ok &= check(rel->get_placement().y == 80_px && abs->get_placement().y == 80_px,
+                        "the absolute descendant follows the collapsed relative box");
+            ok &= check(static_el->get_placement().y == 80_px,
+                        "the next static sibling follows the collapsed relative box");
+        }
+    }
+
+    // CSS 2.1 8.3.1: nested collapsed-through blocks place their box edges and floats as if the
+    // inner block had a non-zero bottom border.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}</style>"
+            "<div id=outer style='border-top:3px solid white'><div id=top style='height:16px'></div>"
+            "<div id=b1 style='margin-bottom:16px'><div id=b2 style='margin-bottom:16px'>"
+            "<div id=fl style='float:left;width:100px;height:16px'></div></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto b1 = doc->root()->select_one("#b1");
+        const auto b2 = doc->root()->select_one("#b2");
+        const auto fl = doc->root()->select_one("#fl");
+        ok &= check(b1 && b2 && fl, "the nested float collapse-through boxes should exist");
+        if(b1 && b2 && fl)
+        {
+            ok &= check(b1->get_placement().y == 35_px && b2->get_placement().y == 35_px &&
+                            fl->get_placement().y == 35_px,
+                        "the collapsed-through borders and float share the collapsed margin edge");
+        }
+    }
+
     // Spanning cells use the rows' post-alignment heights and include inter-row border spacing.
     {
         grid_test_container container;

@@ -348,6 +348,8 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
     {
         auto               measure      = self_size;
         auto               old_margins  = m_margins;
+        const auto         old_top      = m_top_margin_collapse;
+        const auto         old_bottom   = m_bottom_margin_collapse;
         formatting_context measure_ctx  = *fmt_ctx;
         measure.min_height              = {0_px, containing_block_context::cbc_value_type_none};
         measure.max_height              = {0_px, containing_block_context::cbc_value_type_none};
@@ -375,8 +377,10 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
             *fmt_ctx = std::move(measure_ctx);
         } else
         {
-            m_margins    = old_margins;
-            m_pos.height = 0_px;
+            m_margins                 = old_margins;
+            m_top_margin_collapse     = old_top;
+            m_bottom_margin_collapse  = old_bottom;
+            m_pos.height              = 0_px;
         }
 
         if(intrinsic_min_height)
@@ -396,12 +400,16 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
     if(clamped)
     {
         const auto               old_margins    = m_margins;
+        const auto               old_top        = m_top_margin_collapse;
+        const auto               old_bottom     = m_bottom_margin_collapse;
         containing_block_context natural_size    = self_size;
         formatting_context       natural_fmt_ctx = *fmt_ctx; // keep the measuring pass from leaving floats behind
         natural_size.width.value = natural_size.render_width.value = self_size.unclamped_render_width;
         natural_size.size_mode  |= containing_block_context::size_mode_measure_width;
         natural_width = _render_content(x, y, second_pass, natural_size, &natural_fmt_ctx);
-        m_margins     = old_margins;
+        m_margins                 = old_margins;
+        m_top_margin_collapse     = old_top;
+        m_bottom_margin_collapse  = old_bottom;
     }
     auto ret_width = content_measured ? measured_width : _render_content(x, y, second_pass, self_size, fmt_ctx);
     if(clamped)

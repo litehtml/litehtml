@@ -27,6 +27,12 @@ namespace litehtml
             pixel_t  container_width; // maximum width on containing block
         };
 
+        struct float_snapshot
+        {
+            std::vector<const render_item*> left;
+            std::vector<const render_item*> right;
+        };
+
       private:
         std::vector<floated_box> m_floats_left;
         std::vector<floated_box> m_floats_right;
@@ -55,6 +61,8 @@ namespace litehtml
 
         void add_float(const std::shared_ptr<render_item>& el, int context);
         void clear_floats(int context);
+        float_snapshot snapshot_floats() const;
+        void           shift_floats_since(const float_snapshot& snapshot, pixel_t dy);
         bool has_floats() const
         {
             return !m_floats_left.empty() || !m_floats_right.empty();

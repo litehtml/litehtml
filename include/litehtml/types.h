@@ -113,6 +113,59 @@ namespace litehtml
         return a + b;
     }
 
+    // An aggregate of adjoining margins. Folding margins pairwise loses one of the two extremes
+    // once opposite signs have been combined, so keep both components until the final value is
+    // needed.
+    struct collapsed_margin
+    {
+        pixel_t positive = 0_px;
+        pixel_t negative = 0_px;
+
+        void add(pixel_t margin)
+        {
+            if(margin > 0_px)
+            {
+                if(margin > positive)
+                {
+                    positive = margin;
+                }
+            } else if(margin < 0_px)
+            {
+                if(margin < negative)
+                {
+                    negative = margin;
+                }
+            }
+        }
+
+        void add(const collapsed_margin& other)
+        {
+            if(other.positive > positive)
+            {
+                positive = other.positive;
+            }
+            if(other.negative < negative)
+            {
+                negative = other.negative;
+            }
+        }
+
+        pixel_t value() const
+        {
+            return positive + negative;
+        }
+
+        bool operator==(const collapsed_margin& other) const
+        {
+            return positive == other.positive && negative == other.negative;
+        }
+
+        bool operator!=(const collapsed_margin& other) const
+        {
+            return !(*this == other);
+        }
+    };
+
     struct pointF
     {
         float x;

@@ -1963,6 +1963,31 @@ int main()
         }
     }
 
+    // CSS 2.1 8.3.1 + 9.5.2: a cleared collapsed-through block that is the first in-flow child
+    // after a float takes clearance, and its margins collapse with the following sibling.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#container{width:100px}#float{float:left;width:100px;height:64px}"
+            "#clear{clear:left;margin:32px 0}#after{margin-top:16px;height:32px}</style>"
+            "<div id=container><div id=float></div><div id=clear></div><div id=after></div></div>",
+            &container);
+        doc->render(800);
+        const auto box   = doc->root()->select_one("#container");
+        const auto clear = doc->root()->select_one("#clear");
+        const auto after = doc->root()->select_one("#after");
+        ok &= check(box && clear && after, "the cleared first-child elements are missing");
+        if(box && clear && after)
+        {
+            ok &= check(clear->get_placement().y == 64_px, "the first cleared empty block sits at the float bottom");
+            ok &= check(after->get_placement().y == 64_px,
+                        "the cleared collapsed-through margin collapses with the following sibling");
+            ok &= check(box->get_placement().height == 96_px,
+                        "the container includes the cleared float and following block");
+        }
+    }
+
     // A clearing <br> keeps the row spacing without adding a line box for collapsed indentation
     // whitespace before it, and its trailing line contributes the cleared float bottom (or the
     // line-height when the floats end above it) to the block height.

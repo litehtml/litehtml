@@ -141,6 +141,7 @@ litehtml::render_item::render_item(std::shared_ptr<element> _src_el) :
     m_borders.right  = doc->to_pixels(src_el()->css().get_borders().right.width, fm, 0_px);
     m_borders.top    = doc->to_pixels(src_el()->css().get_borders().top.width, fm, 0_px);
     m_borders.bottom = doc->to_pixels(src_el()->css().get_borders().bottom.width, fm, 0_px);
+    reset_margin_collapse();
 }
 
 litehtml::borders litehtml::render_item::css_styled_borders() const
@@ -484,13 +485,15 @@ litehtml::pixel_t litehtml::render_item::render(pixel_t x, pixel_t y,
             if(entry.generation == generation && entry.second_pass == second_pass &&
                same_layout_input(entry.size, containing_block_size))
             {
-                m_pos                 = entry.pos;
-                m_pos.x              += x;
-                m_pos.y              += y;
-                m_margins             = entry.margin_box;
-                m_padding             = entry.padding_box;
-                m_borders             = entry.border_box;
-                entry.last_use        = ++m_layout_cache->tick;
+                m_pos                     = entry.pos;
+                m_pos.x                  += x;
+                m_pos.y                  += y;
+                m_margins                 = entry.margin_box;
+                m_top_margin_collapse     = entry.top_margin_collapse;
+                m_bottom_margin_collapse  = entry.bottom_margin_collapse;
+                m_padding                 = entry.padding_box;
+                m_borders                 = entry.border_box;
+                entry.last_use           = ++m_layout_cache->tick;
                 m_layout_cache->used  = i;
                 m_layout_stale        = i != m_layout_cache->current;
                 if(m_layout_stale)
@@ -579,9 +582,11 @@ litehtml::pixel_t litehtml::render_item::execute_render(pixel_t x, pixel_t y,
         entry.pos            = m_pos;
         entry.pos.x         -= x;
         entry.pos.y         -= y;
-        entry.margin_box     = m_margins;
-        entry.padding_box    = m_padding;
-        entry.border_box     = m_borders;
+        entry.margin_box              = m_margins;
+        entry.top_margin_collapse     = m_top_margin_collapse;
+        entry.bottom_margin_collapse  = m_bottom_margin_collapse;
+        entry.padding_box             = m_padding;
+        entry.border_box              = m_borders;
         entry.result         = ret;
         cache.current = cache.used = slot;
     }
@@ -598,16 +603,20 @@ void litehtml::render_item::ensure_layout()
     const int           slot  = m_layout_cache->used;
     const layout_entry& entry = m_layout_cache->entries[slot];
     // Restore the item's own box afterwards: the parent may have moved or resized it.
-    const position                 pos     = m_pos;
-    const margins                  margin  = m_margins;
-    const margins                  padding = m_padding;
-    const margins                  border  = m_borders;
-    const containing_block_context size    = entry.size;
+    const position                 pos          = m_pos;
+    const margins                  margin       = m_margins;
+    const collapsed_margin         top_margin   = m_top_margin_collapse;
+    const collapsed_margin         bottom_margin = m_bottom_margin_collapse;
+    const margins                  padding      = m_padding;
+    const margins                  border       = m_borders;
+    const containing_block_context size         = entry.size;
     execute_render(0_px, 0_px, size, entry.second_pass, entry.generation, slot);
-    m_pos     = pos;
-    m_margins = margin;
-    m_padding = padding;
-    m_borders = border;
+    m_pos                     = pos;
+    m_margins                 = margin;
+    m_top_margin_collapse     = top_margin;
+    m_bottom_margin_collapse  = bottom_margin;
+    m_padding                 = padding;
+    m_borders                 = border;
 }
 
 void litehtml::render_item::mark_stale_subtree()
@@ -715,6 +724,7 @@ void litehtml::render_item::calc_outlines(pixel_t parent_width)
     {
         m_padding = margins();
     }
+    reset_margin_collapse();
 }
 
 litehtml::pixel_t litehtml::render_item::calc_auto_margins(pixel_t parent_width, bool containing_block_rtl)

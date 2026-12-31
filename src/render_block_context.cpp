@@ -21,18 +21,24 @@ namespace
         {
             return false;
         }
-        const auto& style = el.css();
-        if(style.get_clear() == litehtml::clear_none)
+        const auto display = el.css().get_display();
+        if(display != display_block && display != display_list_item)
         {
             return false;
         }
-        const auto display = style.get_display();
-        if(display != litehtml::display_block && display != litehtml::display_list_item)
+        if(el.padding_top() != 0_px || el.padding_bottom() != 0_px || el.border_top() != 0_px ||
+           el.border_bottom() != 0_px || el.content_height() != 0_px || el.has_in_flow_line_boxes())
         {
             return false;
         }
-        return el.padding_top() == 0_px && el.padding_bottom() == 0_px && el.border_top() == 0_px &&
-               el.border_bottom() == 0_px && el.content_height() == 0_px && !el.has_in_flow_line_boxes();
+        for(const auto& child : el.children())
+        {
+            if(child->in_flow() && child->src_el()->is_block_box() && !is_collapsed_through(*child))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 } // namespace
 
@@ -44,11 +50,11 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
 
     const auto child_size = content_box_for_children(self_size);
 
-    pixel_t ret_width   = 0_px;
-    pixel_t child_top             = 0_px;
-    pixel_t last_margin           = 0_px;
-    bool    last_margin_clearance = false;
-    bool    is_first              = true;
+    pixel_t             ret_width             = 0_px;
+    pixel_t             child_top             = 0_px;
+    collapsed_margin    pending;
+    bool                last_margin_clearance = false;
+    bool                leading_collapse      = collapse_top_margin();
     for(const auto& el : m_children)
     {
         // we don't need to process absolute and fixed positioned element on the second pass
@@ -81,36 +87,41 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
             {
                 pixel_t child_left  = 0_px;
                 pixel_t child_width = child_size.render_width;
-                pixel_t top_margin  = m_margins.top;
 
                 el->calc_outlines(self_size.width);
 
-                const pixel_t el_margin_top = el->get_margins().top;
-                const bool    collapse_first = is_first && collapse_top_margin();
-                // child_top - last_margin is the border bottom edge of the previous in-flow box.
-                const pixel_t previous_flow_bottom = child_top - last_margin;
+                const collapsed_margin el_top_before = el->top_margin_collapse();
+                const pixel_t          el_margin_top = el_top_before.value();
+                const bool             collapse_first = leading_collapse;
+                // child_top - pending.value() is the border bottom edge of the previous in-flow box.
+                const pixel_t previous_flow_bottom = child_top - pending.value();
+                collapsed_margin with_top = pending;
+                with_top.add(el_top_before);
                 const pixel_t hypothetical_top =
-                    collapse_first ? 0_px
-                                   : previous_flow_bottom + collapse_margins(last_margin, el_margin_top);
+                    collapse_first ? 0_px : previous_flow_bottom + with_top.value();
                 const auto    clearance_bottom =
                     fmt_ctx->get_clearance_bottom(el->src_el()->css().get_clear());
                 bool clearance_introduced = clearance_bottom && hypothetical_top <= *clearance_bottom;
                 pixel_t border_top = clearance_introduced ? *clearance_bottom : hypothetical_top;
-
-                // Collapse the top margin, unless clearance separates it from the preceding margin.
-                if(collapse_first && !clearance_introduced)
+                const bool was_leading = collapse_first && !clearance_introduced;
+                if(collapse_first && clearance_introduced)
                 {
-                    top_margin = collapse_margins(m_margins.top, el_margin_top);
+                    // Clearance separates the box from the parent's top margin chain.
+                    leading_collapse = false;
                 }
                 child_top = border_top - el_margin_top;
 
                 pixel_t rw                = 0_px;
                 pixel_t auto_margin_width = child_width;
+                const auto float_snapshot = fmt_ctx->snapshot_floats();
+                bool       bfc_path       = false;
+                bool       rollback_top   = false;
 
                 // Check if we need to move block to the next line
                 if(el->src_el()->is_replaced() || el->src_el()->is_block_formatting_context() ||
                    el->src_el()->css().get_display() == display_table)
                 {
+                    bfc_path         = true;
                     pixel_t el_width = el->get_intrinsic_min_size().width;
                     if(!el->css().get_width().is_predefined())
                     {
@@ -132,10 +143,9 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                         child_top   = new_pos.top;
                         el->pos().x = new_pos.left + el->content_offset_left();
                         el->pos().y = child_top + el->content_offset_top();
-                        //  Rollback top margin collapse if the block was moved to the new line
-                        if(is_first && new_pos.new_line && collapse_top_margin())
+                        if(was_leading && new_pos.new_line)
                         {
-                            top_margin = m_margins.top;
+                            rollback_top = true;
                         }
                     }
                     rw  = el->render(new_pos.left, new_pos.top, child_size.new_width(new_pos.width), fmt_ctx);
@@ -143,28 +153,6 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                 } else
                 {
                     rw = el->render(child_left, child_top, child_size.new_width(child_width), fmt_ctx);
-
-                    // The child may collapse its top margin with its first child's margin during
-                    // layout; reposition it using the resulting margin.
-                    const pixel_t actual_margin_top = el->get_margins().top;
-                    if(actual_margin_top != el_margin_top)
-                    {
-                        const pixel_t actual_hypothetical_top =
-                            collapse_first
-                                ? 0_px
-                                : previous_flow_bottom + collapse_margins(last_margin, actual_margin_top);
-                        clearance_introduced =
-                            clearance_bottom && actual_hypothetical_top <= *clearance_bottom;
-                        border_top =
-                            clearance_introduced ? *clearance_bottom : actual_hypothetical_top;
-                        const pixel_t corrected_top = border_top - actual_margin_top;
-                        el->pos().y += corrected_top - child_top;
-                        child_top = corrected_top;
-                        top_margin =
-                            collapse_first && !clearance_introduced
-                                ? collapse_margins(m_margins.top, actual_margin_top)
-                                : m_margins.top;
-                    }
                 }
 
                 pixel_t auto_margin =
@@ -175,38 +163,115 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                 }
                 ret_width = std::max(ret_width, rw);
 
-                const pixel_t actual_margin_top    = el->get_margins().top;
-                const pixel_t actual_margin_bottom = el->get_margins().bottom;
-                const pixel_t actual_border_top    = el->content_top();
-                const pixel_t actual_border_bottom = el->content_bottom();
-                if(!collapse_first && is_collapsed_through(*el))
+                const collapsed_margin actual_top    = el->top_margin_collapse();
+                const collapsed_margin actual_bottom = el->bottom_margin_collapse();
+                const bool             collapsed_through = is_collapsed_through(*el);
+
+                if(bfc_path)
                 {
-                    if(clearance_introduced)
+                    // A BFC/replaced/table child does not collapse through. Its top margin can still
+                    // collapse with the parent's top margin unless it was moved to a new line by floats.
+                    if(was_leading && !rollback_top)
                     {
-                        // Clearance sits above the top margin; the collapsed margins still travel
-                        // to following siblings, but must not collapse with the parent's bottom margin.
-                        const pixel_t cleared_margin =
-                            collapse_margins(actual_margin_top, actual_margin_bottom);
-                        child_top             = actual_border_top - actual_margin_top + cleared_margin;
-                        last_margin           = cleared_margin;
-                        last_margin_clearance = true;
-                    } else
-                    {
-                        const pixel_t collapsed_margin = collapse_margins(
-                            collapse_margins(last_margin, actual_margin_top), actual_margin_bottom);
-                        child_top   = previous_flow_bottom + collapsed_margin;
-                        last_margin = collapsed_margin;
+                        m_top_margin_collapse.add(actual_top);
+                        m_margins.top = m_top_margin_collapse.value();
                     }
-                    last_margin_el = el;
-                } else
-                {
-                    child_top             = actual_border_bottom + actual_margin_bottom;
-                    last_margin           = actual_margin_bottom;
+                    leading_collapse      = false;
+                    pending               = actual_bottom;
+                    child_top             = el->content_bottom() + pending.value();
                     last_margin_el        = el;
                     last_margin_clearance = false;
+                } else if(was_leading)
+                {
+                    // The first in-flow child's top margin collapses with the parent's top margin.
+                    // A child that collapses through also contributes its bottom margin to that chain.
+                    const pixel_t actual_border_top = el->content_top();
+                    if(actual_border_top != 0_px)
+                    {
+                        const pixel_t delta = 0_px - actual_border_top;
+                        el->pos().y += delta;
+                        fmt_ctx->shift_floats_since(float_snapshot, delta);
+                    }
+                    m_top_margin_collapse.add(actual_top);
+                    if(collapsed_through)
+                    {
+                        m_top_margin_collapse.add(actual_bottom);
+                        m_margins.top = m_top_margin_collapse.value();
+                        pending       = {};
+                        child_top     = 0_px;
+                        last_margin_el = el;
+                        last_margin_clearance = false;
+                        el->clear_collapsed_through_margins();
+                    } else
+                    {
+                        m_margins.top = m_top_margin_collapse.value();
+                        leading_collapse = false;
+                        pending         = actual_bottom;
+                        child_top       = el->content_bottom() + pending.value();
+                        last_margin_el  = el;
+                        last_margin_clearance = false;
+                    }
+                } else
+                {
+                    if(collapsed_through)
+                    {
+                        collapsed_margin with_actual = pending;
+                        with_actual.add(actual_top);
+                        const pixel_t hypothetical_actual =
+                            previous_flow_bottom + with_actual.value();
+                        const bool ct_clearance =
+                            clearance_bottom && hypothetical_actual <= *clearance_bottom;
+                        collapsed_margin combined = with_actual;
+                        combined.add(actual_bottom);
+                        pixel_t desired_border_top;
+                        if(ct_clearance)
+                        {
+                            desired_border_top = *clearance_bottom;
+                            collapsed_margin cleared = actual_top;
+                            cleared.add(actual_bottom);
+                            pending               = cleared;
+                            child_top             = desired_border_top - actual_top.value() + cleared.value();
+                            last_margin_clearance = true;
+                        } else
+                        {
+                            desired_border_top = hypothetical_actual;
+                            pending            = combined;
+                            child_top          = previous_flow_bottom + combined.value();
+                        }
+                        const pixel_t actual_border_top = el->content_top();
+                        if(actual_border_top != desired_border_top)
+                        {
+                            const pixel_t delta = desired_border_top - actual_border_top;
+                            el->pos().y += delta;
+                            fmt_ctx->shift_floats_since(float_snapshot, delta);
+                        }
+                        last_margin_el = el;
+                        leading_collapse = false;
+                        el->clear_collapsed_through_margins();
+                    } else
+                    {
+                        collapsed_margin with_actual = pending;
+                        with_actual.add(actual_top);
+                        const pixel_t hypothetical_actual =
+                            previous_flow_bottom + with_actual.value();
+                        const bool clear_actual =
+                            clearance_bottom && hypothetical_actual <= *clearance_bottom;
+                        const pixel_t desired_border_top =
+                            clear_actual ? *clearance_bottom : hypothetical_actual;
+                        const pixel_t actual_border_top = el->content_top();
+                        if(actual_border_top != desired_border_top)
+                        {
+                            const pixel_t delta = desired_border_top - actual_border_top;
+                            el->pos().y += delta;
+                            fmt_ctx->shift_floats_since(float_snapshot, delta);
+                        }
+                        pending               = actual_bottom;
+                        child_top             = el->content_bottom() + pending.value();
+                        last_margin_el        = el;
+                        last_margin_clearance = false;
+                        leading_collapse      = false;
+                    }
                 }
-                m_margins.top = top_margin;
-                is_first      = false;
 
                 position relative_shift = el->relative_shift(child_size);
                 if(el->src_el()->in_normal_flow())
@@ -224,6 +289,7 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
     }
 
     m_pos.width = self_size.render_width;
+    const pixel_t last_margin = pending.value();
     const bool collapse_last_margin = collapse_bottom_margin() && !last_margin_clearance;
     m_flow_content_height           = child_top;
     if(collapse_last_margin)
@@ -244,10 +310,11 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
             if((self_size.size_mode & containing_block_context::size_mode_measure_height) == 0 ||
                self_size.height.type == containing_block_context::cbc_value_type_auto)
             {
-                m_margins.bottom = collapse_margins(m_margins.bottom, last_margin);
+                m_bottom_margin_collapse.add(pending);
+                m_margins.bottom = m_bottom_margin_collapse.value();
                 if(last_margin_el)
                 {
-                    last_margin_el->get_margins().bottom = 0_px;
+                    last_margin_el->clear_bottom_margin_collapse();
                 }
             }
         }

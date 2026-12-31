@@ -31,6 +31,52 @@ void litehtml::formatting_context::add_float(const std::shared_ptr<render_item>&
     }
 }
 
+litehtml::formatting_context::float_snapshot litehtml::formatting_context::snapshot_floats() const
+{
+    float_snapshot snapshot;
+    snapshot.left.reserve(m_floats_left.size());
+    snapshot.right.reserve(m_floats_right.size());
+    for(const auto& fb : m_floats_left)
+    {
+        snapshot.left.push_back(fb.el.get());
+    }
+    for(const auto& fb : m_floats_right)
+    {
+        snapshot.right.push_back(fb.el.get());
+    }
+    return snapshot;
+}
+
+void litehtml::formatting_context::shift_floats_since(const float_snapshot& snapshot, pixel_t dy)
+{
+    if(dy == 0_px)
+    {
+        return;
+    }
+    bool changed = false;
+    for(auto& fb : m_floats_left)
+    {
+        if(std::find(snapshot.left.begin(), snapshot.left.end(), fb.el.get()) == snapshot.left.end())
+        {
+            fb.pos.y += dy;
+            changed = true;
+        }
+    }
+    for(auto& fb : m_floats_right)
+    {
+        if(std::find(snapshot.right.begin(), snapshot.right.end(), fb.el.get()) == snapshot.right.end())
+        {
+            fb.pos.y += dy;
+            changed = true;
+        }
+    }
+    if(changed)
+    {
+        m_cache_line_left.invalidate();
+        m_cache_line_right.invalidate();
+    }
+}
+
 litehtml::pixel_t litehtml::formatting_context::get_floats_height(element_float el_float) const
 {
     pixel_t h = m_current_top;

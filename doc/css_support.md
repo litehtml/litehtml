@@ -499,6 +499,17 @@ negative one. Negative margins therefore deduct from an adjoining positive margi
 margins collapse to the most negative one. A parent without top/bottom border or padding collapses
 its own negative vertical margins with its first and last children in the same way.
 
+An empty block with zero vertical border/padding and zero height collapses its top and bottom margins
+through its own border edges (§8.3.1). A collapsed-through first child joins the parent's top-margin
+chain; leading empty blocks and out-of-flow boxes do not break that chain, so descendant top/bottom
+margins propagate through nested empty blocks. Collapsed-through margins do not inflate the document
+height or the space before following siblings.
+
+Clearance clears past relevant floats per §9.5.2: a cleared box whose hypothetical top edge is above
+a float gets clearance without collapsing its top margin with the parent or preceding sibling. A
+cleared collapsed-through box still collapses its combined margins with following in-flow siblings
+but not with the parent's bottom margin.
+
 Tests: [css21/margin-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/margin-001.htm),
 [css21/c411-vt-mrgn-000.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/c411-vt-mrgn-000.htm),
 [flex/flex-container-margin.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-container-margin.htm),

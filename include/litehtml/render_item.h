@@ -77,6 +77,10 @@ namespace litehtml
         position::vector m_fragment_boxes;
 
         margins m_margins;
+        // Effective top/bottom margins, including margins that collapsed into this box from its
+        // children. Keep both extremes so an outer box can merge them without losing sign information.
+        collapsed_margin m_top_margin_collapse;
+        collapsed_margin m_bottom_margin_collapse;
         margins m_padding;
         margins m_borders;
         // The borders the box is laid out with; the collapsed ones while the table renders a cell.
@@ -118,6 +122,8 @@ namespace litehtml
             bool                     second_pass = false;
             position                 pos; // relative to the render() origin
             litehtml::margins        margin_box;
+            collapsed_margin         top_margin_collapse;
+            collapsed_margin         bottom_margin_collapse;
             litehtml::margins        padding_box;
             litehtml::margins        border_box;
             pixel_t                  result = 0_px;
@@ -552,6 +558,52 @@ namespace litehtml
         pixel_t margin_bottom() const
         {
             return m_margins.bottom;
+        }
+
+        const collapsed_margin& top_margin_collapse() const
+        {
+            return m_top_margin_collapse;
+        }
+
+        const collapsed_margin& bottom_margin_collapse() const
+        {
+            return m_bottom_margin_collapse;
+        }
+
+        void set_top_margin_collapse(const collapsed_margin& value)
+        {
+            m_top_margin_collapse = value;
+            m_margins.top         = value.value();
+        }
+
+        void set_bottom_margin_collapse(const collapsed_margin& value)
+        {
+            m_bottom_margin_collapse = value;
+            m_margins.bottom         = value.value();
+        }
+
+        void reset_margin_collapse()
+        {
+            m_top_margin_collapse = {};
+            m_bottom_margin_collapse = {};
+            m_top_margin_collapse.add(m_margins.top);
+            m_bottom_margin_collapse.add(m_margins.bottom);
+        }
+
+        // A collapsed-through box's margins must not contribute a phantom margin box to scroll
+        // bounds after its parent has consumed them for placement.
+        void clear_collapsed_through_margins()
+        {
+            m_margins.top            = 0_px;
+            m_margins.bottom         = 0_px;
+            m_top_margin_collapse    = {};
+            m_bottom_margin_collapse = {};
+        }
+
+        void clear_bottom_margin_collapse()
+        {
+            m_margins.bottom         = 0_px;
+            m_bottom_margin_collapse = {};
         }
 
         pixel_t margin_left() const
