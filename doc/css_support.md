@@ -904,11 +904,14 @@ Tests: [css-2-invalid-color.htm](https://github.com/litehtml/litehtml-tests/blob
 description, so `small-caps` has no visual effect (verified: identical to `normal`).
 
 #### `line-height`
-✅ Supported — `normal`, `<number>`, `<length-percentage>`.
+✅ Supported — `normal`, `<number>`, `<length-percentage>`. An empty inline box with non-zero
+horizontal margins, borders, or padding still generates a line box using its `line-height`;
+vertical-only margins, borders, and padding do not (CSS 2.1 §9.4.2, §10.8).
 
 Tests: [css-1-line-height.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css-1-line-height.htm),
 [css21/line-height-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/line-height-001.htm),
-[css21/font-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/font-001.htm).
+[css21/font-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/font-001.htm),
+[css21/inlines-020.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/inlines-020.htm).
 
 #### `text-align`
 ✅ Supported — `left`, `right`, `center`, `justify`, `start`, and `end`. `start` and `end` resolve

@@ -1614,6 +1614,41 @@ int main()
                     "a pixel column width must not include the cell padding");
     }
 
+    // CSS 2.1 10.8: an image-only line in a table cell still includes the block strut, so text
+    // cells and image cells (including a failed image with fixed dimensions) have equal heights
+    // for both specified and normal line-height (inlines-009/010).
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}table{border-spacing:0;border:3px solid;margin:0}"
+            "td{padding:0;font-size:20px}img{width:60px;height:16px}"
+            ".specified{line-height:26px}.normal{line-height:normal}</style>"
+            "<table class=specified id=t1><tr><td>abc</td></tr></table>"
+            "<table class=specified id=t2><tr><td><img src=ok width=60 height=16></td></tr></table>"
+            "<table class=specified id=t3><tr><td><img src=missing alt=abc width=60 height=16></td></tr></table>"
+            "<table class=normal id=t4><tr><td>abc</td></tr></table>"
+            "<table class=normal id=t5><tr><td><img src=ok width=60 height=16></td></tr></table>"
+            "<table class=normal id=t6><tr><td><img src=missing alt=abc width=60 height=16></td></tr></table>",
+            &container);
+        doc->render(800);
+
+        const auto height_of = [&doc](const char* selector) {
+            const auto el = doc->root()->select_one(selector);
+            return el ? el->get_placement().height : -1_px;
+        };
+        const pixel_t specified_text   = height_of("#t1");
+        const pixel_t specified_image  = height_of("#t2");
+        const pixel_t specified_failed = height_of("#t3");
+        const pixel_t normal_text      = height_of("#t4");
+        const pixel_t normal_image     = height_of("#t5");
+        const pixel_t normal_failed    = height_of("#t6");
+        ok &= check(specified_text > 0_px && specified_text == specified_image &&
+                        specified_text == specified_failed,
+                    "specified line-height must give text and image-only table cells equal heights");
+        ok &= check(normal_text > 0_px && normal_text == normal_image && normal_text == normal_failed,
+                    "normal line-height must give text and image-only table cells equal heights");
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";

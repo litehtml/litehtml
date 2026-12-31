@@ -1468,7 +1468,9 @@ bool litehtml::line_box::is_empty() const
         if(el.get_type() != line_box_item::type_text_part)
         {
             const auto& item = el.get_el();
-            if(item->margin_left() != 0_px || item->margin_right() != 0_px ||
+            // An inline part's width covers the horizontal decoration on this fragment's edge
+            // (a non-cloned continuation has zero width, so empty later fragments stay empty).
+            if(item->margin_left() != 0_px || item->margin_right() != 0_px || el.width() != 0_px ||
                (item->css().get_box_decoration_break() == box_decoration_break_clone &&
                 item->padding_left() + item->padding_right() + item->border_left() + item->border_right() > 0_px))
             {

@@ -599,15 +599,22 @@ int main()
         ok &= check(found, "inside decimal marker is drawn in RTL");
     }
 
-    // CSS 2.1 9.4.2: an empty inline box with a horizontal margin still needs a line box;
-    // vertical-only margins and padding do not create one.
+    // CSS 2.1 9.4.2: an empty inline box with a horizontal margin, border or padding still needs a
+    // line box; vertical-only margins, borders and padding do not create one.
     {
         const std::pair<const char*, pixel_t> cases[] = {
             {"", 0_px},
             {"margin-left:10px", 20_px},
             {"margin-right:10px", 20_px},
+            {"padding-left:10px", 20_px},
+            {"padding-right:10px", 20_px},
+            {"border-left:10px solid", 20_px},
+            {"border-right:10px solid", 20_px},
             {"margin-top:10px", 0_px},
             {"padding-top:10px", 0_px},
+            {"padding-bottom:10px", 0_px},
+            {"border-top:10px solid", 0_px},
+            {"border-bottom:10px solid", 0_px},
         };
         for(const auto& test_case : cases)
         {
@@ -625,6 +632,29 @@ int main()
                 std::string("empty inline box with '") + test_case.first + "' has the wrong block height";
             ok &= check(box && box->get_placement().height == test_case.second, label);
         }
+    }
+
+    // The empty inline box above must also emit and paint its left border fragment.
+    {
+        recording_text_container container;
+        const auto                  doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}.box{line-height:20px}"
+            ".inl{display:inline;border-left:3px solid lime}</style>"
+            "<div id=box class=box><div class=inl></div></div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        bool found_border = false;
+        for(const auto& run : container.border_runs)
+        {
+            if(run.borders.left.width == 3_px && run.pos.x == 0_px && run.pos.width == 3_px && run.pos.height > 0_px)
+            {
+                found_border = true;
+            }
+        }
+        ok &= check(found_border, "an empty inline box with a left border must paint its border fragment");
     }
 
     // CSS 2.1 9.5.1: a float that does not fit in the current line's remaining width moves below
