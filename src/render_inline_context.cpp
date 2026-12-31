@@ -80,6 +80,8 @@ void litehtml::render_item_inline_context::for_each_inline_impl(Callback&& callb
 
     // Rendering keeps a leading space: it stops a lone clearing <br> from making the line empty
     bool was_space = const_process;
+    bool space_run = false;
+    bool space_wraps = false;
 
     // Whether the last non-space element was a float
     bool after_float = false;
@@ -94,20 +96,37 @@ void litehtml::render_item_inline_context::for_each_inline_impl(Callback&& callb
                 {
                     if(el->src_el()->is_white_space())
                     {
+                        const bool el_wraps = allows_soft_wrap(line_wrap_white_space(el));
                         if(was_space)
                         {
+                            if(space_run && el_wraps && !space_wraps)
+                            {
+                                // Keep the wrap opportunity contributed by the collapsed space.
+                                space_wraps = true;
+                                if(last_space)
+                                {
+                                    callback(last_space, iterator_item_type_child);
+                                    last_space = nullptr;
+                                }
+                                callback(el, iterator_item_type_child);
+                                return;
+                            }
                             if(!const_process)
                             {
                                 el->skip(true);
                             }
                             return;
                         }
-                        last_space = el;
-                        was_space  = true;
+                        last_space  = el;
+                        was_space   = true;
+                        space_run   = true;
+                        space_wraps = el_wraps;
                         return;
                     }
                     // skip all spaces after line break
-                    was_space = el->src_el()->is_break();
+                    was_space   = el->src_el()->is_break();
+                    space_run   = false;
+                    space_wraps = false;
                 }
                 if(last_space && (!el->src_el()->is_float() || !after_float))
                 {
@@ -628,10 +647,10 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
                 item.get_el()->pos() = sz;
                 item.set_rendered_min_width(sz.width);
 
-                const white_space   ws         = src_el()->css().get_white_space();
+                const white_space   ws         = item.get_el()->src_el()->css().get_white_space();
                 const overflow_wrap ow         = item.get_el()->src_el()->css().get_overflow_wrap();
                 const word_break    wb         = item.get_el()->src_el()->css().get_word_break();
-                const bool          can_wrap   = ws != white_space_nowrap && ws != white_space_pre;
+                const bool          can_wrap   = allows_soft_wrap(ws);
                 const bool          break_all  = can_wrap && wb == word_break_break_all;
                 const bool          break_word = can_wrap && (ow == overflow_wrap_break_word ||
                                                               ow == overflow_wrap_anywhere ||
@@ -658,7 +677,7 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
                         const size_t total_cps = cp_offsets.size() - 1;
 
                         const bool fits_current =
-                            !m_line_boxes.empty() && m_line_boxes.back().can_hold(item, ws) &&
+                            !m_line_boxes.empty() && m_line_boxes.back().can_hold(item) &&
                             (!m_line_boxes.back().is_empty() || sz.width <= m_line_boxes.back().available_width());
 
                         if(total_cps > 1 && !fits_current)
@@ -766,7 +785,7 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
     if(!m_line_boxes.empty())
     {
         auto&      line      = m_line_boxes.back();
-        const bool can_hold  = line.can_hold(item, src_el()->css().get_white_space());
+        const bool can_hold  = line.can_hold(item);
         const bool can_break = line.can_break_before(item);
         if(can_hold)
         {
@@ -937,7 +956,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
 
     bool           first_line_started = false;
     bool           at_line_start      = true;
-    const bool     can_wrap_text      = ws != white_space_nowrap && ws != white_space_pre;
+    bool           spaces_have_wrap   = false;
 
     auto start_first_line = [&]() {
         if(first_line_started)
@@ -959,6 +978,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
             {
             case iterator_item_type_child:
                 {
+                    const white_space item_ws = line_wrap_white_space(el);
                     if(skip_spaces && el->src_el()->is_white_space())
                     {
                         if(at_line_start)
@@ -969,10 +989,20 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                         {
                             spaces_width += el->get_intrinsic_max_size().width;
                         }
-                        min_run_width = 0_px;
+                        if(allows_soft_wrap(item_ws))
+                        {
+                            spaces_have_wrap = true;
+                            min_run_width    = 0_px;
+                        }
                         return;
                     }
-                    if(can_wrap_text && el->src_el()->allows_soft_wrap_before())
+                    if(spaces_width != 0_px && !spaces_have_wrap)
+                    {
+                        min_run_width += spaces_width;
+                        m_intrinsic_min_size.width =
+                            std::max(m_intrinsic_min_size.width, min_run_width + cloned_width);
+                    }
+                    if(allows_soft_wrap(item_ws) && el->src_el()->allows_soft_wrap_before())
                     {
                         // Continuation pieces emitted by split_text start a new soft-wrap run;
                         // generated-content pieces stay glued.
@@ -1010,13 +1040,14 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                     {
                         line_max_width += spaces_width;
                     }
-                    spaces_width = 0_px;
+                    spaces_width     = 0_px;
+                    spaces_have_wrap = false;
                     if(el->src_el()->css().get_display() == display_inline_text && !is_float)
                     {
                         const overflow_wrap ow = el->src_el()->css().get_overflow_wrap();
                         const word_break    wb = el->src_el()->css().get_word_break();
                         const bool          char_breakable =
-                            ws != white_space_nowrap && ws != white_space_pre &&
+                            allows_soft_wrap(item_ws) &&
                             (wb == word_break_break_all || ow == overflow_wrap_anywhere ||
                              wb == word_break_break_word);
                         if(char_breakable && el->src_el()->is_text() && !el->src_el()->is_white_space())
@@ -1071,10 +1102,18 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
                     {
                         // Atomic inline boxes continue the current unbreakable run, including any
                         // first-line text-indent or inline-box left offset before them.
-                        m_intrinsic_min_size.width = std::max(
-                            m_intrinsic_min_size.width,
-                            min_run_width + el->get_intrinsic_min_size().width + cloned_width);
-                        min_run_width = 0_px;
+                        if(allows_soft_wrap(item_ws))
+                        {
+                            m_intrinsic_min_size.width = std::max(
+                                m_intrinsic_min_size.width,
+                                min_run_width + el->get_intrinsic_min_size().width + cloned_width);
+                            min_run_width = 0_px;
+                        } else
+                        {
+                            min_run_width += el->get_intrinsic_min_size().width;
+                            m_intrinsic_min_size.width = std::max(
+                                m_intrinsic_min_size.width, min_run_width + cloned_width);
+                        }
                     }
                     m_intrinsic_max_size.height =
                         std::max(m_intrinsic_max_size.height, el->get_intrinsic_max_size().height);
@@ -1125,10 +1164,6 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
     m_intrinsic_min_size.width  += content_offset_width();
     m_intrinsic_max_size.height += content_offset_height();
     m_intrinsic_max_size.width   = std::max(m_intrinsic_max_size.width, m_intrinsic_min_size.width);
-    if(ws == white_space_nowrap)
-    {
-        m_intrinsic_min_size = m_intrinsic_max_size;
-    }
 }
 
 void litehtml::render_item_inline_context::fragment_atoms(pixel_t /*x*/, pixel_t y,

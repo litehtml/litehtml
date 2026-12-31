@@ -490,6 +490,11 @@ namespace litehtml
         white_space_pre_wrap
     };
 
+    inline constexpr bool allows_soft_wrap(white_space ws)
+    {
+        return ws != white_space_nowrap && ws != white_space_pre;
+    }
+
     // ==========================================================
     // CSS Property: overflow-wrap (and legacy alias word-wrap)
     // ==========================================================

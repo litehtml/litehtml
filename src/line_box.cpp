@@ -222,12 +222,14 @@ namespace
 
 litehtml::line_box_item::line_box_item(const std::shared_ptr<render_item>& element) :
     m_element(element),
+    m_allows_wrap(allows_soft_wrap(line_wrap_white_space(element))),
     m_state(text_part{})
 {
 }
 
 litehtml::line_box_item::line_box_item(const std::shared_ptr<render_item>& element, element_type type) :
     m_element(element),
+    m_allows_wrap(allows_soft_wrap(line_wrap_white_space(element))),
     m_state(inline_box{type, position()})
 {
     auto& box      = m_state.get<inline_box>();
@@ -384,6 +386,21 @@ void litehtml::line_box_item::shift(pixel_t dx, pixel_t dy)
     p.y         += dy;
 }
 
+litehtml::white_space litehtml::line_wrap_white_space(const std::shared_ptr<render_item>& el)
+{
+    if(!el)
+    {
+        return white_space_normal;
+    }
+    const auto& css = el->src_el()->css();
+    if(css.get_display() == display_inline_text)
+    {
+        return css.get_white_space();
+    }
+    const auto parent = el->parent();
+    return parent ? parent->css().get_white_space() : css.get_white_space();
+}
+
 //////////////////////////////////////////////////////////////////////////////////////////
 
 void litehtml::line_box::add_item(line_box_item item)
@@ -427,6 +444,14 @@ void litehtml::line_box::add_item(line_box_item item)
         m_items.emplace_back(std::move(item));
     } else
     {
+        if(item.get_type() == line_box_item::type_text_part && item.allows_wrap())
+        {
+            auto* last = last_text_item();
+            if(last && last->get_el()->src_el()->is_white_space())
+            {
+                last->set_allows_wrap(true);
+            }
+        }
         item.get_el()->skip(true);
     }
 }
@@ -1222,16 +1247,34 @@ std::shared_ptr<litehtml::render_item> litehtml::line_box::get_first_text_part()
     return nullptr;
 }
 
-std::shared_ptr<litehtml::render_item> litehtml::line_box::get_last_text_part() const
+litehtml::line_box_item* litehtml::line_box::last_text_item()
 {
-    for(auto iter = m_items.rbegin(); iter != m_items.rend(); iter++)
+    for(auto iter = m_items.rbegin(); iter != m_items.rend(); ++iter)
     {
         if(iter->get_type() == line_box_item::type_text_part)
         {
-            return iter->get_el();
+            return &*iter;
         }
     }
     return nullptr;
+}
+
+const litehtml::line_box_item* litehtml::line_box::last_text_item() const
+{
+    for(auto iter = m_items.rbegin(); iter != m_items.rend(); ++iter)
+    {
+        if(iter->get_type() == line_box_item::type_text_part)
+        {
+            return &*iter;
+        }
+    }
+    return nullptr;
+}
+
+std::shared_ptr<litehtml::render_item> litehtml::line_box::get_last_text_part() const
+{
+    const auto* item = last_text_item();
+    return item ? item->get_el() : nullptr;
 }
 
 litehtml::pixel_t litehtml::line_box::clone_closing_width() const
@@ -1268,24 +1311,35 @@ bool litehtml::line_box::can_break_before(const line_box_item& item) const
     {
         return true;
     }
-    if(cur->is_space() || cur->is_white_space() || cur->is_break())
+    if(cur->is_break())
     {
         return true;
     }
-    auto last_el = get_last_text_part();
-    if(!last_el)
+    const auto* last_item = last_text_item();
+    if(!last_item)
     {
         return true;
     }
-    const auto& prev = last_el->src_el();
-    if(prev->is_space() || prev->is_white_space() || prev->is_break())
+    const auto& last_el   = last_item->get_el();
+    const auto& prev      = last_el->src_el();
+    const bool  cur_wrap  = item.allows_wrap();
+    const bool  prev_wrap = last_item->allows_wrap();
+    if(prev->is_break())
     {
         return true;
+    }
+    if(cur->is_space() || cur->is_white_space())
+    {
+        return cur_wrap;
+    }
+    if(prev->is_space() || prev->is_white_space())
+    {
+        return prev_wrap;
     }
     // Atomic inline boxes offer a break opportunity on both sides.
     if(prev->css().get_display() != display_inline_text || cur->css().get_display() != display_inline_text)
     {
-        return true;
+        return prev_wrap && cur_wrap;
     }
     // An inline box with horizontal offsets keeps its legacy break behavior at the boundary.
     for(auto iter = m_items.rbegin(); iter != m_items.rend(); ++iter)
@@ -1296,19 +1350,19 @@ bool litehtml::line_box::can_break_before(const line_box_item& item) const
         }
         if(iter->get_el()->content_offset_left() != 0_px || iter->get_el()->content_offset_right() != 0_px)
         {
-            return true;
+            return prev_wrap && cur_wrap;
         }
     }
     // Continuation pieces emitted by split_text for a text run start a soft-wrap
     // opportunity. Adjacent generated-content pieces stay glued.
     if(cur->allows_soft_wrap_before())
     {
-        return true;
+        return prev_wrap && cur_wrap;
     }
-    return has_cjk_text_edge(last_el, item.get_el());
+    return prev_wrap && cur_wrap && has_cjk_text_edge(last_el, item.get_el());
 }
 
-bool litehtml::line_box::can_hold(const line_box_item& item, white_space ws) const
+bool litehtml::line_box::can_hold(const line_box_item& item) const
 {
     if(!item.get_el()->src_el()->is_inline())
     {
@@ -1345,8 +1399,8 @@ bool litehtml::line_box::can_hold(const line_box_item& item, white_space ws) con
             return true;
         }
 
-        if(ws == white_space_nowrap || ws == white_space_pre ||
-           (ws == white_space_pre_wrap && item.get_el()->src_el()->is_space()))
+        if(item.get_el()->src_el()->css().get_white_space() == white_space_pre_wrap &&
+           item.get_el()->src_el()->is_space())
         {
             return true;
         }

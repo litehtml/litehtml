@@ -67,6 +67,7 @@ namespace litehtml
         pixel_t                        m_items_top          = 0_px;
         pixel_t                        m_items_bottom       = 0_px;
         bool                           m_has_items_height   = false;
+        bool                           m_allows_wrap        = false;
         variant<text_part, inline_box> m_state;
 
       public:
@@ -110,6 +111,14 @@ namespace litehtml
         {
             m_rendered_min_width = min_width;
         }
+        bool allows_wrap() const
+        {
+            return m_allows_wrap;
+        }
+        void set_allows_wrap(bool value)
+        {
+            m_allows_wrap = value;
+        }
         void y_shift(pixel_t shift);
 
         // Moves only this item, without moving the boxes of the element it belongs to (a multi-column
@@ -136,6 +145,8 @@ namespace litehtml
             return m_items_bottom;
         }
     };
+
+    white_space line_wrap_white_space(const std::shared_ptr<render_item>& el);
 
     inline line_box_item lbi_start(const std::shared_ptr<render_item>& element)
     {
@@ -295,7 +306,7 @@ namespace litehtml
         bool can_fit_float(pixel_t width) const;
 
         void    add_item(line_box_item item);
-        bool    can_hold(const line_box_item& item, white_space ws) const;
+        bool    can_hold(const line_box_item& item) const;
         bool    can_break_before(const line_box_item& item) const;
         bool    is_empty() const;
         bool    has_only_clearing_break() const;
@@ -322,7 +333,9 @@ namespace litehtml
 
       private:
         pixel_t        clone_closing_width() const;
-        bool           have_last_space() const;
+        bool                 have_last_space() const;
+        line_box_item*       last_text_item();
+        const line_box_item* last_text_item() const;
         static pixel_t calc_va_baseline(const va_context& current, vertical_align va, const font_metrics& new_font,
                                         pixel_t top, pixel_t bottom);
     };

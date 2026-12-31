@@ -270,6 +270,216 @@ int main()
                     "white-space: pre suppresses overflow-wrap and word-break");
     }
 
+    // A nowrap inline span suppresses internal breaks but still overflows when it starts a line.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:50px}.nw{white-space:nowrap}</style>"
+            "<div id=box><span class=nw>aaaa bbbb</span></div>",
+            &container);
+        doc->render(800);
+        const auto box = doc->root()->select_one("#box");
+        ok &= check(box && box->get_placement().height == 20_px,
+                    "a nested nowrap span must stay on one overflowing line");
+
+        const position clip{0, 0, 800, 600};
+        container.runs.clear();
+        doc->draw(0, 0, 0, &clip);
+        pixel_t first_y = -1_px;
+        pixel_t last_y  = -1_px;
+        for(const auto& run : container.runs)
+        {
+            if(run.text == "aaaa")
+            {
+                first_y = run.pos.y;
+            } else if(run.text == "bbbb")
+            {
+                last_y = run.pos.y;
+            }
+        }
+        ok &= check(first_y >= 0_px && last_y == first_y, "nested nowrap words must share an overflowing line");
+    }
+
+    // The outer whitespace between two unbreakable nowrap spans remains a break opportunity.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:50px}.nw{white-space:nowrap}</style>"
+            "<div id=box><span class=nw>aaaa bbbb</span> <span class=nw>cccc dddd</span></div>",
+            &container);
+        doc->render(800);
+        const auto box = doc->root()->select_one("#box");
+        ok &= check(box && box->get_placement().height == 40_px,
+                    "nowrap spans separated by whitespace must stack as whole lines");
+
+        const position clip{0, 0, 800, 600};
+        container.runs.clear();
+        doc->draw(0, 0, 0, &clip);
+        pixel_t first_a  = -1_px;
+        pixel_t first_b  = -1_px;
+        pixel_t second_a = -1_px;
+        pixel_t second_b = -1_px;
+        for(const auto& run : container.runs)
+        {
+            if(run.text == "aaaa")
+            {
+                first_a = run.pos.y;
+            } else if(run.text == "bbbb")
+            {
+                first_b = run.pos.y;
+            } else if(run.text == "cccc")
+            {
+                second_a = run.pos.y;
+            } else if(run.text == "dddd")
+            {
+                second_b = run.pos.y;
+            }
+        }
+        ok &= check(first_a >= 0_px && first_b == first_a && second_a == first_a + 20_px && second_b == second_a,
+                    "each nowrap span must stay whole on its own line");
+    }
+
+    // Collapsing a nowrap span's trailing space with an adjacent normal space preserves the
+    // outer space's wrap opportunity.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:64px}.nw{white-space:nowrap}</style>"
+            "<div id=box><span class=nw>aaaa </span> <span class=nw>bbbb</span></div>",
+            &container);
+        doc->render(800);
+        const auto box = doc->root()->select_one("#box");
+        ok &= check(box && box->get_placement().height == 40_px,
+                    "a collapsed normal space must keep its wrap opportunity next to nowrap text");
+
+        const position clip{0, 0, 800, 600};
+        container.runs.clear();
+        doc->draw(0, 0, 0, &clip);
+        pixel_t aaaa_y = -1_px;
+        pixel_t bbbb_y = -1_px;
+        for(const auto& run : container.runs)
+        {
+            if(run.text == "aaaa")
+            {
+                aaaa_y = run.pos.y;
+            } else if(run.text == "bbbb")
+            {
+                bbbb_y = run.pos.y;
+            }
+        }
+        ok &= check(aaaa_y >= 0_px && bbbb_y == aaaa_y + 20_px,
+                    "the collapsed outer space must wrap before the next nowrap span");
+    }
+
+    // An unbreakable nowrap run after normal text moves as a whole at the preceding break opportunity.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:56px}.nw{white-space:nowrap}</style>"
+            "<div id=box>aa <span class=nw>bb cc</span></div>",
+            &container);
+        doc->render(800);
+        const auto box = doc->root()->select_one("#box");
+        ok &= check(box && box->get_placement().height == 40_px,
+                    "a nowrap run after normal text must move to the next line as a unit");
+
+        const position clip{0, 0, 800, 600};
+        container.runs.clear();
+        doc->draw(0, 0, 0, &clip);
+        pixel_t aa_y = -1_px;
+        pixel_t bb_y = -1_px;
+        pixel_t cc_y = -1_px;
+        for(const auto& run : container.runs)
+        {
+            if(run.text == "aa")
+            {
+                aa_y = run.pos.y;
+            } else if(run.text == "bb")
+            {
+                bb_y = run.pos.y;
+            } else if(run.text == "cc")
+            {
+                cc_y = run.pos.y;
+            }
+        }
+        ok &= check(aa_y >= 0_px && bb_y == aa_y + 20_px && cc_y == bb_y,
+                    "the moved nowrap run must not split across lines");
+    }
+
+    // nowrap on an inline descendant also suppresses overflow-wrap/word-break character splits.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:40px}.nw{white-space:nowrap;overflow-wrap:break-word;word-break:break-all}</style>"
+            "<div id=box><span class=nw>abcdefghij</span></div>",
+            &container);
+        doc->render(800);
+        const auto     box = doc->root()->select_one("#box");
+        const position clip{0, 0, 800, 600};
+        container.runs.clear();
+        doc->draw(0, 0, 0, &clip);
+        ok &= check(box && box->get_placement().height == 20_px,
+                    "nested nowrap must suppress overflow-wrap and word-break");
+        bool full_word_seen = false;
+        for(const auto& run : container.runs)
+        {
+            full_word_seen |= run.text == "abcdefghij";
+        }
+        ok &= check(full_word_seen, "nested nowrap must keep the overflowing word intact");
+    }
+
+    // A nested white-space override to normal still wraps inside a nowrap parent.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:50px;white-space:nowrap}.normal{white-space:normal}</style>"
+            "<div id=box><span class=normal>aaaa bbbb</span></div>",
+            &container);
+        doc->render(800);
+        const auto box = doc->root()->select_one("#box");
+        ok &= check(box && box->get_placement().height == 40_px,
+                    "a nested normal override must still wrap inside a nowrap parent");
+    }
+
+    // Adjacent atomic inline boxes are glued by a nowrap parent, but remain breakable in normal text.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:40px}.ib{display:inline-block;vertical-align:top;width:32px;height:20px}"
+            "#nowrap{white-space:nowrap}</style>"
+            "<div id=nowrap><span class=ib></span><span class=ib></span></div>"
+            "<div id=normal><span class=ib></span><span class=ib></span></div>",
+            &container);
+        doc->render(800);
+        ok &= check(doc->root()->select_one("#nowrap")->get_placement().height == 20_px,
+                    "a nowrap parent must not break between adjacent atomic inline boxes");
+        ok &= check(doc->root()->select_one("#normal")->get_placement().height == 40_px,
+                    "a normal parent must still wrap adjacent atomic inline boxes");
+    }
+
+    // A nested nowrap phrase contributes its full unbreakable width to min-content sizing.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "#nowrap{width:min-content}.nw{white-space:nowrap}#normal{width:min-content}</style>"
+            "<div id=nowrap><span class=nw>aaaa bbbb</span></div>"
+            "<div id=normal>aaaa bbbb</div>",
+            &container);
+        doc->render(800);
+        ok &= check(doc->root()->select_one("#nowrap")->get_placement().width == 72_px,
+                    "a nested nowrap phrase must stay one min-content run");
+        ok &= check(doc->root()->select_one("#normal")->get_placement().width == 32_px,
+                    "normal text must still shrink to its widest word");
+    }
+
     // Multi-byte UTF-8 splitting stays on valid codepoint boundaries, and re-rendering wider restores 1 line.
     {
         recording_text_container container;
