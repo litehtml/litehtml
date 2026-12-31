@@ -1,6 +1,7 @@
 #include "html.h"
 #include "css_tokenizer.h"
 #include "utf8_strings.h"
+#include <algorithm>
 
 namespace litehtml
 {
@@ -852,8 +853,8 @@ namespace litehtml
     css_token_vector css_tokenizer::tokenize()
     {
         css_token_vector tokens;
-        // CSS averages roughly one token per 3 bytes; reserving avoids repeatedly moving the tokens on growth.
-        tokens.reserve(str.size() / 3 + 1);
+        constexpr size_t max_reserved_tokens = 4096;
+        tokens.reserve(std::min(str.size() / 3 + 1, max_reserved_tokens));
         while(true)
         {
             css_token token = consume_token();

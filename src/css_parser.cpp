@@ -1,6 +1,7 @@
 #include "encodings.h"
 #include "html.h"
 #include "css_parser.h"
+#include <algorithm>
 
 namespace litehtml
 {
@@ -383,9 +384,12 @@ namespace litehtml
     {
         const auto& toks = tokens();
 
+        constexpr int max_lookahead = 256;
+        const int end = std::min(static_cast<int>(toks.size()), m_index + max_lookahead);
+
         int count = 0;
         int depth = 0;
-        for(int i = m_index; i < static_cast<int>(toks.size()); i++)
+        for(int i = m_index; i < end; i++)
         {
             int type = toks[i].type;
             if(depth == 0)
