@@ -83,6 +83,10 @@ namespace litehtml
         bool                   m_borders_overridden = false;
         std::optional<borders> m_paint_borders;
         position               m_pos;
+        // Whether this inline render item owns the inline box's outer horizontal edges. Splitting
+        // an inline box around a block child clears the broken edge on each generated piece.
+        bool m_inline_start_edge = true;
+        bool m_inline_end_edge   = true;
         // Applied only after layout; removed before any subsequent layout pass.
         size m_translation;
         // Arguments of the last render(): the item can be laid out again in place without the
@@ -888,11 +892,28 @@ namespace litehtml
             return par && is_one_of(par->css().get_display(), display_grid, display_inline_grid);
         }
 
+        bool has_inline_start_edge() const
+        {
+            return m_inline_start_edge;
+        }
+        bool has_inline_end_edge() const
+        {
+            return m_inline_end_edge;
+        }
+        void set_inline_fragment_edges(bool start_edge, bool end_edge)
+        {
+            m_inline_start_edge = start_edge;
+            m_inline_end_edge   = end_edge;
+        }
+
         pixel_t render(pixel_t x, pixel_t y, const containing_block_context& containing_block_size,
                        formatting_context* fmt_ctx, bool second_pass = false);
         void    apply_relative_shift(const containing_block_context& containing_block_size);
+        void    apply_relative_shift(const position& shift);
         // How far position: relative moves this element (0, 0 when it isn't relatively positioned)
         position relative_shift(const containing_block_context& containing_block_size) const;
+        // Translation inherited from inline ancestors that were broken around this block box.
+        position split_inline_ancestor_relative_shift(const containing_block_context& containing_block_size) const;
         void     calc_outlines(pixel_t parent_width);
         pixel_t calc_auto_margins(pixel_t parent_width, bool containing_block_rtl = false); // returns left margin delta
 

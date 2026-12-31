@@ -766,33 +766,63 @@ litehtml::pixel_t litehtml::render_item::calc_auto_margins(pixel_t parent_width,
 
 void litehtml::render_item::apply_relative_shift(const containing_block_context& containing_block_size)
 {
-    const position shift  = relative_shift(containing_block_size);
-    m_pos.x              += shift.x;
-    m_pos.y              += shift.y;
+    apply_relative_shift(relative_shift(containing_block_size));
 }
+
+void litehtml::render_item::apply_relative_shift(const position& shift)
+{
+    m_pos.x += shift.x;
+    m_pos.y += shift.y;
+}
+
+namespace
+{
+    litehtml::position calculate_relative_shift(const litehtml::element& el,
+                                                const litehtml::containing_block_context& containing_block_size,
+                                                bool rtl)
+    {
+        litehtml::position shift;
+        if(el.css().get_position() == litehtml::element_position_relative)
+        {
+            const litehtml::css_offsets offsets = el.css().get_offsets();
+            if(!offsets.right.is_predefined() && (offsets.left.is_predefined() || rtl))
+            {
+                shift.x = -offsets.right.calc_percent(containing_block_size.width);
+            } else if(!offsets.left.is_predefined())
+            {
+                shift.x = offsets.left.calc_percent(containing_block_size.width);
+            }
+            if(!offsets.top.is_predefined())
+            {
+                shift.y = offsets.top.calc_percent(containing_block_size.height);
+            } else if(!offsets.bottom.is_predefined())
+            {
+                shift.y = -offsets.bottom.calc_percent(containing_block_size.height);
+            }
+        }
+        return shift;
+    }
+} // namespace
 
 litehtml::position litehtml::render_item::relative_shift(const containing_block_context& containing_block_size) const
 {
+    const auto containing_block = parent();
+    const bool rtl              = containing_block && containing_block->css().get_direction() == css_direction_rtl;
+    return calculate_relative_shift(*src_el(), containing_block_size, rtl);
+}
+
+litehtml::position litehtml::render_item::split_inline_ancestor_relative_shift(
+    const containing_block_context& containing_block_size) const
+{
     position shift;
-    if(src_el()->css().get_position() == element_position_relative)
+    const auto containing_block = parent();
+    const bool rtl              = containing_block && containing_block->css().get_direction() == css_direction_rtl;
+    for(auto el = src_el() ? src_el()->layout_parent() : nullptr;
+        el && el->css().get_display() == display_inline; el = el->layout_parent())
     {
-        css_offsets offsets          = src_el()->css().get_offsets();
-        const auto  containing_block = parent();
-        const bool  rtl              = containing_block && containing_block->css().get_direction() == css_direction_rtl;
-        if(!offsets.right.is_predefined() && (offsets.left.is_predefined() || rtl))
-        {
-            shift.x = 0_px - offsets.right.calc_percent(containing_block_size.width);
-        } else if(!offsets.left.is_predefined())
-        {
-            shift.x = offsets.left.calc_percent(containing_block_size.width);
-        }
-        if(!offsets.top.is_predefined())
-        {
-            shift.y = offsets.top.calc_percent(containing_block_size.height);
-        } else if(!offsets.bottom.is_predefined())
-        {
-            shift.y = 0_px - offsets.bottom.calc_percent(containing_block_size.height);
-        }
+        const position ancestor_shift = calculate_relative_shift(*el, containing_block_size, rtl);
+        shift.x                      += ancestor_shift.x;
+        shift.y                      += ancestor_shift.y;
     }
     return shift;
 }
@@ -821,6 +851,8 @@ litehtml::split_inlines_result litehtml::render_item::split_inlines()
             std::get<0>(ret) = clone();
             std::get<1>(ret) = child;
             std::get<2>(ret) = clone();
+            std::get<0>(ret)->set_inline_fragment_edges(has_inline_start_edge(), false);
+            std::get<2>(ret)->set_inline_fragment_edges(false, has_inline_end_edge());
             std::get<0>(ret)->children().reserve(m_children.size());
             std::get<2>(ret)->children().reserve(m_children.size());
 
@@ -857,6 +889,8 @@ litehtml::split_inlines_result litehtml::render_item::split_inlines()
                 std::get<0>(ret) = clone();
                 std::get<1>(ret) = std::get<1>(child_split);
                 std::get<2>(ret) = clone();
+                std::get<0>(ret)->set_inline_fragment_edges(has_inline_start_edge(), false);
+                std::get<2>(ret)->set_inline_fragment_edges(false, has_inline_end_edge());
                 std::get<0>(ret)->children().reserve(m_children.size());
                 std::get<2>(ret)->children().reserve(m_children.size());
 
@@ -1222,21 +1256,33 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
     {
         position first_box;
         position last_box;
+        position fallback_last_box;
         bool     has_boxes = false;
+        bool     has_last  = false;
         for_inline_boxes([&](const position& box, bool first, bool last) {
-            if(first)
+            if(!has_boxes)
             {
                 first_box = box;
                 has_boxes = true;
             }
+            if(first)
+            {
+                first_box = box;
+            }
+            fallback_last_box = box;
             if(last)
             {
                 last_box = box;
+                has_last = true;
             }
             return true;
         });
         if(has_boxes)
         {
+            if(!has_last)
+            {
+                last_box = fallback_last_box;
+            }
             const pixel_t first_padding_left  = first_box.x + m_borders.left;
             const pixel_t first_padding_top   = first_box.y + m_borders.top;
             const pixel_t last_padding_right  = last_box.x + last_box.width - m_borders.right;

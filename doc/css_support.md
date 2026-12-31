@@ -245,10 +245,16 @@ Supported values: `none`, `block`, `inline`, `inline-block`, `inline-table`, `li
   root it computes to `block`; on replaced and certain unusual elements it computes to `none`.
 - **Not supported:** `ruby`, `inline ruby`, `flow-root`.
   An unrecognized value is silently dropped, so the element falls back to its default display.
+- An inline box containing an in-flow block-level box is broken around it (CSS 2.1 §9.2.1.1):
+  the generated fragments keep only the outer horizontal borders, padding and margins (the first
+  fragment keeps the start edge and the last keeps the end edge), and a relative translation on the
+  inline box also translates the contained block box.
 
 Tests: [flex/display-flex-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/display-flex-001.htm),
 [flex/flexbox_display.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_display.htm),
-[flex/flexbox_stf-inline-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_stf-inline-block.htm).
+[flex/flexbox_stf-inline-block.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_stf-inline-block.htm),
+[css21/inline-box-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/inline-box-001.htm),
+[css21/inline-box-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/inline-box-002.htm).
 
 #### `position`
 ✅ Supported — `static`, `relative`, `absolute`, `fixed`.
@@ -859,7 +865,8 @@ as one unbroken decoration, clipped into the inline or column fragments. Image p
 sizes and repeat phases are continuous across the breaks. `clone` paints independent
 decorations on every fragment and reserves repeated padding and borders during line fitting
 and column distribution/balancing. Inline margins are repeated; cloned block margins are
-truncated at column boundaries.
+truncated at column boundaries. The same fragment-edge rules apply when an inline box is
+broken around an in-flow block box (CSS 2.1 §9.2.1.1).
 
 This applies to the existing horizontal, left-to-right line layout and multi-column
 fragmentation. Pagination, bidi/vertical writing, and border images are not implemented.

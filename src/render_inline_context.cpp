@@ -192,13 +192,16 @@ litehtml::pixel_t litehtml::render_item_inline_context::_render_content(pixel_t 
             case iterator_item_type_start_parent:
                 {
                     el->clear_inline_boxes();
-                    place_inline(lbi_start(el), child_size, fmt_ctx);
+                    place_inline(el->has_inline_start_edge() ? lbi_start(el) : lbi_continue(el), child_size, fmt_ctx);
                 }
                 break;
 
             case iterator_item_type_end_parent:
                 {
-                    place_inline(lbi_end(el), child_size, fmt_ctx);
+                    if(el->has_inline_end_edge())
+                    {
+                        place_inline(lbi_end(el), child_size, fmt_ctx);
+                    }
                 }
                 break;
 

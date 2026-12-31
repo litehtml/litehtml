@@ -27,7 +27,9 @@ namespace litehtml
         {
             for(auto box = m_boxes.begin(); box != m_boxes.end(); ++box)
             {
-                if(!process(*box, box == m_boxes.begin(), box == m_boxes.end() - 1))
+                const bool first = box == m_boxes.begin() && has_inline_start_edge();
+                const bool last  = box == m_boxes.end() - 1 && has_inline_end_edge();
+                if(!process(*box, first, last))
                 {
                     break;
                 }

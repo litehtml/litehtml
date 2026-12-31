@@ -17,10 +17,17 @@ namespace
         litehtml::position pos;
     };
 
+    struct drawn_border_run
+    {
+        litehtml::borders  borders;
+        litehtml::position pos;
+    };
+
     class recording_text_container : public grid_test_container
     {
       public:
-        std::vector<drawn_text_run> runs;
+        std::vector<drawn_text_run>   runs;
+        std::vector<drawn_border_run> border_runs;
 
         litehtml::pixel_t text_width(const char* text, litehtml::uint_ptr) override
         {
@@ -38,6 +45,12 @@ namespace
         void draw_text(litehtml::uint_ptr, const char* text, const litehtml::draw_text_opt& opt) override
         {
             runs.push_back({text ? std::string(text) : std::string(), opt.pos});
+        }
+
+        void draw_borders(litehtml::uint_ptr, const litehtml::borders& borders, const litehtml::position& pos, bool,
+                          const litehtml::clipping*) override
+        {
+            border_runs.push_back({borders, pos});
         }
     };
 
@@ -978,6 +991,197 @@ int main()
             ok &= check(p5.x == 0_px && p5.y == 80_px,
                         "a final anonymous block must not inherit text-indent after a block child");
         }
+    }
+
+    // CSS 2.1 9.2.1.1: an inline box broken around an in-flow block keeps only its outer
+    // horizontal edges. The first fragment keeps the start edge; the last keeps the end edge.
+    {
+        recording_text_container container;
+        const auto                  doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:20px;line-height:20px}"
+            "#inline{display:inline;border:2px solid;padding:0 4px}"
+            "#block{display:block;height:20px;width:40px}"
+            "i{display:inline-block;width:4px;height:20px}</style>"
+            "<div id=host><span id=inline><i id=before></i><div id=block></div>"
+            "<i id=after></i></span></div>",
+            &container);
+        doc->render(800);
+        const auto before = doc->root()->select_one("#before");
+        const auto after  = doc->root()->select_one("#after");
+        const auto block  = doc->root()->select_one("#block");
+        ok               &= check(before && after && block, "split inline fragment edge elements missing");
+        if(before && after && block)
+        {
+            ok &= check(before->get_placement().x == 6_px,
+                        "the first inline fragment must keep its left border and padding");
+            ok &= check(after->get_placement().x == 0_px,
+                        "the inline fragment after a block must not reserve a left border or padding");
+        }
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+        bool first_open_end   = false;
+        bool last_open_start  = false;
+        for(const auto& run : container.border_runs)
+        {
+            const auto& b = run.borders;
+            if(b.left.width == 2_px && b.right.width == 0_px && b.top.width == 2_px && b.bottom.width == 2_px)
+            {
+                first_open_end = true;
+            }
+            if(b.left.width == 0_px && b.right.width == 2_px && b.top.width == 2_px && b.bottom.width == 2_px)
+            {
+                last_open_start = true;
+            }
+        }
+        ok &= check(container.border_runs.size() == 2, "a two-fragment inline border must paint two border boxes");
+        ok &= check(first_open_end, "the first split inline fragment must omit its right border");
+        ok &= check(last_open_start, "the last split inline fragment must omit its left border");
+    }
+
+    // Repeated split-inline boundaries leave no horizontal edges on the middle fragment, while
+    // box-decoration-break: clone repeats both edges and their offsets on every fragment.
+    {
+        recording_text_container container;
+        const auto                  doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:20px;line-height:20px}"
+            "#inline{display:inline;border:2px solid}"
+            ".block{display:block;height:20px}"
+            "i{display:inline-block;width:4px;height:20px}</style>"
+            "<div id=host><span id=inline><i id=first></i><div class=block></div>"
+            "<i id=middle></i><div class=block></div><i id=last></i></span></div>",
+            &container);
+        doc->render(800);
+        const auto first  = doc->root()->select_one("#first");
+        const auto middle = doc->root()->select_one("#middle");
+        const auto last   = doc->root()->select_one("#last");
+        ok               &= check(first && middle && last, "middle split inline fragment elements missing");
+        if(first && middle && last)
+        {
+            ok &= check(first->get_placement().x == 2_px && middle->get_placement().x == 0_px &&
+                            last->get_placement().x == 0_px,
+                        "only the first split inline fragment reserves a left border");
+        }
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+        bool first_left     = false;
+        bool middle_neither = false;
+        bool last_right     = false;
+        for(const auto& run : container.border_runs)
+        {
+            const auto& b = run.borders;
+            if(b.left.width == 2_px && b.right.width == 0_px)
+            {
+                first_left = true;
+            }
+            if(b.left.width == 0_px && b.right.width == 0_px && b.top.width == 2_px && b.bottom.width == 2_px)
+            {
+                middle_neither = true;
+            }
+            if(b.left.width == 0_px && b.right.width == 2_px)
+            {
+                last_right = true;
+            }
+        }
+        ok &= check(first_left && middle_neither && last_right,
+                    "a middle split inline fragment must have no horizontal borders");
+    }
+
+    {
+        recording_text_container container;
+        const auto                  doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:20px;line-height:20px}"
+            "#inline{display:inline;border:2px solid;padding:0 4px;box-decoration-break:clone}"
+            "#block{display:block;height:20px;width:40px}"
+            "i{display:inline-block;width:4px;height:20px}</style>"
+            "<div id=host><span id=inline><i id=before></i><div id=block></div>"
+            "<i id=after></i></span></div>",
+            &container);
+        doc->render(800);
+        const auto before = doc->root()->select_one("#before");
+        const auto after  = doc->root()->select_one("#after");
+        ok               &= check(before && after, "cloned split inline fragment elements missing");
+        if(before && after)
+        {
+            ok &= check(before->get_placement().x == 6_px && after->get_placement().x == 6_px,
+                        "box-decoration-break: clone must repeat the left border and padding");
+        }
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+        int closed_edges = 0;
+        for(const auto& run : container.border_runs)
+        {
+            const auto& b = run.borders;
+            if(b.left.width == 2_px && b.right.width == 2_px && b.top.width == 2_px && b.bottom.width == 2_px)
+            {
+                ++closed_edges;
+            }
+        }
+        ok &= check(closed_edges == 2, "box-decoration-break: clone must paint both edges on each inline fragment");
+    }
+
+    // CSS 2.1 9.2.1.1: relative positioning on an inline box also translates block-level boxes
+    // contained in it, without moving following flow content.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:20px;line-height:20px}"
+            "#inline{display:inline;position:relative;left:12px;top:16px}"
+            "#block{display:block;height:20px;margin:0}"
+            "i{display:inline-block;width:4px;height:20px}#follow{height:10px}</style>"
+            "<div id=host><span id=inline><i id=before></i><div id=block></div>"
+            "<i id=after></i></span></div><div id=follow></div>",
+            &container);
+        doc->render(800);
+        const auto block  = doc->root()->select_one("#block");
+        const auto follow = doc->root()->select_one("#follow");
+        ok               &= check(block && follow, "inline-relative block elements missing");
+        if(block && follow)
+        {
+            const auto block_pos = block->get_placement();
+            ok                  &= check(block_pos.x == 12_px && block_pos.y == 36_px,
+                                         "relative positioning on an inline box must translate its contained block");
+            ok &= check(follow->get_placement().y == 60_px,
+                        "inline relative translation must not move following flow content");
+        }
+        doc->render(800);
+        const auto block_again = doc->root()->select_one("#block");
+        ok                    &= check(block_again && block_again->get_placement().x == 12_px &&
+                                           block_again->get_placement().y == 36_px,
+                                       "re-layout must not double-apply the inline relative translation");
+    }
+
+    // The contained block's own relative offset composes with the split inline ancestor's offset.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:20px;line-height:20px}"
+            "#inline{display:inline;position:relative;left:12px;top:16px}"
+            "#block{display:block;height:20px;margin:0;position:relative;right:4px;bottom:5px}"
+            "i{display:inline-block;width:4px;height:20px}</style>"
+            "<div id=host><span id=inline><i></i><div id=block></div><i></i></span></div>",
+            &container);
+        doc->render(800);
+        const auto block = doc->root()->select_one("#block");
+        ok              &= check(block && block->get_placement().x == 8_px && block->get_placement().y == 31_px,
+                                 "a block's own relative offset must compose with its inline ancestor's translation");
+    }
+
+    // Nested split inline ancestors compose their translations for the contained block.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:20px;line-height:20px}"
+            "#outer{display:inline;position:relative;left:3px;top:4px}"
+            "#inner{display:inline;position:relative;left:7px;top:8px}"
+            "#block{display:block;height:20px;margin:0}"
+            "i{display:inline-block;width:4px;height:20px}</style>"
+            "<div id=host><span id=outer><span id=inner><i></i><div id=block></div>"
+            "<i></i></span></span></div>",
+            &container);
+        doc->render(800);
+        const auto block = doc->root()->select_one("#block");
+        ok              &= check(block && block->get_placement().x == 10_px && block->get_placement().y == 32_px,
+                                 "nested split inline ancestors must compose their contained-block translation");
     }
 
     // CSS 2.1 10.1: a positioned inline element is the containing block for absolute descendants,

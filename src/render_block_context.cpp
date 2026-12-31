@@ -208,9 +208,16 @@ litehtml::pixel_t litehtml::render_item_block_context::_render_content(pixel_t /
                 m_margins.top = top_margin;
                 is_first      = false;
 
-                if(el->src_el()->css().get_position() == element_position_relative)
+                position relative_shift = el->relative_shift(child_size);
+                if(el->src_el()->in_normal_flow())
                 {
-                    el->apply_relative_shift(child_size);
+                    const position inline_shift = el->split_inline_ancestor_relative_shift(child_size);
+                    relative_shift.x           += inline_shift.x;
+                    relative_shift.y           += inline_shift.y;
+                }
+                if(relative_shift.x != 0_px || relative_shift.y != 0_px)
+                {
+                    el->apply_relative_shift(relative_shift);
                 }
             }
         }
