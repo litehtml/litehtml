@@ -37,7 +37,7 @@ std::optional<litehtml::pixel_t> litehtml::render_item_image::transferred_conten
 {
     litehtml::size sz;
     src_el()->get_content_size(sz, 0_px);
-    const bool keep_ratio = src_el()->get_control_type() == control_type::none;
+    const bool keep_ratio = src_el()->get_control_type() == control_type::none && src_el()->has_intrinsic_ratio();
     const auto ratio      = effective_image_ratio(css(), sz, keep_ratio);
     if(ratio.ratio <= 0.0f)
     {
@@ -78,7 +78,7 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
 
     src_el()->css().line_height().computed_value = height();
 
-    const bool    keep_ratio   = src_el()->get_control_type() == control_type::none;
+    const bool    keep_ratio   = src_el()->get_control_type() == control_type::none && src_el()->has_intrinsic_ratio();
     const auto    ratio        = effective_image_ratio(css(), sz, keep_ratio);
     const bool    border_box   = css().get_box_sizing() == box_sizing_border_box;
     const pixel_t extra_width  = m_padding.width() + m_borders.width();
@@ -217,7 +217,6 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
 
     const bool height_is_auto = src_el()->css().get_height().is_predefined() ||
                                 self_size.height.type == containing_block_context::cbc_value_type_auto;
-
     // The CSS sizes are box sizes: for a border-box element the paddings and the borders have to be
     // removed from them to get the content size stored in m_pos.
     const pixel_t bs_width  = box_sizing_width();
@@ -375,7 +374,7 @@ void litehtml::render_item_image::calc_intrinsic_size()
     const auto doc = src_el()->get_document();
     const auto fm  = css().get_font_metrics();
 
-    const bool    keep_ratio   = src_el()->get_control_type() == control_type::none;
+    const bool    keep_ratio   = src_el()->get_control_type() == control_type::none && src_el()->has_intrinsic_ratio();
     const auto    ratio        = effective_image_ratio(css(), sz, keep_ratio);
     const bool    border_box   = css().get_box_sizing() == box_sizing_border_box;
     const pixel_t extra_width  = m_padding.width() + m_borders.width();

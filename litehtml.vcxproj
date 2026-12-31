@@ -192,6 +192,7 @@
     <ClCompile Include="src\el_comment.cpp" />
     <ClCompile Include="src\el_div.cpp" />
     <ClCompile Include="src\el_font.cpp" />
+    <ClCompile Include="src\el_iframe.cpp" />
     <ClCompile Include="src\el_image.cpp" />
     <ClCompile Include="src\el_link.cpp" />
     <ClCompile Include="src\el_para.cpp" />
@@ -327,6 +328,7 @@
     <ClInclude Include="include\litehtml\el_comment.h" />
     <ClInclude Include="include\litehtml\el_div.h" />
     <ClInclude Include="include\litehtml\el_font.h" />
+    <ClInclude Include="include\litehtml\el_iframe.h" />
     <ClInclude Include="include\litehtml\el_image.h" />
     <ClInclude Include="include\litehtml\el_link.h" />
     <ClInclude Include="include\litehtml\el_para.h" />

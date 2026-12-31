@@ -21,6 +21,7 @@
   - [UI & misc](#ui--misc)
   - [Inline SVG](#inline-svg)
   - [HTML `<canvas>`](#html-canvas)
+  - [HTML `<iframe>`](#html-iframe)
 - [Selectors](#selectors)
   - [Type & universal selectors](#type--universal-selectors)
   - [ID & class selectors](#id--class-selectors)
@@ -1558,6 +1559,17 @@ including intrinsic aspect-ratio sizing when one CSS dimension is `auto`. The CS
 background and border are painted; litehtml does not run scripts or paint canvas bitmap
 contents. Containers that need custom painting can override
 `document_container::create_element`.
+
+---
+
+### HTML `<iframe>`
+
+⚠️ Partial — `<iframe>` is laid out as a replaced element with no intrinsic ratio and
+the CSS 2.1 default object size of 300×150. Its `width` and `height` content attributes
+map to the corresponding CSS dimension properties (including percentages), so CSS
+sizing, `min-`/`max-` sizes, margins, borders, backgrounds, `display` and flex/grid
+layout behave like any other replaced box. Litehtml paints the element's CSS box only;
+it does not load a nested document or lay out fallback children.
 
 ---
 

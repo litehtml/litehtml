@@ -208,6 +208,33 @@ int main()
         ok &= check(first_frag_on_line2, "overflow-wrap: break-word starts broken word on line 2");
     }
 
+    // overflow-wrap: anywhere splits an overlong first word even when the line already holds an
+    // inline box fragment with horizontal padding (table cell code backgrounds).
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:64px;overflow-wrap:anywhere}code{padding:0 4px}</style>"
+            "<div id=box><code>abcdefghijkl</code></div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        const auto box = doc->root()->select_one("#box")->get_placement();
+        ok &= check(box.height == 40_px,
+                    "overflow-wrap: anywhere splits the first word beside a padded inline fragment");
+        bool all_fit = !container.runs.empty();
+        for(const auto& r : container.runs)
+        {
+            if(r.pos.x < 0_px || r.pos.x + r.pos.width > 64_px)
+            {
+                all_fit = false;
+            }
+        }
+        ok &= check(all_fit, "wrapped fragments inside a padded inline box stay within the line width");
+    }
+
     // Legacy alias word-wrap: break-word participates in the same cascade as overflow-wrap.
     {
         recording_text_container container;
@@ -551,6 +578,34 @@ int main()
         const auto img = doc->root()->select_one("#img")->get_placement();
         ok &= check(box.height == 84_px, "negative image margin must not inflate the line box");
         ok &= check(img.y == 2_px, "image content box sits at the lowered baseline");
+    }
+
+    // CSS 2.1 10.3.2 / 10.6.2: iframe is a replaced element with a 300x150 default object size and
+    // no intrinsic ratio; its width/height attributes map to the dimension properties.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}iframe{display:inline;width:auto;border:0}</style>"
+            "<div style='height:192px'><iframe id=half height='50%'></iframe></div>"
+            "<div id=auto><iframe id=unresolved height='50%'></iframe></div>"
+            "<div><iframe id=default style='height:auto'></iframe></div>",
+            &container);
+        doc->render(800);
+
+        const auto half       = doc->root()->select_one("#half");
+        const auto unresolved = doc->root()->select_one("#unresolved");
+        const auto def        = doc->root()->select_one("#default");
+        ok &= check(half && unresolved && def, "the iframe replaced boxes should exist");
+        if(half && unresolved && def)
+        {
+            ok &= check(half->get_placement().width == 300_px && half->get_placement().height == 96_px,
+                        "a percentage iframe height resolves without coupling an auto width through a ratio");
+            ok &= check(unresolved->get_placement().width == 300_px &&
+                            unresolved->get_placement().height == 150_px,
+                        "an unresolved percentage iframe height falls back to the default object height");
+            ok &= check(def->get_placement().width == 300_px && def->get_placement().height == 150_px,
+                        "an auto-sized iframe uses the 300x150 default object size");
+        }
     }
 
     // CSS 2.1 12.5.1: an inside marker is the first inline box, so its text starts at the

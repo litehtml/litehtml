@@ -83,6 +83,7 @@ set(SOURCE_LITEHTML
 	src/el_label.cpp
 	src/el_link.cpp
 	src/el_form.cpp
+	src/el_iframe.cpp
 	src/el_optgroup.cpp
 	src/el_option.cpp
 	src/el_para.cpp
@@ -171,6 +172,7 @@ set(HEADER_LITEHTML
 	include/litehtml/el_font.h
 	include/litehtml/el_image.h
 	include/litehtml/el_form.h
+	include/litehtml/el_iframe.h
 	include/litehtml/el_input.h
 	include/litehtml/el_label.h
 	include/litehtml/el_link.h

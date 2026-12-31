@@ -1453,6 +1453,22 @@ bool litehtml::line_box::has_only_clearing_break() const
            m_items.front().get_el()->src_el()->css().get_clear() != clear_none;
 }
 
+bool litehtml::line_box::has_content() const
+{
+    if(has_only_clearing_break())
+    {
+        return false;
+    }
+    for(const auto& item : m_items)
+    {
+        if(item.get_type() == line_box_item::type_text_part && !item.get_el()->skip())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool litehtml::line_box::is_empty() const
 {
     if(m_items.empty())

@@ -215,6 +215,8 @@ namespace litehtml
         virtual bool set_pseudo_class(string_id cls, bool add);
         virtual bool set_class(const char* pclass, bool add);
         virtual bool is_replaced() const;
+        // Whether get_content_size()'s dimensions define an intrinsic ratio (CSS 2.1 10.3.2).
+        virtual bool has_intrinsic_ratio() const;
         virtual void compute_styles(bool recursive = true);
         virtual void draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                           const std::shared_ptr<render_item>& ri);

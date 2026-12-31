@@ -680,7 +680,7 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
 
                         const bool fits_current =
                             !m_line_boxes.empty() && m_line_boxes.back().can_hold(item) &&
-                            (!m_line_boxes.back().is_empty() || sz.width <= m_line_boxes.back().available_width());
+                            sz.width <= m_line_boxes.back().available_width();
 
                         if(total_cps > 1 && !fits_current)
                         {
@@ -701,7 +701,7 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
                                 return lbi;
                             };
 
-                            if(m_line_boxes.empty() || (!break_all && !m_line_boxes.back().is_empty()))
+                            if(m_line_boxes.empty() || (!break_all && m_line_boxes.back().has_content()))
                             {
                                 new_box(make_probe(0), self_size, fmt_ctx);
                             }
@@ -716,7 +716,7 @@ void litehtml::render_item_inline_context::place_inline(line_box_item item, cons
                             while(cp_idx < total_cps)
                             {
                                 const pixel_t avail      = m_line_boxes.back().available_width();
-                                const bool    line_empty = m_line_boxes.back().is_empty();
+                                const bool    line_empty = !m_line_boxes.back().has_content();
                                 const size_t  rem_cps    = total_cps - cp_idx;
                                 const pixel_t rem_w      = measure_slice(cp_idx, rem_cps);
 
