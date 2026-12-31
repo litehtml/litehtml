@@ -96,7 +96,19 @@ std::tuple<litehtml::pixel_t, litehtml::pixel_t> litehtml::render_item_table::ca
     // (CSS 2.1 17.6.2).
     if(src_el()->css().get_border_collapse() == border_collapse_separate)
     {
-        table_width_spacing  = m_border_spacing_x * pixel_t(m_grid->cols_count() + 1);
+        // CSS 2.1 17.5.5: a collapsed column adds no border spacing; only the visible columns
+        // separate the grid. A table whose columns are all collapsed still has its two outer
+        // spacing gaps (one on each edge), as browsers render it.
+        int visible_columns = 0;
+        for(int col = 0; col < m_grid->cols_count(); col++)
+        {
+            if(!m_grid->column_collapsed(col))
+            {
+                visible_columns++;
+            }
+        }
+        const int width_gaps = m_grid->cols_count() == 0 ? 1 : std::max(visible_columns + 1, 2);
+        table_width_spacing  = m_border_spacing_x * pixel_t(width_gaps);
         table_height_spacing = m_border_spacing_y * pixel_t(m_grid->rows_count() + 1);
     }
 
@@ -389,7 +401,34 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                 pixel_t box_right  = std::max(m_grid->column(col).right, m_grid->column(span_col).right);
                 pixel_t cell_width = box_right - box_left;
 
-                pixel_t cell_ret = cell->el->render(box_left, 0_px, self_size.new_width(cell_width), fmt_ctx, true);
+                // CSS 2.1 17.5.5: a collapsed column has no displayed width, but its cells are laid
+                // out at the width the column would have had. Their content height, baseline and
+                // rowspan contribution are therefore the same as for an un-collapsed column, while
+                // the cell box below stays zero wide and is not painted or hit-tested.
+                const bool collapsed_cell = cell_in_collapsed_columns(col, cell->colspan);
+                pixel_t    content_width  = cell_width;
+                if(collapsed_cell)
+                {
+                    // An auto-width table sizes to its visible columns, so the used width passed to
+                    // this render can be narrower than the collapsed columns' content width (an
+                    // inline-table whose columns are all collapsed has width 0). Their cells still
+                    // lay out at the columns' preferred width.
+                    const bool auto_width_table = src_el()->css().get_width().is_predefined();
+                    content_width               = 0_px;
+                    const int last_col          = std::min(col + cell->colspan, m_grid->cols_count());
+                    for(int c = col; c < last_col; c++)
+                    {
+                        const auto& column = m_grid->column(c);
+                        content_width += auto_width_table ? std::max(column.width, column.max_width) : column.width;
+                    }
+                    if(content_width <= 0_px)
+                    {
+                        content_width = cell->el->get_intrinsic_max_size().width;
+                    }
+                }
+
+                pixel_t cell_ret =
+                    cell->el->render(box_left, 0_px, self_size.new_width(content_width), fmt_ctx, true);
                 // A pixel-width cell that was shrunk below its preferred width uses all of its width
                 const css_length& cell_css_width = cell->el->css().get_width();
                 if(!cell_css_width.is_predefined() && !cell_css_width.has_percentage())
@@ -397,10 +436,11 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
                     cell_ret = std::max(cell_ret, cell_css_width.calc_percent(0_px) + cell->el->render_offset_width());
                 }
                 row_content_width += std::min(cell_width, cell_ret);
-                has_floats         = has_floats || std::any_of(cell->el->children().begin(), cell->el->children().end(),
-                                                               [](const std::shared_ptr<render_item>& child) {
-                                                           return child->src_el()->is_float();
-                                                               });
+                has_floats = has_floats ||
+                             (!collapsed_cell && std::any_of(cell->el->children().begin(), cell->el->children().end(),
+                                                             [](const std::shared_ptr<render_item>& child) {
+                                                                 return child->src_el()->is_float();
+                                                             }));
                 cell->el->pos().width = cell_width - cell->el->content_offset_width();
 
                 if(cell->rowspan <= 1)

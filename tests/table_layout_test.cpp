@@ -1343,8 +1343,8 @@ int main()
         }
     }
 
-    // CSS 2.1 17.5.5: a visibility:collapse column takes no width; auto-width tables shrink and
-    // fixed-width tables give the freed space to the remaining columns.
+    // CSS 2.1 17.5.5: a visibility:collapse column takes no width; the table layout is otherwise
+    // computed as if the column were present and the column's width is then removed from the table.
     {
         grid_test_container container;
         const auto          doc = document::createFromString(
@@ -1396,9 +1396,9 @@ int main()
         ok           &= check(t3 && d1 && d2, "the fixed collapsed-column table should exist");
         if(t3 && d1 && d2)
         {
-            ok &= check(t3->get_placement().width == 300_px && d1->get_placement().width == 0_px &&
-                            d2->get_placement().width == 300_px,
-                        "a fixed table gives a collapsed column's width to the remaining columns");
+            ok &= check(t3->get_placement().width == 150_px && d1->get_placement().width == 0_px &&
+                            d2->get_placement().width == 150_px,
+                        "a fixed table keeps each column's share and shrinks by the collapsed column's share");
         }
 
         const auto t4 = doc->root()->select_one("#t4");
@@ -1409,6 +1409,97 @@ int main()
             ok &= check(t4->get_placement().width == 0_px && e1->get_placement().width == 0_px &&
                             e1->get_placement().height == 40_px,
                         "a fixed table with only collapsed columns takes no width");
+        }
+    }
+
+    // CSS 2.1 17.5.5: cells in a collapsed column are laid out at the column's pre-collapse width,
+    // so their content does not wrap at zero width and inflate the row height. A cell in a
+    // collapsed column must contribute its natural height to the row, while its box stays zero wide.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}"
+            ".t{display:table}"
+            ".col{display:table-column}"
+            ".cg{display:table-column-group}"
+            ".collapse{visibility:collapse}"
+            ".r{display:table-row}"
+            ".c{display:table-cell}</style>"
+            "<div class=t id=h1><div class=col></div><div class='col collapse'></div><div class=col></div>"
+            "<div class=r><div class=c id=a1>Filler Text</div><div class=c id=a2>This test failed.</div>"
+            "<div class=c id=a3>Filler Text</div></div>"
+            "<div class=r><div class=c>Filler Text</div><div class=c>This test failed.</div>"
+            "<div class=c>Filler Text</div></div></div>"
+            "<div class=t id=h2><div class=cg><div class=col></div><div class=col></div></div>"
+            "<div class='cg collapse'><div class=col></div><div class=col></div></div>"
+            "<div class=r><div class=c id=b1>Filler Text</div><div class=c id=b2>Filler Text</div>"
+            "<div class=c id=b3>This test</div><div class=c id=b4>failed.</div></div>"
+            "<div class=r><div class=c>Filler Text</div><div class=c>Filler Text</div>"
+            "<div class=c>This test</div><div class=c>failed.</div></div></div>"
+            "<div class=t id=h3><div class='col collapse'></div>"
+            "<div class=r><div class=c id=c1>one two three four five</div></div></div>"
+            "<div class=t id=h4><div class='col collapse' style='width:24px'></div>"
+            "<div class=r><div class=c id=d1>one two</div></div></div>"
+            "<div style='display:inline-table' id=h5><div class='col collapse'></div>"
+            "<div class=r><div class=c id=e1>one two three four five</div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto h1 = doc->root()->select_one("#h1");
+        const auto a1 = doc->root()->select_one("#a1");
+        const auto a2 = doc->root()->select_one("#a2");
+        const auto a3 = doc->root()->select_one("#a3");
+        ok           &= check(h1 && a1 && a2 && a3, "the collapsed-column row-height table should exist");
+        if(h1 && a1 && a2 && a3)
+        {
+            ok &= check(h1->get_placement().width == 176_px && h1->get_placement().height == 32_px,
+                        "a collapsed column must not widen the table or inflate its height");
+            ok &= check(a1->get_placement().width == 88_px && a1->get_placement().height == 16_px &&
+                            a2->get_placement().width == 0_px && a2->get_placement().height == 16_px &&
+                            a3->get_placement().width == 88_px && a3->get_placement().height == 16_px,
+                        "the collapsed cell's content must be laid out at its column width, keeping one row line");
+        }
+
+        const auto h2 = doc->root()->select_one("#h2");
+        const auto b1 = doc->root()->select_one("#b1");
+        const auto b3 = doc->root()->select_one("#b3");
+        ok           &= check(h2 && b1 && b3, "the collapsed-column-group row-height table should exist");
+        if(h2 && b1 && b3)
+        {
+            ok &= check(h2->get_placement().width == 176_px && h2->get_placement().height == 32_px,
+                        "a collapsed column group must not inflate the table height");
+            ok &= check(b1->get_placement().width == 88_px && b1->get_placement().height == 16_px &&
+                            b3->get_placement().width == 0_px && b3->get_placement().height == 16_px,
+                        "cells in a collapsed column group must be laid out at their column width");
+        }
+
+        const auto h3 = doc->root()->select_one("#h3");
+        const auto c1 = doc->root()->select_one("#c1");
+        ok           &= check(h3 && c1, "the collapsed-only column table should exist");
+        if(h3 && c1)
+        {
+            ok &= check(h3->get_placement().width == 0_px && h3->get_placement().height == 16_px &&
+                            c1->get_placement().width == 0_px && c1->get_placement().height == 16_px,
+                        "a collapsed-only auto column keeps one max-content line height");
+        }
+
+        const auto h4 = doc->root()->select_one("#h4");
+        const auto d1 = doc->root()->select_one("#d1");
+        ok           &= check(h4 && d1, "the narrow collapsed-column table should exist");
+        if(h4 && d1)
+        {
+            ok &= check(h4->get_placement().width == 0_px && d1->get_placement().height == 32_px,
+                        "a collapsed column with an explicit width wraps its content at that width");
+        }
+
+        const auto h5 = doc->root()->select_one("#h5");
+        const auto e1 = doc->root()->select_one("#e1");
+        ok           &= check(h5 && e1, "the inline-table collapsed-column table should exist");
+        if(h5 && e1)
+        {
+            ok &= check(h5->get_placement().width == 0_px && h5->get_placement().height == 16_px &&
+                            e1->get_placement().width == 0_px && e1->get_placement().height == 16_px,
+                        "an inline-table with a collapsed column keeps one line height for its cell");
         }
     }
 

@@ -270,13 +270,10 @@ void litehtml::table_grid::finish(table_layout layout)
     if(layout == table_layout_fixed)
     {
         // CSS 2.1 17.5.2.1: a <col> width wins, then a cell in the first row; later rows
-        // never affect column widths.
+        // never affect column widths. Collapsed columns keep their constraints here: their
+        // width is computed as if the column were visible and removed afterwards (17.5.5).
         for(int col = 0; col < m_cols_count && col < static_cast<int>(m_column_widths.size()); col++)
         {
-            if(column_collapsed(col))
-            {
-                continue;
-            }
             if(col < static_cast<int>(m_column_widths_from_col.size()) && m_column_widths_from_col[col] &&
                !m_column_widths[col].is_predefined())
             {
@@ -289,10 +286,6 @@ void litehtml::table_grid::finish(table_layout layout)
         {
             for(int col = 0; col < m_cols_count; col++)
             {
-                if(column_collapsed(col))
-                {
-                    continue;
-                }
                 table_cell* first_row_cell = cell(col, 0);
                 if(!first_row_cell || !first_row_cell->el)
                 {
@@ -308,7 +301,7 @@ void litehtml::table_grid::finish(table_layout layout)
                 const int        last_col = std::min(col + first_row_cell->colspan, m_cols_count);
                 for(int c = col; c < last_col; c++)
                 {
-                    if(!m_columns[c].width_from_col_element && !column_collapsed(c))
+                    if(!m_columns[c].width_from_col_element)
                     {
                         columns.push_back(c);
                     }
@@ -356,10 +349,6 @@ void litehtml::table_grid::finish(table_layout layout)
     {
         for(int col = 0; col < m_cols_count; col++)
         {
-            if(column_collapsed(col))
-            {
-                continue;
-            }
             for(int row = 0; row < m_rows_count; row++)
             {
                 if(cell(col, row)->el && cell(col, row)->colspan <= 1)
@@ -384,10 +373,6 @@ void litehtml::table_grid::finish(table_layout layout)
         // <colgroup> width that is wider than a cell's specified width still applies.
         for(int col = 0; col < m_cols_count && col < static_cast<int>(m_column_widths.size()); col++)
         {
-            if(column_collapsed(col))
-            {
-                continue;
-            }
             if(width_exceeds(m_column_widths[col], 0_px, m_columns[col].css_width, m_columns[col].css_width_offset))
             {
                 m_columns[col].css_width        = m_column_widths[col];
@@ -399,12 +384,6 @@ void litehtml::table_grid::finish(table_layout layout)
 
     for(int col = 0; col < m_cols_count; col++)
     {
-        if(column_collapsed(col))
-        {
-            // CSS 2.1 17.5.5: a collapsed column takes no width; cells in it are clipped.
-            m_columns[col].css_width.set_value(0.0f, css_units_px);
-            m_columns[col].css_width_offset = 0_px;
-        }
         for(int row = 0; row < m_rows_count; row++)
         {
             if(cell(col, row)->el && cell(col, row)->colspan == 1)
@@ -448,10 +427,6 @@ void litehtml::table_grid::distribute_width(pixel_t width, int start, int end, t
     columns.reserve(static_cast<size_t>(end - start + 1));
     for(int col = start; col <= end; col++)
     {
-        if(column_collapsed(col))
-        {
-            continue;
-        }
         columns.push_back(col);
         cols_width += m_columns[col].max_width;
     }
@@ -497,7 +472,7 @@ void litehtml::table_grid::distribute_width(pixel_t width, int start, int end)
                 // distribute between the columns with width == auto
                 for(int col = start; col <= end; col++)
                 {
-                    if(!column_collapsed(col) && m_columns[col].css_width.is_predefined())
+                    if(m_columns[col].css_width.is_predefined())
                     {
                         distribute_columns.push_back(&m_columns[col]);
                     }
@@ -509,8 +484,7 @@ void litehtml::table_grid::distribute_width(pixel_t width, int start, int end)
                 // distribute between the columns with percents
                 for(int col = start; col <= end; col++)
                 {
-                    if(!column_collapsed(col) && !m_columns[col].css_width.is_predefined() &&
-                       m_columns[col].css_width.has_percentage())
+                    if(!m_columns[col].css_width.is_predefined() && m_columns[col].css_width.has_percentage())
                     {
                         distribute_columns.push_back(&m_columns[col]);
                     }
@@ -522,10 +496,7 @@ void litehtml::table_grid::distribute_width(pixel_t width, int start, int end)
                 // well distribute between all columns
                 for(int col = start; col <= end; col++)
                 {
-                    if(!column_collapsed(col))
-                    {
-                        distribute_columns.push_back(&m_columns[col]);
-                    }
+                    distribute_columns.push_back(&m_columns[col]);
                 }
             }
             break;
@@ -598,26 +569,8 @@ litehtml::pixel_t litehtml::table_grid::calc_fixed_table_width(pixel_t table_wid
 {
     table_width = std::max(table_width, 0_px);
 
-    bool has_columns = false;
-    for(int col = 0; col < m_cols_count; col++)
-    {
-        if(!column_collapsed(col))
-        {
-            has_columns = true;
-            break;
-        }
-    }
-    if(m_cols_count > 0 && !has_columns)
-    {
-        // Every column is collapsed: nothing is displayed and the table takes no width.
-        for(int col = 0; col < m_cols_count; col++)
-        {
-            m_columns[col].width = 0_px;
-        }
-        min_table_width = max_table_width = 0_px;
-        return 0_px;
-    }
-
+    // CSS 2.1 17.5.5: a collapsed column's layout is computed as if the column were visible, then
+    // its width is removed from the table. Its cells are laid out at that pre-collapse width.
     std::vector<pixel_t> widths(static_cast<size_t>(m_cols_count), 0_px);
     std::vector<float>   percents(static_cast<size_t>(m_cols_count), 0.0f);
     pixel_t              fixed_total   = 0_px;
@@ -639,10 +592,6 @@ litehtml::pixel_t litehtml::table_grid::calc_fixed_table_width(pixel_t table_wid
 
     for(int col = 0; col < m_cols_count; col++)
     {
-        if(column_collapsed(col))
-        {
-            continue;
-        }
         const auto& column = m_columns[col];
         if(column.css_width.is_predefined())
         {
@@ -672,7 +621,7 @@ litehtml::pixel_t litehtml::table_grid::calc_fixed_table_width(pixel_t table_wid
         pixel_t    distributed    = 0_px;
         for(int col = 0; col < m_cols_count; col++)
         {
-            if(column_collapsed(col) || percents[col] <= 0.0f)
+            if(percents[col] <= 0.0f)
             {
                 continue;
             }
@@ -691,7 +640,7 @@ litehtml::pixel_t litehtml::table_grid::calc_fixed_table_width(pixel_t table_wid
         int           last_auto   = -1;
         for(int col = 0; col < m_cols_count; col++)
         {
-            if(!column_collapsed(col) && m_columns[col].css_width.is_predefined())
+            if(m_columns[col].css_width.is_predefined())
             {
                 widths[col]  = share;
                 distributed += share;
@@ -710,8 +659,7 @@ litehtml::pixel_t litehtml::table_grid::calc_fixed_table_width(pixel_t table_wid
         int     last_fixed  = -1;
         for(int col = 0; col < m_cols_count; col++)
         {
-            if(!column_collapsed(col) && !m_columns[col].css_width.is_predefined() &&
-               !m_columns[col].css_width.has_percentage())
+            if(!m_columns[col].css_width.is_predefined() && !m_columns[col].css_width.has_percentage())
             {
                 widths[col]  = used_width * (widths[col] / fixed_total);
                 distributed += widths[col];
@@ -729,8 +677,8 @@ litehtml::pixel_t litehtml::table_grid::calc_fixed_table_width(pixel_t table_wid
     {
         total += widths[col];
     }
-    // Close rounding gaps so the column sum matches the table's content width. A collapsed
-    // column keeps its zero width and takes none of the gap.
+    // Close rounding gaps so the column sum matches the full table width. The gap is taken by
+    // the last visible column so the visible width does not shift with a collapsed column.
     if(m_cols_count > 0 && total != used_width)
     {
         int last = m_cols_count - 1;
@@ -748,14 +696,19 @@ litehtml::pixel_t litehtml::table_grid::calc_fixed_table_width(pixel_t table_wid
         }
     }
 
+    pixel_t visible_width = 0_px;
     for(int col = 0; col < m_cols_count; col++)
     {
         m_columns[col].width = widths[col];
+        if(!column_collapsed(col))
+        {
+            visible_width += widths[col];
+        }
     }
 
-    min_table_width = used_width;
-    max_table_width = used_width;
-    return used_width;
+    min_table_width = visible_width;
+    max_table_width = visible_width;
+    return visible_width;
 }
 
 litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> block_width, bool is_auto,
@@ -783,11 +736,8 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
             table_cell* cell = this->cell(col, row);
             if(cell && cell->el)
             {
-                if(cell->colspan <= 1 && column_collapsed(col))
-                {
-                    cell->min_width = cell->max_width = 0_px;
-                    continue;
-                }
+                // CSS 2.1 17.5.5: a collapsed column's layout is computed as if the column were
+                // visible and its width removed afterwards, so its cells are measured normally.
                 cell->min_width = cell->el->get_intrinsic_min_size().width;
                 cell->max_width = cell->el->get_intrinsic_max_size().width;
                 const auto& css = cell->el->css();
@@ -832,10 +782,6 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
     {
         column(col).max_width = 0;
         column(col).min_width = 0;
-        if(column_collapsed(col))
-        {
-            continue;
-        }
         for(int row = 0; row < rows_count(); row++)
         {
             if(cell(col, row)->colspan <= 1)
@@ -905,13 +851,11 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
 
     for(int col = 0; col < m_cols_count; col++)
     {
-        if(column_collapsed(col))
+        if(!column_collapsed(col))
         {
-            m_columns[col].width = 0_px;
-            continue;
+            min_table_width += m_columns[col].min_width;
+            max_table_width += m_columns[col].max_width;
         }
-        min_table_width += m_columns[col].min_width;
-        max_table_width += m_columns[col].max_width;
 
         if(!m_columns[col].css_width.is_predefined() && block_width.has_value())
         {
@@ -939,9 +883,23 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
         cur_width += m_columns[col].width;
     }
 
+    // The table's displayed width excludes collapsed columns; their computed widths stay in
+    // m_columns[col].width for laying out their cells (CSS 2.1 17.5.5).
+    const auto visible_width = [this]() {
+        pixel_t width = 0_px;
+        for(int col = 0; col < m_cols_count; col++)
+        {
+            if(!column_collapsed(col))
+            {
+                width += m_columns[col].width;
+            }
+        }
+        return width;
+    };
+
     if(!block_width.has_value() || cur_width == block_width)
     {
-        return cur_width;
+        return visible_width();
     }
 
     // The percentage of a column width, as a number (1 for 1%). Zero for the other columns.
@@ -964,7 +922,7 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
             cur_width = 0;
             for(int col = 0; col < m_cols_count; col++)
             {
-                if(!column_collapsed(col) && m_columns[col].css_width.is_predefined())
+                if(m_columns[col].css_width.is_predefined())
                 {
                     m_columns[col].width = m_columns[col].max_width;
                 }
@@ -972,7 +930,7 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
             }
             if(cur_width == block_width)
             {
-                return cur_width;
+                return visible_width();
             }
             if(is_auto)
             {
@@ -993,7 +951,7 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
                 const pixel_t target_width    = std::min(available_width, required_width);
                 if(target_width <= cur_width)
                 {
-                    return cur_width;
+                    return visible_width();
                 }
                 distribute_width(target_width - cur_width, 0, m_cols_count - 1);
                 cur_width = 0_px;
@@ -1001,7 +959,7 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
                 {
                     cur_width += m_columns[col].width;
                 }
-                return cur_width;
+                return visible_width();
             }
         }
         distribute_width(block_width.value() - cur_width, 0, m_cols_count - 1);
@@ -1106,7 +1064,7 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
             }
         }
     }
-    return cur_width;
+    return visible_width();
 }
 
 void litehtml::table_grid::clear()
@@ -1126,13 +1084,26 @@ void litehtml::table_grid::calc_horizontal_positions(const margins& table_border
 {
     if(bc == border_collapse_separate)
     {
-        pixel_t left = bdr_space_x;
+        pixel_t left               = bdr_space_x;
+        pixel_t last_visible_right = left;
+        bool    has_visible        = false;
         for(int i = 0; i < m_cols_count; i++)
         {
-            auto& column = m_columns[rtl ? m_cols_count - i - 1 : i];
-            column.left  = left;
-            column.right = column.left + column.width;
-            left         = column.right + bdr_space_x;
+            const int col_index = rtl ? m_cols_count - i - 1 : i;
+            auto&     column    = m_columns[col_index];
+            if(column_collapsed(col_index))
+            {
+                // CSS 2.1 17.5.5: a collapsed column takes no width and adds no border spacing; it
+                // sits at the preceding visible column's right edge.
+                column.left  = has_visible ? last_visible_right : left;
+                column.right = column.left;
+                continue;
+            }
+            column.left        = left;
+            column.right       = column.left + column.width;
+            last_visible_right = column.right;
+            has_visible        = true;
+            left               = column.right + bdr_space_x;
         }
     } else
     {
@@ -1141,7 +1112,14 @@ void litehtml::table_grid::calc_horizontal_positions(const margins& table_border
         pixel_t left = m_collapsed_left / 2 - table_borders.left;
         for(int i = 0; i < m_cols_count; i++)
         {
-            auto& column = m_columns[rtl ? m_cols_count - i - 1 : i];
+            const int col_index = rtl ? m_cols_count - i - 1 : i;
+            auto&     column    = m_columns[col_index];
+            if(column_collapsed(col_index))
+            {
+                column.left  = left;
+                column.right = left;
+                continue;
+            }
             column.left  = left;
             column.right = column.left + column.width;
             left         = column.right;
