@@ -1321,6 +1321,47 @@ namespace
         return ok;
     }
 
+    bool flex_item_blockification_tests()
+    {
+        using namespace litehtml;
+        bool ok = true;
+
+        {
+            grid_test_container container;
+            const auto          doc = document::createFromString(
+                "<!doctype html><style>body{margin:0}"
+                ".flex{display:flex;width:100px;height:40px;align-items:flex-end;justify-content:space-between}"
+                ".flex::before{content:'';display:table-row;width:10px;height:10px;order:1;align-self:center}"
+                ".flex::after{content:'';display:table-cell;width:10px;height:10px;order:-1;align-self:center}"
+                "</style><div class=flex id=flex></div>",
+                &container);
+            doc->render(800);
+            const auto  flex = doc->root()->select_one("#flex");
+            element::ptr before;
+            element::ptr after;
+            if(flex)
+            {
+                for(const auto& child : flex->children())
+                {
+                    if(child->tag() == __tag_before_)
+                    {
+                        before = child;
+                    } else if(child->tag() == __tag_after_)
+                    {
+                        after = child;
+                    }
+                }
+            }
+            ok &= check(flex && before && after && before->css().get_display() == display_block &&
+                            after->css().get_display() == display_block &&
+                            before->get_placement().x == 90_px && before->get_placement().y == 15_px &&
+                            after->get_placement().x == 0_px && after->get_placement().y == 15_px,
+                        "flex pseudo-elements with table-internal displays should blockify and honor order and "
+                        "align-self");
+        }
+        return ok;
+    }
+
     bool min_max_precedence_tests()
     {
         using namespace litehtml;
@@ -2211,6 +2252,7 @@ int main()
     ok &= flex_multiline_column_cross_size_tests();
     ok &= flex_nested_intrinsic_transfer_tests();
     ok &= flex_percentage_outlines_tests();
+    ok &= flex_item_blockification_tests();
     ok &= min_max_precedence_tests();
     ok &= canvas_replaced_tests();
     return ok ? 0 : 1;

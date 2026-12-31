@@ -1039,9 +1039,13 @@ Tests: [css21/list-style-001.htm](https://github.com/litehtml/litehtml-tests/blo
 Shorthands: `flex` (→ `flex-grow`, `flex-shrink`, `flex-basis`), `flex-flow` (→ `flex-direction`,
 `flex-wrap`).
 
-In-flow children of a flex container are blockified. Contiguous inline text runs become
-anonymous flex items, unless the run consists solely of white space (see
-[`white-space`](#white-space)).
+In-flow children of a flex container are blockified (CSS Display 3 §2.7), including generated
+`::before`/`::after` pseudo-elements. Inline-level values map to their block-level equivalents,
+layout-internal table values (`table-row`, `table-cell`, `table-caption`, etc.) compute to `block`,
+and `inline-table`/`inline-flex`/`inline-grid` become `table`/`flex`/`grid`. Contiguous inline
+text runs become anonymous flex items, unless the run consists solely of white space (see
+[`white-space`](#white-space)). Tests:
+[flex/flexbox-with-pseudo-elements-003.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-with-pseudo-elements-003.htm).
 
 Percentage margins and paddings on flex items resolve against the flex container's
 content-box inline size for all four sides, in both row and column containers (CSS
@@ -1172,6 +1176,9 @@ Flexbox has the deepest test coverage (≈350 active files). Examples:
 ⚠️ Partial — CSS Grid has partial support: `grid` and `inline-grid`, explicit and implicit
 tracks, numeric and named line placement, named grid areas, `grid-area`, sparse and dense
 row/column auto-placement, gaps, and common item and content alignment.
+
+In-flow grid items are blockified as for flex items (CSS Display 3 §2.7), including
+layout-internal table display values such as `table-row` and `table-cell` computing to `block`.
 
 For grid items, `justify-items` accepts `normal`, `stretch`, `start`, `end`, `self-start`,
 `self-end`, `flex-start`, `flex-end`, `center`, `left`, and `right`; `justify-self` accepts the

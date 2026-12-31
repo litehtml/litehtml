@@ -275,6 +275,98 @@ namespace
         return ok;
     }
 
+    bool check_item_display_blockification(grid_test_container& container)
+    {
+        constexpr const char* table_internal[] = {
+            "table-caption", "table-cell", "table-column", "table-column-group",
+            "table-footer-group", "table-header-group", "table-row", "table-row-group",
+        };
+
+        std::string items;
+        for(const char* display : table_internal)
+        {
+            items += std::string("<div style='display:") + display + "'></div>";
+        }
+
+        const litehtml::document::ptr doc = litehtml::document::createFromString(
+            "<style>.flex{display:flex}.grid{display:grid}</style>"
+            "<div class=flex id=flex>" +
+                items + "</div><div class=grid id=grid>" + items + "</div>",
+            &container);
+
+        bool       ok = true;
+        const auto check_items = [&](const char* selector, const char* message) {
+            const auto parent = doc->root()->select_one(selector);
+            bool       valid =
+                parent && parent->children().size() == sizeof(table_internal) / sizeof(table_internal[0]);
+            if(valid)
+            {
+                for(const auto& child : parent->children())
+                {
+                    valid = valid && child->css().get_display() == litehtml::display_block;
+                }
+            }
+            ok &= check(valid, message);
+        };
+        check_items("#flex", "layout-internal table displays should blockify on flex items");
+        check_items("#grid", "layout-internal table displays should blockify on grid items");
+
+        const litehtml::document::ptr pseudo_doc = litehtml::document::createFromString(
+            "<style>"
+            ".flex{display:flex}"
+            ".flex::before{content:'b';display:table-row}"
+            ".flex::after{content:'a';display:table-cell}"
+            ".grid{display:grid}"
+            ".grid::before{content:'b';display:table-row-group}"
+            ".grid::after{content:'a';display:table-caption}"
+            "</style><div class=flex id=flex></div><div class=grid id=grid></div>",
+            &container);
+        const auto check_pseudos = [&](const char* selector, const char* message) {
+            const auto parent = pseudo_doc->root()->select_one(selector);
+            bool       valid  = parent && parent->children().size() == 2;
+            if(valid)
+            {
+                for(const auto& child : parent->children())
+                {
+                    valid = valid &&
+                            (child->tag() == litehtml::__tag_before_ || child->tag() == litehtml::__tag_after_) &&
+                            child->css().get_display() == litehtml::display_block;
+                }
+            }
+            ok &= check(valid, message);
+        };
+        check_pseudos("#flex", "generated flex pseudo-elements should blockify layout-internal displays");
+        check_pseudos("#grid", "generated grid pseudo-elements should blockify layout-internal displays");
+
+        const litehtml::document::ptr control_doc = litehtml::document::createFromString(
+            "<style>.flex{display:flex}.grid{display:grid}</style>"
+            "<div class=flex>"
+            "<div id=table style='display:table'></div>"
+            "<div id=inline-table style='display:inline-table'></div>"
+            "<div id=none style='display:none'></div>"
+            "<div id=contents style='display:contents'></div>"
+            "</div>"
+            "<div class=grid>"
+            "<div id=inline-flex style='display:inline-flex'></div>"
+            "<div id=inline-grid style='display:inline-grid'></div>"
+            "</div>",
+            &container);
+        const auto table        = control_doc->root()->select_one("#table");
+        const auto inline_table = control_doc->root()->select_one("#inline-table");
+        const auto none         = control_doc->root()->select_one("#none");
+        const auto contents     = control_doc->root()->select_one("#contents");
+        const auto inline_flex  = control_doc->root()->select_one("#inline-flex");
+        const auto inline_grid  = control_doc->root()->select_one("#inline-grid");
+        ok &= check(table && table->css().get_display() == litehtml::display_table &&
+                        inline_table && inline_table->css().get_display() == litehtml::display_table &&
+                        none && none->css().get_display() == litehtml::display_none &&
+                        contents && contents->css().get_display() == litehtml::display_contents &&
+                        inline_flex && inline_flex->css().get_display() == litehtml::display_flex &&
+                        inline_grid && inline_grid->css().get_display() == litehtml::display_grid,
+                    "blockification should preserve table and no-box displays and map inline-level containers");
+        return ok;
+    }
+
     bool check_css_nesting(grid_test_container& container)
     {
         bool ok = true;
@@ -566,6 +658,7 @@ int main()
     ok &= check_details_open_attribute(container);
     ok &= check_attribute_matchers(container);
     ok &= check_generated_content(container);
+    ok &= check_item_display_blockification(container);
     ok &= check_css_nesting(container);
     ok &= check_implicit_css_nesting(container);
     ok &= check_preparsed_stylesheets(container);

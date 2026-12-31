@@ -2539,5 +2539,25 @@ int main()
         ok &= check(item && item->get_placement().y - grid->get_placement().y == 10_px,
                     "auto-height grid align-content uses the min-height-clamped box height");
     }
+    {
+        const auto doc = document::createFromString(
+            "<!DOCTYPE html><style>body{margin:0}"
+            ".grid{display:grid;width:20px;grid-template-columns:20px;grid-auto-rows:10px}"
+            ".keep,.row,.cell{width:10px;height:10px}"
+            ".row{display:table-row;order:-1}"
+            ".cell{display:table-cell}</style>"
+            "<div class='grid' id='grid'><div class='keep' id='keep'></div>"
+            "<div class='row' id='row'></div><div class='cell' id='cell'></div></div>",
+            &container);
+        doc->render(800);
+        const auto grid = doc->root()->select_one("#grid");
+        const auto keep = doc->root()->select_one("#keep");
+        const auto row  = doc->root()->select_one("#row");
+        const auto cell = doc->root()->select_one("#cell");
+        ok &= check(grid && keep && row && cell && row->css().get_display() == display_block &&
+                        cell->css().get_display() == display_block && row->get_placement().y == 0_px &&
+                        keep->get_placement().y == 10_px && cell->get_placement().y == 20_px,
+                    "grid items with layout-internal table displays should blockify and honor order");
+    }
     return ok ? 0 : 1;
 }
