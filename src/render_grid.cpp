@@ -57,6 +57,22 @@ namespace litehtml
             bool            collapsed = false;
         };
 
+        bool has_percentage_track(const std::vector<track_state>& tracks)
+        {
+            for(const auto& track : tracks)
+            {
+                const auto has_percentage = [](const grid_breadth& breadth) {
+                    return is_one_of(breadth.type, grid_breadth_type::length, grid_breadth_type::fit_content) &&
+                           breadth.length.has_percentage();
+                };
+                if(has_percentage(track.definition.min) || has_percentage(track.definition.max))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         struct flex_row_contribution
         {
             int     first;
@@ -1069,8 +1085,13 @@ namespace litehtml
         std::vector<flex_row_contribution>  row_items;
         std::vector<std::optional<pixel_t>> measured_first_baselines(rows.size());
         std::vector<std::optional<pixel_t>> measured_last_baselines(rows.size());
-        std::function<void(const std::shared_ptr<render_item>&, int, int, pixel_t)> add_row_item;
-        add_row_item = [&](const std::shared_ptr<render_item>& item, int first, int last, pixel_t automatic_minimum) {
+        std::vector<pixel_t>                automatic_minimums(children.size(), 0_px);
+        std::function<void(std::vector<track_state>&, pixel_t, bool, bool, const std::shared_ptr<render_item>&, int,
+                           int, pixel_t)>
+            add_row_item;
+        add_row_item = [&](std::vector<track_state>& target_rows, pixel_t available, bool definite,
+                           bool record_items, const std::shared_ptr<render_item>& item, int first, int last,
+                           pixel_t automatic_minimum) {
             if(const auto* nested_areas = item->subgrid_row_areas())
             {
                 size_t nested_index = 0;
@@ -1085,7 +1106,8 @@ namespace litehtml
                         break;
                     }
                     const auto& nested_area = (*nested_areas)[nested_index++];
-                    add_row_item(child, first + nested_area.row_start, first + nested_area.row_end, 0_px);
+                    add_row_item(target_rows, available, definite, record_items, child,
+                                 first + nested_area.row_start, first + nested_area.row_end, 0_px);
                 }
                 if(nested_index == nested_areas->size())
                 {
@@ -1094,7 +1116,10 @@ namespace litehtml
             }
             const auto  contribution = std::max(item->height(), automatic_minimum);
             const auto& item_css     = item->css();
-            row_items.push_back({first, last, contribution});
+            if(record_items)
+            {
+                row_items.push_back({first, last, contribution});
+            }
             // An auto-height item with a definite min-height contributes that as its minimum; its content only
             // counts towards the track's max-content size.
             const auto& min_height  = item_css.get_min_height();
@@ -1105,20 +1130,24 @@ namespace litehtml
             {
                 const auto least = std::max(0_px, pixel_t(min_height.val()) - item->box_sizing_height()) +
                                    item->content_offset_height();
-                add_contribution(rows, first, last, std::min(least, contribution), row_gap, height, definite_height);
-                add_contribution(rows, first, last, contribution, row_gap, height, definite_height, false, false, true);
+                add_contribution(target_rows, first, last, std::min(least, contribution), row_gap, available,
+                                 definite);
+                add_contribution(target_rows, first, last, contribution, row_gap, available, definite, false, false,
+                                 true);
             } else if(is_scrollable_overflow(item_css.get_overflow_y()) && item_css.get_height().is_auto_or_none() &&
                       item_css.get_min_height().is_auto_or_none() &&
                       !is_one_of(item_css.get_display(), display_table, display_inline_table))
             {
                 // The automatic minimum does not include scrollable content, but intrinsic tracks still see it.
-                add_contribution(rows, first, last, item->content_offset_height(), row_gap, height, definite_height);
-                add_contribution(rows, first, last, contribution, row_gap, height, definite_height, false, false, true);
+                add_contribution(target_rows, first, last, item->content_offset_height(), row_gap, available,
+                                 definite);
+                add_contribution(target_rows, first, last, contribution, row_gap, available, definite, false, false,
+                                 true);
             } else
             {
-                add_contribution(rows, first, last, contribution, row_gap, height, definite_height);
+                add_contribution(target_rows, first, last, contribution, row_gap, available, definite);
             }
-            add_max_contribution(rows, first, last, contribution, row_gap, height, definite_height, false);
+            add_max_contribution(target_rows, first, last, contribution, row_gap, available, definite, false);
         };
         for(size_t index = 0; index < children.size(); ++index)
         {
@@ -1137,7 +1166,8 @@ namespace litehtml
                     &measure_ctx);
                 automatic_minimum = children[index]->height();
             }
-            auto measure_size = self_size.new_width(area_width);
+            automatic_minimums[index] = automatic_minimum;
+            auto measure_size         = self_size.new_width(area_width);
             if(children[index]->src_el()->is_replaced() && children[index]->css().get_height().has_percentage())
             {
                 // The grid area is not sized yet; its percentage height must not use the grid's height.
@@ -1145,27 +1175,28 @@ namespace litehtml
                 measure_size.height_indefinite = true;
             }
             children[index]->render(0_px, 0_px, measure_size, fmt_ctx);
-            if(!subgrid_rows)
+            if(!subgrid_rows && participates_in_baseline(index))
             {
-                add_row_item(children[index], areas[index].row_start - bounds.row_start,
-                             areas[index].row_end - bounds.row_start, automatic_minimum);
-                if(participates_in_baseline(index))
+                const bool last  = (static_cast<int>(vertical_alignment(index)) & flex_align_items_last) != 0;
+                const int  track = (last ? areas[index].row_end - 1 : areas[index].row_start) - bounds.row_start;
+                if(track >= 0 && static_cast<size_t>(track) < rows.size())
                 {
-                    const bool last  = (static_cast<int>(vertical_alignment(index)) & flex_align_items_last) != 0;
-                    const int  track = (last ? areas[index].row_end - 1 : areas[index].row_start) - bounds.row_start;
-                    if(track >= 0 && static_cast<size_t>(track) < rows.size())
-                    {
-                        const auto baseline = item_baseline(children[index], last);
-                        const auto distance = last ? children[index]->height() - baseline : baseline;
-                        auto&      group    = last ? measured_last_baselines[static_cast<size_t>(track)]
-                                                   : measured_first_baselines[static_cast<size_t>(track)];
-                        group               = group ? std::max(*group, distance) : distance;
-                    }
+                    const auto baseline = item_baseline(children[index], last);
+                    const auto distance = last ? children[index]->height() - baseline : baseline;
+                    auto&      group    = last ? measured_last_baselines[static_cast<size_t>(track)]
+                                               : measured_first_baselines[static_cast<size_t>(track)];
+                    group               = group ? std::max(*group, distance) : distance;
                 }
             }
         }
-        if(!subgrid_rows)
-        {
+        const auto apply_row_contributions = [&](std::vector<track_state>& target_rows, pixel_t available,
+                                                 bool definite, bool record_items) {
+            for(size_t index = 0; index < children.size(); ++index)
+            {
+                add_row_item(target_rows, available, definite, record_items, children[index],
+                             areas[index].row_start - bounds.row_start,
+                             areas[index].row_end - bounds.row_start, automatic_minimums[index]);
+            }
             for(size_t index = 0; index < children.size(); ++index)
             {
                 if(!participates_in_baseline(index))
@@ -1189,12 +1220,20 @@ namespace litehtml
                     if(*group > distance)
                     {
                         const auto contribution = children[index]->height() + *group - distance;
-                        add_contribution(rows, first, end, contribution, row_gap, height, definite_height);
-                        add_max_contribution(rows, first, end, contribution, row_gap, height, definite_height, false);
-                        row_items.push_back({first, end, contribution});
+                        add_contribution(target_rows, first, end, contribution, row_gap, available, definite);
+                        add_max_contribution(target_rows, first, end, contribution, row_gap, available, definite,
+                                             false);
+                        if(record_items)
+                        {
+                            row_items.push_back({first, end, contribution});
+                        }
                     }
                 }
             }
+        };
+        if(!subgrid_rows)
+        {
+            apply_row_contributions(rows, height, definite_height, true);
         }
         auto       align         = css().get_flex_align_content();
         const bool align_safe    = (static_cast<int>(align) & flex_align_content_safe) != 0;
@@ -1293,7 +1332,19 @@ namespace litehtml
         }
         if(!definite_height && css().get_row_gap().has_percentage())
         {
-            row_gap = css().get_row_gap().calc_percent(intrinsic_height);
+            row_gap = css().get_row_gap().calc_percent(alignment_height);
+        }
+        if(!subgrid_rows && !definite_height && has_percentage_track(rows))
+        {
+            // CSS Grid 7.2.1: percentage tracks were treated as auto for the intrinsic pass;
+            // now resolve them against the resulting container height and lay out the rows again.
+            auto second_rows = make_tracks(rows_resolved, css().get_grid_auto_row_pattern(), bounds.row_start,
+                                           bounds.row_end, alignment_height, true);
+            collapse_empty_tracks(second_rows, row_repeat, areas, bounds.row_start, false);
+            apply_row_contributions(second_rows, alignment_height, true, false);
+            finish_tracks(second_rows, alignment_height, row_gap, true,
+                          is_one_of(align, flex_align_content_normal, flex_align_content_stretch));
+            rows = std::move(second_rows);
         }
         int justify_mode = 0;
         if(is_one_of(justify, flex_justify_content_end, flex_justify_content_flex_end) ||
@@ -1333,10 +1384,9 @@ namespace litehtml
         const auto column_alignment = align_tracks(
             subgrid_columns ? 0_px : width - track_extent(columns, 0, static_cast<int>(columns.size()), column_gap),
             columns, column_gap, justify_mode, justify_safe);
+        const auto row_extent = track_extent(rows, 0, static_cast<int>(rows.size()), row_gap);
         const auto row_alignment = align_tracks(
-            subgrid_rows      ? 0_px
-            : definite_height ? aligned_height - track_extent(rows, 0, static_cast<int>(rows.size()), row_gap)
-                              : alignment_height - intrinsic_height,
+            subgrid_rows ? 0_px : definite_height ? aligned_height - row_extent : alignment_height - row_extent,
             rows, row_gap, align_mode, align_safe);
         column_gap               = column_alignment.second;
         row_gap                  = row_alignment.second;

@@ -1141,6 +1141,98 @@ int main()
     ok &= check(gap_grid && gap_child && gap_grid->get_placement().height == 80_px &&
                     gap_child->get_placement().y == 48_px,
                 "percentage row gaps should resolve after intrinsic height without enlarging the container");
+    {
+        const auto row_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;grid-template-rows:50%;"
+            "align-content:center}</style>"
+            "<div class='grid' id='grid'><div id='item'><div style='height:100px'></div></div></div>",
+            &container);
+        row_doc->render(800);
+        const auto grid = row_doc->root()->select_one("#grid");
+        const auto item = row_doc->root()->select_one("#item");
+        ok &= check(grid && item && grid->get_placement().height == 100_px && item->get_placement().y == 25_px &&
+                        item->get_placement().height == 50_px,
+                    "auto-height percentage rows should resolve against the intrinsic grid height and be centered");
+    }
+    {
+        const auto between_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;grid-template-rows:50%;"
+            "align-content:space-between}</style>"
+            "<div class='grid' id='grid'><div id='a'><div style='height:40px'></div></div>"
+            "<div id='b'><div style='height:20px'></div></div></div>",
+            &container);
+        between_doc->render(800);
+        const auto grid = between_doc->root()->select_one("#grid");
+        const auto a    = between_doc->root()->select_one("#a");
+        const auto b    = between_doc->root()->select_one("#b");
+        ok &= check(grid && a && b && grid->get_placement().height == 60_px && a->get_placement().height == 30_px &&
+                        b->get_placement().y == 40_px && b->get_placement().height == 20_px,
+                    "content alignment should distribute the free space left after resolving percentage rows");
+    }
+    {
+        const auto max_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;grid-template-rows:50%;max-height:60px}"
+            "</style><div class='grid' id='grid'><div id='item'><div style='height:100px'></div></div></div>",
+            &container);
+        max_doc->render(800);
+        const auto grid = max_doc->root()->select_one("#grid");
+        const auto item = max_doc->root()->select_one("#item");
+        ok &= check(grid && item && grid->get_placement().height == 60_px && item->get_placement().height == 30_px,
+                    "percentage rows should resolve against the max-height-clamped grid height");
+    }
+    {
+        const auto min_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;grid-template-rows:50%;min-height:300px}"
+            "</style><div class='grid' id='grid'><div id='item'><div style='height:200px'></div></div></div>",
+            &container);
+        min_doc->render(800);
+        const auto grid = min_doc->root()->select_one("#grid");
+        const auto item = min_doc->root()->select_one("#item");
+        ok &= check(grid && item && grid->get_placement().height == 300_px && item->get_placement().height == 150_px,
+                    "percentage rows should resolve against the min-height-clamped grid height");
+    }
+    {
+        const auto mixed_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;grid-template-rows:50% 1fr}</style>"
+            "<div class='grid' id='grid'><div id='a'><div style='height:100px'></div></div>"
+            "<div id='b'><div style='height:10px'></div></div></div>",
+            &container);
+        mixed_doc->render(800);
+        const auto grid = mixed_doc->root()->select_one("#grid");
+        const auto a    = mixed_doc->root()->select_one("#a");
+        const auto b    = mixed_doc->root()->select_one("#b");
+        ok &= check(grid && a && b && a->get_placement().height == 55_px && b->get_placement().y == 55_px &&
+                        b->get_placement().height == 55_px,
+                    "fractional rows should be laid out with percentage rows in the second pass");
+    }
+    {
+        const auto gap_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;grid-template-rows:50% auto;row-gap:10%;"
+            "align-content:start}</style>"
+            "<div class='grid' id='grid'><div id='a'><div style='height:100px'></div></div>"
+            "<div id='b'><div style='height:10px'></div></div></div>",
+            &container);
+        gap_doc->render(800);
+        const auto grid = gap_doc->root()->select_one("#grid");
+        const auto a    = gap_doc->root()->select_one("#a");
+        const auto b    = gap_doc->root()->select_one("#b");
+        ok &= check(grid && a && b && grid->get_placement().height == 110_px && a->get_placement().height == 55_px &&
+                        b->get_placement().y == 66_px && b->get_placement().height == 10_px,
+                    "percentage row gaps should resolve against the used height before the second pass");
+        const auto clamped_gap_doc = document::createFromString(
+            "<style>body{margin:0}.grid{display:grid;width:100px;grid-template-rows:50% auto;row-gap:10%;"
+            "min-height:300px;align-content:start}</style>"
+            "<div class='grid' id='grid'><div id='a'><div style='height:100px'></div></div>"
+            "<div id='b'><div style='height:10px'></div></div></div>",
+            &container);
+        clamped_gap_doc->render(800);
+        const auto clamped_grid = clamped_gap_doc->root()->select_one("#grid");
+        const auto clamped_a    = clamped_gap_doc->root()->select_one("#a");
+        const auto clamped_b    = clamped_gap_doc->root()->select_one("#b");
+        ok &= check(clamped_grid && clamped_a && clamped_b && clamped_a->get_placement().height == 150_px &&
+                        clamped_b->get_placement().y == 180_px && clamped_b->get_placement().height == 10_px,
+                    "percentage row gaps should resolve against the clamped used height");
+    }
     const auto resize_doc = document::createFromString(
         "<style>body{margin:0}.grid{display:grid;grid-template-columns:1fr 2fr;column-gap:20px}</style>"
         "<div class='grid'><div id='resize-a'></div><div id='resize-b'></div></div>",
