@@ -225,6 +225,30 @@ void litehtml::formatting_context::clear_floats(int context)
     }
 }
 
+std::optional<litehtml::pixel_t>
+litehtml::formatting_context::get_clearance_bottom(element_clear clear) const
+{
+    std::optional<pixel_t> bottom;
+
+    const auto include = [&bottom, this](const std::vector<floated_box>& floats) {
+        for(const auto& fb : floats)
+        {
+            const pixel_t fb_bottom = fb.pos.bottom() - m_current_top;
+            bottom                  = bottom ? std::max(*bottom, fb_bottom) : fb_bottom;
+        }
+    };
+
+    if(clear == clear_left || clear == clear_both)
+    {
+        include(m_floats_left);
+    }
+    if(clear == clear_right || clear == clear_both)
+    {
+        include(m_floats_right);
+    }
+    return bottom;
+}
+
 litehtml::pixel_t litehtml::formatting_context::get_cleared_top(const std::shared_ptr<render_item>& el,
                                                                 pixel_t                             line_top) const
 {

@@ -3,6 +3,8 @@
 
 #include "types.h"
 
+#include <optional>
+
 namespace litehtml
 {
     class formatting_context
@@ -69,6 +71,7 @@ namespace litehtml
             ln_right = get_line_right(y, def_right);
         }
         pixel_t get_line_right(pixel_t y, pixel_t def_right);
+        std::optional<pixel_t> get_clearance_bottom(element_clear clear) const;
         pixel_t get_cleared_top(const std::shared_ptr<render_item>& el, pixel_t line_top) const;
         void    update_floats(pixel_t dy, const std::shared_ptr<render_item>& parent);
         void    apply_relative_shift(const containing_block_context& containing_block_size);

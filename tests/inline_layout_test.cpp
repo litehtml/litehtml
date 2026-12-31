@@ -1419,6 +1419,106 @@ int main()
         check_adjacent_float_rows("right", 721_px, "right floats at a large document offset");
     }
 
+    // CSS 2.1 9.5.2: clearance is based on the hypothetical border position after margin
+    // collapsing. A cleared block whose hypothetical position is already below the float must
+    // not be moved, and the block's top margin is not counted twice.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#parent{width:100px;min-height:120px}"
+            "#a{height:20px;margin-bottom:20px}#f{float:left;width:100px;height:20px}"
+            "#c{height:20px;margin-top:80px;clear:left}</style>"
+            "<div id=parent><div id=a></div><div id=f></div><div id=c></div></div>",
+            &container);
+        doc->render(800);
+        const auto a = doc->root()->select_one("#a");
+        const auto f = doc->root()->select_one("#f");
+        const auto c = doc->root()->select_one("#c");
+        ok &= check(a && f && c, "the clearance-past-float test elements are missing");
+        if(a && f && c)
+        {
+            ok &= check(a->get_placement().y == 0_px && f->get_placement().y == 40_px,
+                        "the float starts below the preceding block's margin");
+            ok &= check(c->get_placement().y == 100_px,
+                        "a cleared block already past the float keeps its collapsed margin position");
+        }
+    }
+
+    // CSS 2.1 9.5.2: equality with the float bottom still introduces clearance. The resulting
+    // clearance is negative (50px float height - 75px top margin), so the top margin does not
+    // collapse with the preceding sibling and is not counted twice.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#first{height:25px;margin-bottom:25px}#flt{float:left;width:20px;height:50px}"
+            "#last{height:100px;margin-top:75px;clear:left}</style>"
+            "<div id=first></div><div id=flt></div><div id=last></div>",
+            &container);
+        doc->render(800);
+        const auto first = doc->root()->select_one("#first");
+        const auto flt   = doc->root()->select_one("#flt");
+        const auto last  = doc->root()->select_one("#last");
+        ok &= check(first && flt && last, "the negative-clearance test elements are missing");
+        if(first && flt && last)
+        {
+            ok &= check(flt->get_placement().y == 50_px,
+                        "the float follows the first paragraph's bottom margin");
+            ok &= check(last->get_placement().y == 100_px,
+                        "a negative clearance places the cleared border at the float bottom");
+        }
+    }
+
+    // CSS 2.1 8.3.1 + 9.5.2: an empty cleared block whose margins collapse through contributes a
+    // single collapsed margin to the following sibling, and is positioned as if it had a
+    // non-zero bottom border.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#parent{width:100px;min-height:140px}"
+            "#a{height:20px;margin-bottom:20px}#f{float:left;width:100px;height:20px}"
+            "#empty{clear:left;margin-top:80px;margin-bottom:100px}#after{height:20px}</style>"
+            "<div id=parent><div id=a></div><div id=f></div><div id=empty></div><div id=after></div></div>",
+            &container);
+        doc->render(800);
+        const auto parent = doc->root()->select_one("#parent");
+        const auto empty  = doc->root()->select_one("#empty");
+        const auto after  = doc->root()->select_one("#after");
+        ok &= check(parent && empty && after, "the collapsed-through clearance test elements are missing");
+        if(parent && empty && after)
+        {
+            ok &= check(empty->get_placement().y == 100_px,
+                        "the empty cleared block keeps its hypothetical border position");
+            ok &= check(after->get_placement().y == 120_px,
+                        "margins collapse through the empty cleared block to the next sibling");
+        }
+    }
+
+    // CSS 2.1 8.3.1: the margin left after a cleared collapsed-through block still collapses with
+    // following siblings, but it must not collapse with the parent's bottom margin.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}#parent{width:200px}"
+            "#box{height:60px;margin-bottom:40px}#flt{float:left;width:20px;height:100px}"
+            "#clear{clear:left;margin-top:120px}#after{height:10px}</style>"
+            "<div id=parent><div id=box></div><div id=flt></div><div id=clear></div></div>"
+            "<div id=after></div>",
+            &container);
+        doc->render(800);
+        const auto parent = doc->root()->select_one("#parent");
+        const auto clear  = doc->root()->select_one("#clear");
+        const auto after  = doc->root()->select_one("#after");
+        ok &= check(parent && clear && after, "the cleared-through parent boundary test elements are missing");
+        if(parent && clear && after)
+        {
+            ok &= check(clear->get_placement().y == 200_px && parent->get_placement().height == 200_px,
+                        "a cleared empty block sits at the float bottom and keeps the negative clearance above the parent");
+            ok &= check(after->get_placement().y == 200_px,
+                        "a cleared collapsed-through margin does not collapse with the parent's bottom margin");
+        }
+    }
+
     // A clearing <br> keeps the row spacing without adding a line box for collapsed indentation
     // whitespace before it, and its trailing line contributes the cleared float bottom (or the
     // line-height when the floats end above it) to the block height.
