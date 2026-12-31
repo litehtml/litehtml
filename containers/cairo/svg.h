@@ -2,10 +2,15 @@
 #define LITEHTML_CAIRO_SVG_H
 
 #include <litehtml.h>
+#include <cairo.h>
 #include <optional>
 #include <string>
 
 struct NSVGimage;
+
+// Parses an SVG image source and rasterizes it at its intrinsic dimensions into a new Cairo
+// image surface. Used by containers that load image/svg+xml data URLs or files as <img> sources.
+cairo_surface_t* rasterize_svg_image(const std::string& svg_code, double dpi = 96.0);
 
 // Parsed inline SVG image and the state used to re-parse it when the computed CSS fill or the
 // resolved currentColor changes.

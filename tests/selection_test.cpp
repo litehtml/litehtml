@@ -22,6 +22,8 @@ namespace
         std::string                      last_cursor;
         std::vector<litehtml::web_color> text_colors;
         std::vector<litehtml::web_color> fill_colors;
+        std::vector<litehtml::position>  fill_boxes;
+        std::vector<std::string>         drawn_texts;
         std::vector<int>                 decoration_lines;
         int                              selection_starts  = 0;
         int                              selection_changes = 0;
@@ -37,23 +39,26 @@ namespace
             last_cursor = cursor ? cursor : "";
         }
 
-        void draw_text(litehtml::uint_ptr /*hdc*/, const char* /*text*/,
-                       const litehtml::draw_text_opt& opt) override
+        void draw_text(litehtml::uint_ptr /*hdc*/, const char* text, const litehtml::draw_text_opt& opt) override
         {
             text_colors.push_back(opt.color);
+            drawn_texts.emplace_back(text ? text : "");
         }
 
-        void draw_solid_fill(litehtml::uint_ptr /*hdc*/, const litehtml::background_layer& /*layer*/,
+        void draw_solid_fill(litehtml::uint_ptr /*hdc*/, const litehtml::background_layer& layer,
                              const litehtml::web_color& color, const litehtml::clipping* /*clip*/) override
         {
             fill_colors.push_back(color);
+            fill_boxes.push_back(layer.border_box);
         }
 
         litehtml::uint_ptr create_font(const litehtml::font_description& description, const litehtml::document* doc,
                                        litehtml::font_metrics* metrics) override
         {
             decoration_lines.push_back(description.decoration_line);
-            return grid_test_container::create_font(description, doc, metrics);
+            const auto font      = grid_test_container::create_font(description, doc, metrics);
+            metrics->draw_spaces = description.decoration_line != litehtml::text_decoration_line_none;
+            return font;
         }
 
         void on_selection_start() override
@@ -74,6 +79,8 @@ namespace
             last_cursor.clear();
             text_colors.clear();
             fill_colors.clear();
+            fill_boxes.clear();
+            drawn_texts.clear();
             decoration_lines.clear();
             redraws.clear();
             selection_starts  = 0;
@@ -88,6 +95,23 @@ namespace
         bool has_fill_color(const litehtml::web_color& color) const
         {
             return std::find(fill_colors.begin(), fill_colors.end(), color) != fill_colors.end();
+        }
+        bool has_fill_covering(const litehtml::position& target, const litehtml::web_color& color) const
+        {
+            for(size_t i = 0; i < fill_colors.size() && i < fill_boxes.size(); i++)
+            {
+                const auto& box = fill_boxes[i];
+                if(fill_colors[i] == color && box.x <= target.x && box.right() >= target.right() &&
+                   box.does_intersect(&target))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        bool drew_text(const std::string& text) const
+        {
+            return std::find(drawn_texts.begin(), drawn_texts.end(), text) != drawn_texts.end();
         }
         bool has_decoration(int line) const
         {
@@ -112,6 +136,25 @@ namespace
         std::vector<litehtml::element::ptr> words;
         collect_words(doc->root(), words);
         return words;
+    }
+
+    void collect_spaces(const litehtml::element::ptr& el, std::vector<litehtml::element::ptr>& spaces)
+    {
+        if(el->is_space())
+        {
+            spaces.push_back(el);
+        }
+        for(const auto& child : el->children())
+        {
+            collect_spaces(child, spaces);
+        }
+    }
+
+    std::vector<litehtml::element::ptr> document_spaces(const litehtml::document::ptr& doc)
+    {
+        std::vector<litehtml::element::ptr> spaces;
+        collect_spaces(doc->root(), spaces);
+        return spaces;
     }
 
     void click(const litehtml::document::ptr& doc, selection_container& container, const litehtml::element::ptr& word,
@@ -237,7 +280,7 @@ int main()
                                        "body{margin:0;font-size:16px;line-height:20px}"
                                        "p{margin:0}"
                                        "::selection{color:red;background-color:green;text-decoration:underline}"
-                                       "</style><p>Hello</p>",
+                                       "</style><p>Hello world</p>",
                                        &container);
         doc->render(800);
         doc->select_all_text(container.redraw);
@@ -247,17 +290,32 @@ int main()
         ok &= check(container.has_fill_color(web_color(0, 128, 0)), "::selection background-color is painted");
         ok &= check(container.has_decoration(text_decoration_line_underline),
                     "::selection text-decoration is applied to the font");
+        const auto spaces  = document_spaces(doc);
+        ok                &= check(spaces.size() == 1, "the styled selection should contain one space");
+        if(!spaces.empty())
+        {
+            ok &= check(container.has_fill_covering(spaces.front()->get_placement(), web_color(0, 128, 0)),
+                        "the selection background covers the space between words");
+        }
     }
 
     // The built-in stylesheet provides a default highlight when the page has no ::selection rule.
     {
         selection_container container;
         const auto          doc = document::createFromString(
-            "<style>body{margin:0;font-size:16px;line-height:20px} p{margin:0}</style><p>Hello</p>", &container);
+            "<style>body{margin:0;font-size:16px;line-height:20px} p{margin:0}</style><p>Hello world</p>", &container);
         doc->render(800);
         doc->select_all_text(container.redraw);
         draw_document(doc);
         ok &= check(container.has_fill_color(web_color(180, 213, 255)), "the default selection highlight is painted");
+        const auto spaces  = document_spaces(doc);
+        ok                &= check(spaces.size() == 1, "the default selection should contain one space");
+        if(!spaces.empty())
+        {
+            ok &= check(container.has_fill_covering(spaces.front()->get_placement(), web_color(180, 213, 255)),
+                        "the default selection highlight covers the space between words");
+        }
+        ok &= check(!container.drew_text(" "), "selected spaces are not drawn as glyphs when draw_spaces is false");
     }
 
     // Only color, background-color and text-decoration are accepted; other declarations are ignored.

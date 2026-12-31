@@ -250,6 +250,11 @@ namespace litehtml
             return m_intrinsic_content_height;
         }
 
+        // Content width the box would use for the given content height through its preferred
+        // aspect ratio (replaced elements also use their intrinsic ratio); nullopt when the item
+        // has no transferred size.
+        virtual std::optional<pixel_t> transferred_content_width(pixel_t content_height) const;
+
         // Whether making the item's height definite can change its descendants' layout.
         // Computed on demand once per document render, as only flex layout needs it.
         bool height_dependent(uint64_t generation)

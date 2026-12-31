@@ -71,19 +71,11 @@ namespace
             }
             return std::max(0_px, content_width / ratio);
         };
-        const auto width_from_height = [&](pixel_t content_height) -> pixel_t {
-            if(border_box)
-            {
-                return std::max(0_px, (content_height + box_height) * ratio - box_width);
-            }
-            return std::max(0_px, content_height * ratio);
-        };
-
         if(!height_auto && width_auto)
         {
             const pixel_t content_height = std::max(0_px, self_size.height.value - box_height);
-            const pixel_t content_width =
-                clamp_transferred_width(width_from_height(content_height), self_size);
+            const pixel_t content_width   = clamp_transferred_width(
+                item.transferred_content_width(content_height).value_or(0_px), self_size);
             self_size.width.value            = content_width + box_width;
             self_size.width.type             = containing_block_context::cbc_value_type_absolute;
             self_size.render_width           = {content_width, containing_block_context::cbc_value_type_absolute};
@@ -334,13 +326,13 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
     {
         const pixel_t box_sizing = box_sizing_height();
         pixel_t       height     = self_size.height.value - box_sizing;
-        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
-        {
-            height = std::max(height, self_size.min_height.value);
-        }
         if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
         {
             height = std::min(height, self_size.max_height.value);
+        }
+        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+        {
+            height = std::max(height, self_size.min_height.value);
         }
         self_size.height.value = height + box_sizing;
     }
@@ -407,6 +399,7 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
         containing_block_context natural_size    = self_size;
         formatting_context       natural_fmt_ctx = *fmt_ctx; // keep the measuring pass from leaving floats behind
         natural_size.width.value = natural_size.render_width.value = self_size.unclamped_render_width;
+        natural_size.size_mode  |= containing_block_context::size_mode_measure_width;
         natural_width = _render_content(x, y, second_pass, natural_size, &natural_fmt_ctx);
         m_margins     = old_margins;
     }
@@ -472,15 +465,8 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
             m_pos.height = std::min<pixel_t>(m_pos.height, self_size.max_height);
         }
     };
-    if(css().get_height().is_intrinsic_sizing() || intrinsic_min_height || intrinsic_max_height)
-    {
-        apply_max_height();
-        apply_min_height();
-    } else
-    {
-        apply_min_height();
-        apply_max_height();
-    }
+    apply_max_height();
+    apply_min_height();
 
     if(src_el()->centers_in_flow_content())
     {

@@ -20,6 +20,7 @@
   - [Generated content & counters](#generated-content--counters)
   - [UI & misc](#ui--misc)
   - [Inline SVG](#inline-svg)
+  - [HTML `<canvas>`](#html-canvas)
 - [Selectors](#selectors)
   - [Type & universal selectors](#type--universal-selectors)
   - [ID & class selectors](#id--class-selectors)
@@ -440,12 +441,16 @@ Tests: [table-1-width.htm](https://github.com/litehtml/litehtml-tests/blob/main/
 `fit-content` | `fit-content(<length-percentage>)`.
 
 When an auto-height flex container has a `min-height`, the min-height determines the cross size
-used by `align-content`/`align-items` and by stretched items, as in a definite height.
+used by `align-content`/`align-items` and by stretched items, as in a definite height. In a
+single-line flex container, the line's cross size is set to the container's definite inner cross
+size or clamped to its computed min/max cross size before alignment, so `align-content:
+flex-start` does not leave the line shorter than `min-height`.
 
 Tests: [floats-min-width-01.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/floats-min-width-01.htm),
 [css21/min-width-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/min-width-001.htm),
 [css21/min-height-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/min-height-001.htm),
-[flex-min-height-align.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex-min-height-align.htm).
+[flex-min-height-align.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex-min-height-align.htm),
+[flex/flexbox-single-line-clamp-3.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-single-line-clamp-3.htm).
 
 #### `max-width`, `max-height`
 ✅ Supported — `none` | `<length-percentage>` | `min-content` | `max-content` |
@@ -464,12 +469,17 @@ when the content has one and the fallback ratio before decoding. Degenerate rati
 the natural ratio.
 
 On non-replaced boxes the ratio transfers a definite width to an auto height (or a definite height
-to an auto width), respecting `box-sizing` and min/max constraints. For block and grid boxes with
-`overflow: visible` and `min-height: auto`, the content height is an automatic minimum: a
-ratio-derived height grows to fit taller content before grid alignment and final sizing. An
-explicit `min-height` or non-visible overflow keeps the ratio-derived height.
+to an auto width), respecting `box-sizing` and min/max constraints. In row flex containers a
+content-based `flex-basis` transfers the item's definite cross height — its specified `height`,
+or the stretched `height: auto` of a single-line container with a definite cross size, clamped by
+the item's definite min/max-height — through the ratio to the main size, replacing the content
+width. For block and grid boxes with `overflow: visible` and `min-height: auto`, the content
+height is an automatic minimum: a ratio-derived height grows to fit taller content before grid
+alignment and final sizing. An explicit `min-height` or non-visible overflow keeps the
+ratio-derived height.
 
-Tests: `render/aspect-ratio/` and `tests/reflow_test.cpp` in this repository.
+Tests: `render/aspect-ratio/`, `render/flex/flex-aspect-ratio-01{9,20,21,22}.htm` and
+`tests/reflow_test.cpp` in this repository.
 
 #### `margin` (shorthand), `margin-top/right/bottom/left`
 ✅ Supported — `auto` | `<length-percentage>` (1–4 values).
@@ -937,8 +947,17 @@ Tests: [text-transform-unicode.htm](https://github.com/litehtml/litehtml-tests/b
 #### `white-space`
 ✅ Supported — `normal`, `nowrap`, `pre`, `pre-line`, `pre-wrap`.
 
+In a flex container, a contiguous inline text run containing only white space does not
+generate an anonymous flex item, even when `white-space` preserves spaces (`pre`,
+`pre-wrap`). In a mixed inline run, leading/trailing spaces are preserved when
+`white-space` preserves them and trimmed when whitespace collapses (`normal`, `nowrap`,
+`pre-line`).
+
 Tests: [css21/white-space-001.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/white-space-001.htm),
-[css21/white-space-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/white-space-002.htm).
+[css21/white-space-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/white-space-002.htm),
+[flex/flexbox-whitespace-handling-001a.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-whitespace-handling-001a.htm),
+[flex/flexbox-whitespace-handling-001b.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-whitespace-handling-001b.htm),
+[flex/flexbox-whitespace-handling-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-whitespace-handling-002.htm).
 
 #### `overflow-wrap` (and legacy alias `word-wrap`)
 ✅ Supported — `normal`, `break-word`, `anywhere` (inherited).
@@ -1020,11 +1039,33 @@ Tests: [css21/list-style-001.htm](https://github.com/litehtml/litehtml-tests/blo
 Shorthands: `flex` (→ `flex-grow`, `flex-shrink`, `flex-basis`), `flex-flow` (→ `flex-direction`,
 `flex-wrap`).
 
+In-flow children of a flex container are blockified (CSS Display 3 §2.7), including generated
+`::before`/`::after` pseudo-elements. Inline-level values map to their block-level equivalents,
+layout-internal table values (`table-row`, `table-cell`, `table-caption`, etc.) compute to `block`,
+and `inline-table`/`inline-flex`/`inline-grid` become `table`/`flex`/`grid`. Contiguous inline
+text runs become anonymous flex items, unless the run consists solely of white space (see
+[`white-space`](#white-space)). Tests:
+[flex/flexbox-with-pseudo-elements-003.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-with-pseudo-elements-003.htm).
+
+Percentage margins and paddings on flex items resolve against the flex container's
+content-box inline size for all four sides, in both row and column containers (CSS
+Flexbox 1 §3.2; matches Chrome). Tests:
+[flex/flexbox-mbp-horiz-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-mbp-horiz-004.htm).
+
 #### `flex-direction`
 ✅ Supported — `row`, `row-reverse`, `column`, `column-reverse`.
 
 #### `flex-wrap`
 ✅ Supported — `nowrap`, `wrap`, `wrap-reverse`.
+
+In a column flex container, a definite `height` (or `max-height`) wraps items into
+columns. The max-content cross size is the sum of the generated flex line cross sizes,
+including `column-gap` between them, so shrink-to-fit widths account for every wrapped
+column. The min-content cross size remains the largest item contribution. Percentage
+gaps contribute zero during intrinsic sizing.
+
+Tests: [flex/flexbox_flex-wrap-wrap.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox_flex-wrap-wrap.htm),
+[flex/multiline-shrink-to-fit.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/multiline-shrink-to-fit.htm).
 
 #### `justify-content`
 ✅ Supported — `normal`, `flex-start`, `flex-end`, `center`, `space-between`, `space-around`,
@@ -1034,6 +1075,12 @@ content-position values (`center`, `start`, `end`, `flex-start`, `flex-end`, `le
 #### `align-items`
 ✅ Supported — `normal`, `stretch`, `baseline`, `center`, `start`, `end`, `self-start`,
 `self-end`, `flex-start`, `flex-end`, and `safe`/`unsafe` prefixes on self-position values.
+
+In single-line flex containers, cross-axis stretch applies to replaced flex items with
+an auto cross size regardless of `flex-basis` (including `auto`, lengths, percentages,
+and intrinsic keywords). The stretched definite cross size participates in the item's
+flex base size and automatic minimum size through its intrinsic aspect ratio (CSS
+Flexbox 1 §9.2, §9.4, §9.8, §4.5).
 
 #### `align-self`
 ✅ Supported — `auto` + the `align-items` values, including `safe`/`unsafe` prefixes.
@@ -1049,6 +1096,29 @@ values (`center`, `start`, `end`, `flex-start`, `flex-end`).
 #### `flex-basis`
 ✅ Supported — `auto`, `content`, `fit-content`, `min-content`, `max-content`, or
 `<length-percentage>`.
+
+`content` (including the used `content` value from `auto` when the main-size property
+is `auto`) resolves to the item's max-content size in the main axis, independent of
+the flex container's main size. In column layouts it uses the measured content height
+and ignores a specified `height`. In row layouts, a definite cross height — a specified
+`height`, or `height: auto` stretched in a single-line container with a definite cross
+size, clamped by the item's definite min/max-height — transfers through the item's
+aspect ratio (the CSS `aspect-ratio` of a non-replaced box or the intrinsic ratio of a
+replaced element) to the main size, replacing the content width; a content-based basis
+also ignores a specified main size (CSS Flexbox 1 §9.2, CSS Sizing 4 §4.2). A stretched
+replaced item with a content-based basis transfers its definite cross size through its
+intrinsic ratio to the main size in row and column layouts. A single-line row flex
+container's own intrinsic main-size contribution likewise uses its definite content height (clamped by
+definite min/max-height): children stretched by `normal`/`stretch` with a content-based
+flex basis transfer that height through their aspect ratio, including nested flex
+containers (CSS Flexbox 1 §9.9). Tests:
+[flex/flex-aspect-ratio-019.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-019.htm),
+[flex/flex-aspect-ratio-020.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-020.htm),
+[flex/flex-aspect-ratio-021.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-021.htm),
+[flex/flex-aspect-ratio-022.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-aspect-ratio-022.htm),
+[flex/flexbox-min-width-auto-005.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-min-width-auto-005.htm),
+[flex/flexbox-min-width-auto-006.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flexbox-min-width-auto-006.htm),
+[flex/flex-minimum-height-flex-items-022.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/flex-minimum-height-flex-items-022.htm).
 
 Percentage bases use the flex container's inner main size: in column layouts,
 `border-box` container padding and borders are excluded from the height base.
@@ -1078,7 +1148,9 @@ In a [multi-column container](#multi-column) `column-gap` separates the columns 
 value computes to `1em` (the initial value); everywhere else `normal` is `0`.
 
 For compatibility, containers without a potentially nonzero gap retain the engine's
-legacy intrinsic sizing and handling of absolutely/fixed-positioned children.
+legacy intrinsic sizing and handling of absolutely/fixed-positioned children, except
+that a wrapped column container's max-content cross size always sums its flex line
+cross sizes.
 
 Tests:
 [flex/gap-axes-wrap.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/flex/gap-axes-wrap.htm),
@@ -1104,6 +1176,9 @@ Flexbox has the deepest test coverage (≈350 active files). Examples:
 ⚠️ Partial — CSS Grid has partial support: `grid` and `inline-grid`, explicit and implicit
 tracks, numeric and named line placement, named grid areas, `grid-area`, sparse and dense
 row/column auto-placement, gaps, and common item and content alignment.
+
+In-flow grid items are blockified as for flex items (CSS Display 3 §2.7), including
+layout-internal table display values such as `table-row` and `table-cell` computing to `block`.
 
 For grid items, `justify-items` accepts `normal`, `stretch`, `start`, `end`, `self-start`,
 `self-end`, `flex-start`, `flex-end`, `center`, `left`, and `right`; `justify-self` accepts the
@@ -1432,7 +1507,9 @@ Containers that keep the default callbacks leave the element blank.
 - The reference Cairo container rasterizes at the device scale, so inline SVG stays sharp on
   fractional HiDPI displays.
 
-Limitations: only inline `<svg>` is supported (not `<img src="*.svg">`); litehtml does not support
+Limitations: inline `<svg>` elements are handled by the container callbacks; `<img src="*.svg">`
+loading is a container responsibility (the render2png container supports `image/svg+xml` data URLs
+using the Cairo container's `rasterize_svg_image()` helper); litehtml does not support
 referencing an SVG `<mask>` from CSS `mask`; the feature set inside the markup (paths, shapes,
 gradients, text, filters, animation, scripting, external resources) depends on the container — the
 bundled nanosvg parser, for example, does not implement filters, animation, scripting or external
@@ -1447,6 +1524,19 @@ Tests: `render/svg/` in the test suite — [svg-basic.htm](https://github.com/li
 [svg-current-color-hover.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-current-color-hover.htm),
 [svg-fill.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-fill.htm),
 [svg-fill-hover.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/svg/svg-fill-hover.htm).
+
+---
+
+### HTML `<canvas>`
+
+⚠️ Partial — `<canvas>` is laid out as a replaced element. Its intrinsic size is
+300×150 by default, or the non-negative integer `width`/`height` content attributes.
+CSS `width`, `height`, `min-`/`max-` sizes, `box-sizing`, margins, borders,
+backgrounds, `display` and flex/grid sizing apply like any other replaced box,
+including intrinsic aspect-ratio sizing when one CSS dimension is `auto`. The CSS
+background and border are painted; litehtml does not run scripts or paint canvas bitmap
+contents. Containers that need custom painting can override
+`document_container::create_element`.
 
 ---
 

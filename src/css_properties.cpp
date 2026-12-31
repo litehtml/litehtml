@@ -31,6 +31,33 @@ namespace
         }
         return ret;
     }
+
+    // CSS Display 3 §2.7 automatic box type transformations.
+    litehtml::style_display blockify_display(litehtml::style_display display)
+    {
+        switch(display)
+        {
+        case litehtml::display_inline:
+        case litehtml::display_inline_block:
+        case litehtml::display_table_caption:
+        case litehtml::display_table_cell:
+        case litehtml::display_table_column:
+        case litehtml::display_table_column_group:
+        case litehtml::display_table_footer_group:
+        case litehtml::display_table_header_group:
+        case litehtml::display_table_row:
+        case litehtml::display_table_row_group:
+            return litehtml::display_block;
+        case litehtml::display_inline_table:
+            return litehtml::display_table;
+        case litehtml::display_inline_flex:
+            return litehtml::display_flex;
+        case litehtml::display_inline_grid:
+            return litehtml::display_grid;
+        default:
+            return display;
+        }
+    }
 } // namespace
 
 void litehtml::css_properties::compute(const html_tag* el, const document::ptr& doc)
@@ -190,20 +217,8 @@ void litehtml::css_properties::compute(const html_tag* el, const document::ptr& 
     {
         if(is_one_of(parent->css().get_display(), display_grid, display_inline_grid))
         {
-            m_float = float_none;
-            if(m_display == display_inline || m_display == display_inline_block)
-            {
-                m_display = display_block;
-            } else if(m_display == display_inline_table)
-            {
-                m_display = display_table;
-            } else if(m_display == display_inline_flex)
-            {
-                m_display = display_flex;
-            } else if(m_display == display_inline_grid)
-            {
-                m_display = display_grid;
-            }
+            m_float   = float_none;
+            m_display = blockify_display(m_display);
         }
     }
     compute_font(el, doc);
@@ -1113,19 +1128,7 @@ void litehtml::css_properties::compute_flex(const html_tag* el, const document::
             m_flex_basis.predef(flex_basis_auto);
         }
         doc->cvt_units(m_flex_basis, m_font_metrics, 0_px);
-        if(m_display == display_inline || m_display == display_inline_block)
-        {
-            m_display = display_block;
-        } else if(m_display == display_inline_table)
-        {
-            m_display = display_table;
-        } else if(m_display == display_inline_flex)
-        {
-            m_display = display_flex;
-        } else if(m_display == display_inline_grid)
-        {
-            m_display = display_grid;
-        }
+        m_display = blockify_display(m_display);
     }
 }
 

@@ -9,6 +9,15 @@ namespace litehtml
 {
     class flex_line;
 
+    // Returns whether the item's used flex-basis depends on its content size: an intrinsic
+    // flex-basis keyword, or flex-basis:auto with an auto main size.
+    bool flex_content_basis(const render_item& el);
+
+    // Clamps a content-box height by the item's definite min/max-height constraints. A
+    // percentage constraint is ignored when percentage_base is not definite.
+    pixel_t clamp_flex_content_height(const render_item& el, pixel_t content_height,
+                                      std::optional<pixel_t> percentage_base);
+
     enum flex_clamp_state
     {
         flex_clamp_state_unclamped,
@@ -90,6 +99,8 @@ namespace litehtml
         void    place(flex_line& ln, pixel_t main_pos, const containing_block_context& self_size,
                       formatting_context* fmt_ctx);
         bool    is_stretched_in_single_line() const;
+        bool    is_stretched_replaced_width() const;
+        bool    is_stretched_replaced_height() const;
         pixel_t get_last_baseline(baseline::_baseline_type type) const;
         pixel_t get_first_baseline(baseline::_baseline_type type) const;
 

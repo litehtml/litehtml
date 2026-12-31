@@ -1,9 +1,12 @@
 #include "render2png.h"
 #include "container_cairo_pango.h"
+#include "svg.h"
+#include <litehtml/url.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <gdk/gdk.h>
+#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <cairo.h>
 #include <fontconfig/fontconfig.h>
 #include <sstream>
@@ -185,41 +188,115 @@ namespace html2png
             }
             return (ret);
         }
+        std::string data_url_media_type(const std::string& url)
+        {
+            const auto comma = url.find(',');
+            if(comma == std::string::npos)
+            {
+                return {};
+            }
+            std::string media = url.substr(5, comma - 5);
+            const auto  semicolon = media.find(';');
+            if(semicolon != std::string::npos)
+            {
+                media.resize(semicolon);
+            }
+            media = litehtml::trim(media, litehtml::split_delims_spaces);
+            litehtml::lcase(media);
+            return media;
+        }
+
+        cairo_surface_t* surface_from_pixbuf(GdkPixbuf* pixbuf)
+        {
+            if(!pixbuf)
+            {
+                return nullptr;
+            }
+            cairo_surface_t* surface =
+                gdk_pixbuf_get_has_alpha(pixbuf)
+                    ? cairo_image_surface_create(CAIRO_FORMAT_ARGB32, gdk_pixbuf_get_width(pixbuf),
+                                                 gdk_pixbuf_get_height(pixbuf))
+                    : cairo_image_surface_create(CAIRO_FORMAT_RGB24, gdk_pixbuf_get_width(pixbuf),
+                                                 gdk_pixbuf_get_height(pixbuf));
+            if(surface)
+            {
+                auto cr = cairo_create(surface);
+                gdk_cairo_set_source_pixbuf(cr, pixbuf, 0, 0);
+                cairo_paint(cr);
+                cairo_destroy(cr);
+            }
+            return surface;
+        }
+
+        cairo_surface_t* load_data_url_image(const std::string& url)
+        {
+            const auto bytes = litehtml::data_url_bytes(url);
+            if(!bytes)
+            {
+                return nullptr;
+            }
+            if(data_url_media_type(url) == "image/svg+xml")
+            {
+                return rasterize_svg_image(*bytes, get_screen_dpi());
+            }
+            if(bytes->empty())
+            {
+                return nullptr;
+            }
+            GdkPixbufLoader* loader = gdk_pixbuf_loader_new();
+            if(!loader)
+            {
+                return nullptr;
+            }
+            GError* error = nullptr;
+            if(!gdk_pixbuf_loader_write(loader, reinterpret_cast<const guchar*>(bytes->data()), bytes->size(),
+                                        &error) ||
+               !gdk_pixbuf_loader_close(loader, &error))
+            {
+                if(error)
+                {
+                    g_error_free(error);
+                }
+                g_object_unref(loader);
+                return nullptr;
+            }
+            if(error)
+            {
+                g_error_free(error);
+            }
+            auto surface = surface_from_pixbuf(gdk_pixbuf_loader_get_pixbuf(loader));
+            g_object_unref(loader);
+            return surface;
+        }
+
         litehtml::uint_ptr load_image(const std::string& src, const std::string& baseurl,
                                       bool /*redraw_on_ready*/) override
         {
+            const auto  data_src = litehtml::data_url(src);
             std::string path;
-            make_url(src.c_str(), baseurl.c_str(), path);
+            if(data_src)
+            {
+                path = *data_src;
+            } else
+            {
+                make_url(src.c_str(), baseurl.c_str(), path);
+            }
             const auto reservation = m_images.reserve(path);
             if(!reservation.inserted)
             {
                 return reservation.image_id;
             }
-            const auto       url           = urlDecode(path);
             cairo_surface_t* image_surface = nullptr;
-            if(!url.empty())
+            if(data_src)
             {
-                auto pixbuf = gdk_pixbuf_new_from_file(url.c_str(), nullptr);
-
+                image_surface = load_data_url_image(path);
+            } else if(!path.empty())
+            {
+                const auto url     = urlDecode(path);
+                auto       pixbuf  = gdk_pixbuf_new_from_file(url.c_str(), nullptr);
+                image_surface      = surface_from_pixbuf(pixbuf);
                 if(pixbuf)
                 {
-                    if(gdk_pixbuf_get_has_alpha(pixbuf))
-                    {
-                        image_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, gdk_pixbuf_get_width(pixbuf),
-                                                                   gdk_pixbuf_get_height(pixbuf));
-                    } else
-                    {
-                        image_surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, gdk_pixbuf_get_width(pixbuf),
-                                                                   gdk_pixbuf_get_height(pixbuf));
-                    }
-                    if(image_surface)
-                    {
-                        auto cr = cairo_create(image_surface);
-                        gdk_cairo_set_source_pixbuf(cr, pixbuf, 0, 0);
-                        cairo_paint(cr);
-                        cairo_destroy(cr);
-                    }
-
                     g_object_unref(pixbuf);
                 }
             }

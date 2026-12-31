@@ -14,9 +14,10 @@ namespace litehtml
         pixel_t                               cross_start = 0; // for row direction: top. for column direction: left
         pixel_t  first_baseline_left = 0_px; // column direction: common left border edge of first-baseline items
         pixel_t  last_baseline_left  = 0_px; // column direction: common left border edge of last-baseline items
-        pixel_t  main_size  = 0; // sum of all items main size, initially the sum of hypothetical main sizes
-        pixel_t  cross_size = 0; // sum of all items cross size
-        pixel_t  base_size  = 0;
+        pixel_t  main_size            = 0; // sum of all items main size, initially the sum of hypothetical main sizes
+        pixel_t  cross_size           = 0; // sum of all items cross size
+        pixel_t  intrinsic_cross_size = 0_px; // item-derived cross size used for intrinsic width
+        pixel_t  base_size            = 0;
         int      num_auto_margin_main_start = 0; // number of items with auto margin left/top
         int      num_auto_margin_main_end   = 0; // number of items with auto margin right/bottom
         baseline first_baseline;
@@ -44,8 +45,9 @@ namespace litehtml
             return items.size() > 1 ? main_gap * static_cast<int>(items.size() - 1) : 0_px;
         }
 
-        void    init(pixel_t container_main_size, bool fit_container, bool is_row_direction, bool stretch_to_height,
-                     const litehtml::containing_block_context& self_size, litehtml::formatting_context* fmt_ctx);
+        void    init(pixel_t container_main_size, bool fit_container, bool is_row_direction, bool single_line,
+                     bool stretch_to_height, const litehtml::containing_block_context& self_size,
+                     litehtml::formatting_context* fmt_ctx);
         bool    distribute_main_auto_margins(pixel_t free_main_size);
         pixel_t calculate_items_position(pixel_t container_main_size, flex_justify_content justify_content,
                                          bool is_row_direction, const containing_block_context& self_size,

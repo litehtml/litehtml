@@ -376,10 +376,23 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
         color = sel.color->is_current_color ? normal_color : *sel.color;
     }
 
-    const bool has_decoration = sel.decoration_line && *sel.decoration_line != text_decoration_line_none;
+    web_color selection_background;
+    if(selected)
+    {
+        // Fallback matching the default ::selection rule in master_css.h.
+        selection_background = web_color(180, 213, 255);
+        if(sel.background_color)
+        {
+            selection_background = sel.background_color->is_current_color ? color : *sel.background_color;
+        }
+    }
 
-    if(is_white_space() && !m_draw_spaces && !(selected && has_decoration) &&
-       !(ri && ri->ellipsis_text()))
+    const bool has_decoration           = sel.decoration_line && *sel.decoration_line != text_decoration_line_none;
+    const bool has_selection_background = selected && selection_background.alpha != 0;
+    const bool has_ellipsis             = ri && ri->ellipsis_text();
+
+    if(is_white_space() && !m_draw_spaces && !(selected && (has_decoration || has_selection_background)) &&
+       !has_ellipsis)
     {
         return;
     }
@@ -427,13 +440,6 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
 
         if(selected)
         {
-            // Fallback matching the default ::selection rule in master_css.h.
-            web_color background = web_color(180, 213, 255);
-            if(sel.background_color)
-            {
-                background = sel.background_color->is_current_color ? color : *sel.background_color;
-            }
-
             position      highlight   = pos;
             const pixel_t line_height = el_parent->css().line_height().computed_value;
             if(line_height > highlight.height)
@@ -448,7 +454,12 @@ void litehtml::el_text::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
             layer.clip_box   = highlight;
             layer.origin_box = highlight;
             layer.repeat     = background_repeat_no_repeat;
-            doc->container()->draw_solid_fill(hdc, layer, background, clip_chain);
+            doc->container()->draw_solid_fill(hdc, layer, selection_background, clip_chain);
+        }
+
+        if(is_white_space() && !m_draw_spaces && !has_decoration && !has_ellipsis)
+        {
+            return;
         }
 
         draw_text_opt opt;

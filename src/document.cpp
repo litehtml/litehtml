@@ -6,6 +6,7 @@
 #include "el_body.h"
 #include "el_break.h"
 #include "el_button.h"
+#include "el_canvas.h"
 #include "el_form.h"
 #include "el_cdata.h"
 #include "el_comment.h"
@@ -744,6 +745,9 @@ namespace litehtml
             } else if(!strcmp(tag_name, "svg"))
             {
                 newTag = std::make_shared<el_svg>(this_doc);
+            } else if(!strcmp(tag_name, "canvas"))
+            {
+                newTag = std::make_shared<el_canvas>(this_doc);
             } else if(!strcmp(tag_name, "table"))
             {
                 newTag = std::make_shared<el_table>(this_doc);

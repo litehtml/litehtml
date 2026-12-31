@@ -1288,16 +1288,8 @@ namespace litehtml
                     alignment_height = std::min(alignment_height, self_size.max_height.value);
                 }
             };
-            if(css().get_height().is_intrinsic_sizing() || css().get_min_height().is_intrinsic_sizing() ||
-               css().get_max_height().is_intrinsic_sizing())
-            {
-                apply_max_height();
-                apply_min_height();
-            } else
-            {
-                apply_min_height();
-                apply_max_height();
-            }
+            apply_max_height();
+            apply_min_height();
         }
         if(!definite_height && css().get_row_gap().has_percentage())
         {

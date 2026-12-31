@@ -33,6 +33,30 @@ namespace
     }
 } // namespace
 
+std::optional<litehtml::pixel_t> litehtml::render_item_image::transferred_content_width(pixel_t content_height) const
+{
+    litehtml::size sz;
+    src_el()->get_content_size(sz, 0_px);
+    const bool keep_ratio = src_el()->get_control_type() == control_type::none;
+    const auto ratio      = effective_image_ratio(css(), sz, keep_ratio);
+    if(ratio.ratio <= 0.0f)
+    {
+        return std::nullopt;
+    }
+    const bool    border_box   = css().get_box_sizing() == box_sizing_border_box;
+    const pixel_t extra_width  = m_padding.width() + m_borders.width();
+    const pixel_t extra_height = m_padding.height() + m_borders.height();
+    if(ratio.preferred)
+    {
+        if(border_box)
+        {
+            return std::max(0_px, (content_height + extra_height) * ratio.ratio - extra_width);
+        }
+        return std::max(0_px, content_height * ratio.ratio);
+    }
+    return sz.height != 0_px ? std::max(0_px, content_height * sz.width / sz.height) : sz.width;
+}
+
 litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
                                                        const containing_block_context& containing_block_size,
                                                        formatting_context* /*fmt_ctx*/, bool /*second_pass*/)
@@ -198,15 +222,15 @@ litehtml::pixel_t litehtml::render_item_image::_render(pixel_t x, pixel_t y,
     // removed from them to get the content size stored in m_pos.
     const pixel_t bs_width  = box_sizing_width();
     const pixel_t bs_height = box_sizing_height();
-    // Browsers stretch form controls as flex items, unlike replaced elements such as images.
-    // The default stylesheet must not stop an auto-sized control from filling the flex line when
-    // the layout passes an exact size for the stretched item.
+    // Browsers stretch form controls as flex items; replaced images stretch only when the parent
+    // explicitly requests box-alignment stretch. The default stylesheet must not stop an auto-sized
+    // control from filling the flex line when the layout passes an exact size for the stretched item.
     const bool stretchable_control = !is_one_of(src_el()->get_control_type(), control_type::none, control_type::image);
-    // Grid alignment can explicitly stretch a replaced element with an intrinsic ratio; only that
-    // layout request should reach the image path, since other layouts also use exact-size modes.
-    const bool grid_stretch =
+    // Explicit box-alignment stretch (grid/flex) is the only request that should reach the image
+    // path for a replaced element with an intrinsic ratio; other layouts also use exact-size modes.
+    const bool alignment_stretch =
         (containing_block_size.size_mode & containing_block_context::size_mode_alignment_stretch) != 0;
-    const bool stretchable_image = grid_stretch && keep_ratio;
+    const bool stretchable_image = alignment_stretch && keep_ratio;
     const bool stretchable       = stretchable_control || stretchable_image;
     const bool stretch_width =
         stretchable && src_el()->css().get_width().is_auto_or_none() &&

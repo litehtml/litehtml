@@ -631,6 +631,79 @@ namespace
     }
 } // namespace
 
+cairo_surface_t* rasterize_svg_image(const std::string& svg_code, double dpi)
+{
+    if(svg_code.empty())
+    {
+        return nullptr;
+    }
+
+    container_cairo_svg_image svg;
+    parse_svg_viewport(svg_code.c_str(), svg);
+    svg.image = parse_svg_image(svg_code, litehtml::web_color::black, static_cast<float>(dpi));
+    if(!svg.image || svg.image->width <= 0 || svg.image->height <= 0)
+    {
+        return nullptr;
+    }
+
+    const int width  = std::max(1, static_cast<int>(std::ceil(svg.image->width)));
+    const int height = std::max(1, static_cast<int>(std::ceil(svg.image->height)));
+    if(width > max_svg_dimension || height > max_svg_dimension ||
+       static_cast<long long>(width) * height > max_svg_pixels)
+    {
+        return nullptr;
+    }
+
+    const svg_mapping mapping = canvas_to_target(svg, static_cast<float>(width), static_cast<float>(height));
+    float             raster_scale = std::max(mapping.scale_x, mapping.scale_y);
+    if(raster_scale <= 0)
+    {
+        raster_scale = 1;
+    }
+    raster_scale = std::max(raster_scale, 0.05f);
+    const double largest_side = std::max(svg.image->width, svg.image->height);
+    if(largest_side > 0)
+    {
+        raster_scale = std::min(raster_scale, static_cast<float>(max_svg_dimension / largest_side));
+    }
+    const double pixel_count = static_cast<double>(svg.image->width) * svg.image->height;
+    if(pixel_count > 0)
+    {
+        raster_scale =
+            std::min(raster_scale, static_cast<float>(std::sqrt(static_cast<double>(max_svg_pixels) / pixel_count)));
+    }
+    if(raster_scale <= 0)
+    {
+        return nullptr;
+    }
+
+    cairo_surface_t* raster = rasterize_svg(svg.image, raster_scale);
+    if(!raster)
+    {
+        return nullptr;
+    }
+
+    cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+    if(cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS)
+    {
+        cairo_surface_destroy(surface);
+        cairo_surface_destroy(raster);
+        return nullptr;
+    }
+
+    cairo_t* cr = cairo_create(surface);
+    cairo_rectangle(cr, 0, 0, width, height);
+    cairo_clip(cr);
+    cairo_translate(cr, mapping.offset_x, mapping.offset_y);
+    cairo_scale(cr, mapping.scale_x / raster_scale, mapping.scale_y / raster_scale);
+    cairo_set_source_surface(cr, raster, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+    cairo_paint(cr);
+    cairo_destroy(cr);
+    cairo_surface_destroy(raster);
+    return surface;
+}
+
 litehtml::uint_ptr container_cairo::svg_load(const char* svg_code)
 {
     if(!svg_code || !*svg_code)

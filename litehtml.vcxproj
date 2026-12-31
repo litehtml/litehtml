@@ -187,6 +187,7 @@
     <ClCompile Include="src\el_before_after.cpp" />
     <ClCompile Include="src\el_body.cpp" />
     <ClCompile Include="src\el_break.cpp" />
+    <ClCompile Include="src\el_canvas.cpp" />
     <ClCompile Include="src\el_cdata.cpp" />
     <ClCompile Include="src\el_comment.cpp" />
     <ClCompile Include="src\el_div.cpp" />
@@ -321,6 +322,7 @@
     <ClInclude Include="include\litehtml\el_before_after.h" />
     <ClInclude Include="include\litehtml\el_body.h" />
     <ClInclude Include="include\litehtml\el_break.h" />
+    <ClInclude Include="include\litehtml\el_canvas.h" />
     <ClInclude Include="include\litehtml\el_cdata.h" />
     <ClInclude Include="include\litehtml\el_comment.h" />
     <ClInclude Include="include\litehtml\el_div.h" />

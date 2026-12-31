@@ -2,7 +2,10 @@
 #include "document.h"
 #include "render_flex.h"
 #include "html_tag.h"
+#include <algorithm>
+#include <iterator>
 #include <optional>
+#include <vector>
 
 namespace
 {
@@ -11,6 +14,57 @@ namespace
     bool may_have_gap(const litehtml::css_length& gap)
     {
         return gap.calc_percent(0_px) != 0_px || gap.has_nonzero_percentage();
+    }
+
+    struct intrinsic_flex_item
+    {
+        litehtml::pixel_t main_size;
+        litehtml::pixel_t cross_size;
+        int               order;
+    };
+
+    litehtml::pixel_t intrinsic_column_lines_width(std::vector<intrinsic_flex_item>& items,
+                                                   litehtml::pixel_t main_limit, litehtml::pixel_t main_gap,
+                                                   litehtml::pixel_t cross_gap)
+    {
+        std::stable_sort(items.begin(), items.end(),
+                         [](const intrinsic_flex_item& a, const intrinsic_flex_item& b) { return a.order < b.order; });
+
+        litehtml::pixel_t total_cross_size = 0_px;
+        litehtml::pixel_t line_main_size   = 0_px;
+        litehtml::pixel_t line_cross_size  = 0_px;
+        int               line_count       = 0;
+        size_t            item_count       = 0;
+
+        for(const auto& item : items)
+        {
+            if(item_count > 0 && line_main_size + main_gap + item.main_size > main_limit)
+            {
+                total_cross_size += line_cross_size;
+                ++line_count;
+                line_main_size  = item.main_size;
+                line_cross_size = item.cross_size;
+                item_count      = 1;
+                continue;
+            }
+            if(item_count > 0)
+            {
+                line_main_size += main_gap;
+            }
+            line_main_size  += item.main_size;
+            line_cross_size  = item_count == 0 ? item.cross_size : std::max(line_cross_size, item.cross_size);
+            ++item_count;
+        }
+        if(item_count > 0)
+        {
+            total_cross_size += line_cross_size;
+            ++line_count;
+        }
+        if(line_count > 1)
+        {
+            total_cross_size += cross_gap * (line_count - 1);
+        }
+        return total_cross_size;
     }
 
     litehtml::pixel_t static_main_position(litehtml::flex_justify_content justify, litehtml::pixel_t free_space,
@@ -81,6 +135,9 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
                                                               formatting_context*             fmt_ctx)
 {
     containing_block_context self_size = content_box_for_children(containing_block_size);
+    // Percentage margins and paddings on flex items resolve against the flex container's content-box
+    // inline size, even when an item is rendered at its assigned main size (CSS Flexbox 1 §3.2).
+    self_size.outline_percentage_width = self_size.render_width;
 
     bool    is_row_direction    = true;
     bool    reverse             = false;
@@ -159,9 +216,10 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
     m_lines = get_lines(self_size, fmt_ctx, is_row_direction, max_main_size ? *max_main_size : container_main_size,
                         main_gap, single_line, second_pass);
 
-    pixel_t    sum_cross_size = 0_px;
-    pixel_t    sum_main_size  = 0_px;
-    pixel_t    ret_width      = 0_px;
+    pixel_t    sum_cross_size  = 0_px;
+    pixel_t    ret_cross_width = 0_px;
+    pixel_t    sum_main_size   = 0_px;
+    pixel_t    ret_width       = 0_px;
     const bool stretch_to_height =
         is_row_direction && single_line &&
         (static_cast<int>(css().get_flex_align_content()) & 0xFF) == flex_align_content_stretch &&
@@ -183,10 +241,11 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         if(max_main_size && ln.main_size + ln.gap_size() > *max_main_size)
         {
             // The line holds more than the max-height: the container is that tall and the items shrink.
-            ln.init(*max_main_size, false, is_row_direction, stretch_to_height, self_size, fmt_ctx);
+            ln.init(*max_main_size, false, is_row_direction, single_line, stretch_to_height, self_size, fmt_ctx);
         } else
         {
-            ln.init(container_main_size, fit_container, is_row_direction, stretch_to_height, self_size, fmt_ctx);
+            ln.init(container_main_size, fit_container, is_row_direction, single_line, stretch_to_height, self_size,
+                    fmt_ctx);
         }
         if(is_row_direction)
         {
@@ -194,6 +253,14 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
             ret_width += std::max(base_size, ln.main_size) + ln.gap_size();
         }
         sum_cross_size += ln.cross_size;
+        if(!is_row_direction)
+        {
+            // An auto-width column reports its item-derived width for best-fit sizing even when
+            // its single-line flex line is stretched to the container's used width.
+            ret_cross_width += single_line && self_size.width.type == containing_block_context::cbc_value_type_auto
+                                   ? ln.intrinsic_cross_size
+                                   : ln.cross_size;
+        }
         sum_main_size   = std::max(sum_main_size, ln.main_size + ln.gap_size());
     }
     if(m_lines.size() > 1)
@@ -220,15 +287,14 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
             free_cross_size = height - sum_cross_size;
         } else if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
         {
-            // An auto cross size is still clamped by min-height before align-content/align-items are
-            // applied, so the space added by min-height has to be distributed over the lines. Otherwise
-            // align-items: center/end inside a min-height flex container behaves like flex-start.
+            // Multi-line auto-height containers distribute min-height as free cross space between
+            // lines. Single-line lines already incorporate the min-height clamp in flex_line::init.
             free_cross_size = std::max(0_px, self_size.min_height.value - sum_cross_size);
         }
     } else
     {
         free_cross_size = self_size.render_width.value - sum_cross_size;
-        ret_width       = sum_cross_size;
+        ret_width       = ret_cross_width;
     }
 
     /////////////////////////////////////////////////////////////////
@@ -385,13 +451,13 @@ litehtml::pixel_t litehtml::render_item_flex::_render_content(pixel_t x, pixel_t
         pixel_t content_height = self_size.height.type == containing_block_context::cbc_value_type_auto
                                      ? m_pos.height
                                      : self_size.height.value;
-        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
-        {
-            content_height = std::max(content_height, self_size.min_height.value);
-        }
         if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
         {
             content_height = std::min(content_height, self_size.max_height.value);
+        }
+        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+        {
+            content_height = std::max(content_height, self_size.min_height.value);
         }
 
         for(const auto& el : m_children)
@@ -546,15 +612,25 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_flex::init()
     auto convert_inlines = [&]() {
         if(!inlines.empty())
         {
-            // Find last not space
-            auto not_space =
-                std::find_if(inlines.rbegin(), inlines.rend(),
-                             [&](const std::shared_ptr<render_item>& el) { return !el->src_el()->is_space(); });
-            if(not_space != inlines.rend())
+            if(std::all_of(inlines.begin(), inlines.end(),
+                           [](const std::shared_ptr<render_item>& el) { return el->src_el()->is_space(); }))
             {
-                // Erase all spaces at the end
-                inlines.erase((not_space.base()), inlines.end());
+                inlines.clear();
+                return;
             }
+
+            // Only collapsible trailing whitespace is removed; pre/pre-wrap preserve it at the item edge.
+            auto trim_from = inlines.end();
+            while(trim_from != inlines.begin())
+            {
+                const auto trailing = std::prev(trim_from);
+                if(!(*trailing)->src_el()->is_white_space())
+                {
+                    break;
+                }
+                trim_from = trailing;
+            }
+            inlines.erase(trim_from, inlines.end());
 
             auto anon_el = std::make_shared<html_tag>(src_el());
             auto anon_ri = std::make_shared<render_item_block>(anon_el);
@@ -706,6 +782,42 @@ void litehtml::render_item_flex::calc_intrinsic_size()
     const auto& main_gap  = is_row_direction ? css().get_column_gap() : css().get_row_gap();
     bool   wraps = may_have_gap(main_gap) && css().get_flex_wrap() != flex_wrap_nowrap &&
                    (is_row_direction || !css().get_height().is_predefined() || !css().get_max_height().is_predefined());
+    const bool single_line = css().get_flex_wrap() == flex_wrap_nowrap;
+    std::optional<pixel_t> definite_content_height;
+    if(is_row_direction && !css().get_height().is_predefined() && !css().get_height().has_percentage())
+    {
+        const auto    doc    = src_el()->get_document();
+        const auto    fm     = css().get_font_metrics();
+        const pixel_t height = std::max(0_px, doc->to_pixels(css().get_height(), fm, 0_px) - box_sizing_height());
+        definite_content_height = clamp_flex_content_height(*this, height, std::nullopt);
+    }
+
+    std::optional<pixel_t>           wrapped_column_main_size;
+    bool                             column_main_definite = false;
+    std::vector<intrinsic_flex_item> column_items;
+    if(!is_row_direction && !single_line)
+    {
+        const auto  doc                 = src_el()->get_document();
+        const auto  fm                  = css().get_font_metrics();
+        const auto& height              = css().get_height();
+        const auto& max_height          = css().get_max_height();
+        const bool  height_definite     = !height.is_predefined() && !height.has_percentage();
+        const bool  max_height_definite = !max_height.is_predefined() && !max_height.has_percentage();
+        if(height_definite)
+        {
+            const pixel_t content_height = std::max(0_px, doc->to_pixels(height, fm, 0_px) - box_sizing_height());
+            wrapped_column_main_size     = clamp_flex_content_height(*this, content_height, std::nullopt);
+            column_main_definite         = true;
+        } else if(max_height_definite)
+        {
+            const pixel_t content_height = std::max(0_px, doc->to_pixels(max_height, fm, 0_px) - box_sizing_height());
+            wrapped_column_main_size     = clamp_flex_content_height(*this, content_height, std::nullopt);
+        }
+        if(wrapped_column_main_size)
+        {
+            column_items.reserve(m_children.size());
+        }
+    }
     size_t item_count = 0;
 
     for(const auto& el : m_children)
@@ -736,6 +848,47 @@ void litehtml::render_item_flex::calc_intrinsic_size()
             // intrinsic sizing, so they behave as auto (CSS Flexbox 9.9.1).
             child_min.width = child_max.width =
                 std::max(width.calc_percent(0_px), el->box_sizing_width()) + el->render_offset_width();
+        }
+        if(is_row_direction && single_line && definite_content_height && el->css().get_height().is_auto_or_none())
+        {
+            flex_align_items child_align = el->css().get_flex_align_self();
+            if(child_align == flex_align_items_auto)
+            {
+                child_align = css().get_flex_align_items();
+            }
+            const bool stretch = is_one_of(child_align & 0xFF, flex_align_items_stretch, flex_align_items_normal) &&
+                                 !el->css().get_margins().top.is_predefined() &&
+                                 !el->css().get_margins().bottom.is_predefined();
+            if(stretch && flex_content_basis(*el))
+            {
+                // A stretched item in a single-line row flex container with a definite cross size
+                // transfers that height through its preferred/natural aspect ratio to its main size
+                // (CSS Flexbox 1 9.9 / CSS Sizing 4 4.2).
+                const pixel_t stretched_content_height =
+                    std::max(0_px, *definite_content_height - el->content_offset_height());
+                const pixel_t child_content_height =
+                    clamp_flex_content_height(*el, stretched_content_height, definite_content_height);
+                if(const auto content_width = el->transferred_content_width(child_content_height))
+                {
+                    pixel_t    outer_width = *content_width + el->content_offset_width();
+                    const auto width_limit = [&](const css_length& value) -> std::optional<pixel_t> {
+                        if(value.is_predefined() || value.has_percentage() || value.is_intrinsic_sizing())
+                        {
+                            return std::nullopt;
+                        }
+                        return std::max(value.calc_percent(0_px), el->box_sizing_width()) + el->render_offset_width();
+                    };
+                    if(const auto maximum = width_limit(el->css().get_max_width()))
+                    {
+                        outer_width = std::min(outer_width, *maximum);
+                    }
+                    if(const auto minimum = width_limit(el->css().get_min_width()))
+                    {
+                        outer_width = std::max(outer_width, *minimum);
+                    }
+                    child_min.width = child_max.width = outer_width;
+                }
+            }
         }
         if(intrinsic_width)
         {
@@ -769,10 +922,33 @@ void litehtml::render_item_flex::calc_intrinsic_size()
                 child_max.width = std::max(child_max.width, el->get_intrinsic_min_size().width);
             }
         }
+        const pixel_t intrinsic_min_height = child_min.height;
+        const pixel_t intrinsic_max_height = child_max.height;
         if(!el->css().get_height().is_predefined())
         {
             child_min.height = child_max.height =
                 std::max(el->css().get_height().calc_percent(0), el->box_sizing_height()) + el->render_offset_height();
+        }
+        if(wrapped_column_main_size)
+        {
+            pixel_t     item_main_size = child_max.height;
+            const auto& basis          = el->css().get_flex_basis();
+            const int   basis_predef   = basis.is_predefined() ? basis.predef() : -1;
+            if(basis_predef == flex_basis_content || basis_predef == flex_basis_max_content ||
+               basis_predef == flex_basis_fit_content)
+            {
+                item_main_size = intrinsic_max_height;
+            } else if(basis_predef == flex_basis_min_content)
+            {
+                item_main_size = intrinsic_min_height;
+            } else if(!basis.is_predefined() && !basis.has_percentage())
+            {
+                item_main_size = basis.calc_percent(0_px) + el->render_offset_height();
+            } else if(basis.has_percentage() && column_main_definite)
+            {
+                item_main_size = basis.calc_percent(*wrapped_column_main_size) + el->render_offset_height();
+            }
+            column_items.push_back({item_main_size, child_max.width, el->css().get_order()});
         }
 
         if(is_row_direction)
@@ -806,6 +982,14 @@ void litehtml::render_item_flex::calc_intrinsic_size()
             }
             m_intrinsic_max_size.height += child_max.height;
         }
+    }
+
+    if(wrapped_column_main_size && !column_items.empty())
+    {
+        const pixel_t multiline_width =
+            intrinsic_column_lines_width(column_items, *wrapped_column_main_size, main_gap.calc_percent(0_px),
+                                         css().get_column_gap().calc_percent(0_px));
+        m_intrinsic_max_size.width = std::max(m_intrinsic_max_size.width, multiline_width);
     }
 
     if(item_count > 1)
