@@ -243,6 +243,62 @@ int main()
                         declarations.get_property(_background_position_y_).is<unset_value>(),
                     "background-position: unset should reset both position axes");
     }
+    // CSS 2.1 18.4: hidden is not a legal outline-style value, for either the longhand or the
+    // outline shorthand, so the invalid declaration must be ignored by the cascade.
+    {
+        inner_test_container container;
+        const auto doc = make_document(
+            container,
+            "<!DOCTYPE html><style>"
+            "#solid-hidden{outline:15px solid green;outline-style:hidden}"
+            "#hidden-only{outline-width:15px;outline-color:green;outline-style:hidden}"
+            "#shorthand-hidden{outline:15px solid green;outline:15px hidden red}"
+            "#important-hidden{outline:15px solid green;outline-style:hidden!important}"
+            "#solid-control{outline:15px solid green}"
+            "#auto-control{outline-style:auto}"
+            "#border-hidden{border-style:hidden}"
+            "</style>"
+            "<div id=\"solid-hidden\"></div><div id=\"hidden-only\"></div>"
+            "<div id=\"shorthand-hidden\"></div><div id=\"important-hidden\"></div>"
+            "<div id=\"solid-control\"></div><div id=\"auto-control\"></div>"
+            "<div id=\"border-hidden\"></div>");
+        const auto solid_hidden      = doc->root()->select_one("#solid-hidden");
+        const auto hidden_only       = doc->root()->select_one("#hidden-only");
+        const auto shorthand_hidden  = doc->root()->select_one("#shorthand-hidden");
+        const auto important_hidden  = doc->root()->select_one("#important-hidden");
+        const auto solid_control     = doc->root()->select_one("#solid-control");
+        const auto auto_control      = doc->root()->select_one("#auto-control");
+        const auto border_hidden     = doc->root()->select_one("#border-hidden");
+        ok &= check(solid_hidden && hidden_only && shorthand_hidden && important_hidden && solid_control &&
+                        auto_control && border_hidden,
+                    "outline-style hidden test elements should exist");
+        if(solid_hidden && hidden_only && shorthand_hidden && important_hidden && solid_control && auto_control &&
+           border_hidden)
+        {
+            const auto& outline      = solid_hidden->css().get_outline();
+            const auto& shorthand    = shorthand_hidden->css().get_outline();
+            const auto& important    = important_hidden->css().get_outline();
+            const auto& control      = solid_control->css().get_outline();
+            const auto& only_hidden  = hidden_only->css().get_outline();
+            ok &= check(outline.style == border_style_solid && solid_hidden->css().outline_extent() == 15_px &&
+                            outline.color == web_color(0, 128, 0),
+                        "outline-style: hidden must not override a preceding solid outline");
+            ok &= check(shorthand.style == border_style_solid &&
+                            shorthand_hidden->css().outline_extent() == 15_px &&
+                            shorthand.color == web_color(0, 128, 0),
+                        "an outline shorthand containing hidden must be ignored without resetting earlier values");
+            ok &= check(important.style == border_style_solid && important_hidden->css().outline_extent() == 15_px,
+                        "an invalid outline-style: hidden !important declaration must be ignored");
+            ok &= check(only_hidden.style == border_style_none && hidden_only->css().outline_extent() == 0_px,
+                        "outline-style: hidden alone must leave the initial none style");
+            ok &= check(control.style == border_style_solid && solid_control->css().outline_extent() == 15_px,
+                        "the valid solid outline control must still parse");
+            ok &= check(auto_control->css().get_outline().style == border_style_auto,
+                        "outline-style: auto must remain valid");
+            ok &= check(border_hidden->css().get_borders().left.style == border_style_hidden,
+                        "border-style: hidden must remain valid");
+        }
+    }
     // Huge border radii clamp against the shorter box axis. The scale ratio must be compared as
     // raw floats: pixel_t's comparison tolerance treats tiny ratios as equal and would scale the
     // radius by the width ratio only (a 2147483647px radius on a 480x58 box became 240px tall).

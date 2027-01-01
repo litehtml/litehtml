@@ -28,6 +28,7 @@ namespace litehtml
     int  parse_1234_lengths(const css_token_vector& tokens, css_length len[4], int options, css_values keywords = {});
     bool parse_border_width(const css_token& tok, css_length& width);
     bool parse_outline_color(const css_token& tok, web_color& color, document_container* container);
+    bool parse_outline_style(const css_token& tok, border_style& style);
     bool parse_font_family(const css_token_vector& tokens, std::string& font_family);
     bool parse_font_weight(const css_token& tok, css_length& weight);
 
@@ -1525,12 +1526,9 @@ namespace litehtml
 
         // outline-style = auto | <line-style>  https://drafts.csswg.org/css-ui/#outline-style
         case _outline_style_:
-            if(ident == "auto")
+            if(border_style style; parse_outline_style(val, style))
             {
-                add_parsed_property(name, property_value(static_cast<int>(border_style_auto), important));
-            } else if(auto index = css_values(border_style_strings).value_index(ident); index.has_value())
-            {
-                add_parsed_property(name, property_value(*index, important));
+                add_parsed_property(name, property_value(static_cast<int>(style), important));
             }
             break;
 
@@ -2217,8 +2215,9 @@ namespace litehtml
         return parse_color(tok, color, container);
     }
 
+    // https://www.w3.org/TR/CSS21/ui.html#propdef-outline-style
     // https://drafts.csswg.org/css-ui/#outline-style
-    // auto | <line-style>
+    // auto | <line-style>; 'hidden' is not a legal outline style.
     bool parse_outline_style(const css_token& tok, border_style& style)
     {
         if(tok.ident() == "auto")
@@ -2226,7 +2225,13 @@ namespace litehtml
             style = border_style_auto;
             return true;
         }
-        return parse_keyword(tok, style, border_style_strings);
+        border_style parsed = border_style_none;
+        if(!parse_keyword(tok, parsed, border_style_strings) || parsed == border_style_hidden)
+        {
+            return false;
+        }
+        style = parsed;
+        return true;
     }
 
     // https://drafts.csswg.org/css-ui/#outline
