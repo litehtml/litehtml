@@ -90,6 +90,9 @@ namespace litehtml
         // The css_width came from a cell: it is a content width, the cell's padding and its share
         // of the borders are added to it
         bool width_from_cell;
+        // The cell that supplied css_width also has a definite max-width, so the column's
+        // preferred width must be capped by the cell-derived column maximum (CSS Tables 3).
+        bool width_from_cell_capped;
 
         table_column()
         {
@@ -103,6 +106,7 @@ namespace litehtml
             css_width_offset       = 0;
             width_from_col_element = false;
             width_from_cell        = false;
+            width_from_cell_capped = false;
             css_width.predef(0);
         }
 
@@ -118,6 +122,7 @@ namespace litehtml
             css_width_offset       = 0;
             width_from_col_element = false;
             width_from_cell        = false;
+            width_from_cell_capped = false;
             css_width.predef(0);
         }
 
@@ -134,6 +139,7 @@ namespace litehtml
             css_width_offset       = val.css_width_offset;
             width_from_col_element = val.width_from_col_element;
             width_from_cell        = val.width_from_cell;
+            width_from_cell_capped = val.width_from_cell_capped;
         }
     };
 
@@ -251,6 +257,9 @@ namespace litehtml
 
         std::vector<std::shared_ptr<render_item>> m_captions;
         std::vector<css_length>                   m_column_widths;
+        // Per-column minimum widths from <col>/<colgroup> elements. The column min-content width is
+        // the greater of its cell-derived minimum and this value (CSS Tables 3, outer min-content).
+        std::vector<pixel_t> m_column_min_widths;
         // True when the matching m_column_widths entry comes from a <col> element
         // rather than a <colgroup>. Fixed layout gives <col> widths priority.
         std::vector<bool> m_column_widths_from_col;
@@ -273,6 +282,12 @@ namespace litehtml
             m_column_widths          = std::move(widths);
             m_column_widths_from_col = std::move(from_col);
             m_collapsed_columns      = std::move(collapsed);
+        }
+
+        // Minimum widths specified on <col>/<colgroup> elements, one entry per column.
+        void set_column_min_widths(std::vector<pixel_t> widths)
+        {
+            m_column_min_widths = std::move(widths);
         }
 
         // CSS 2.1 17.5.5: a collapsed column takes no width and the contents of its cells are clipped.

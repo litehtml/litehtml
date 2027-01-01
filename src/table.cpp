@@ -359,9 +359,14 @@ void litehtml::table_grid::finish(table_layout layout)
                         // The specified cell width is a content width: the cell's padding and its
                         // borders are part of the column (CSS 2.1 17.6.2). A percentage is a share of
                         // the table width for the whole column, so the padding is already inside it.
-                        const auto& width               = cell(col, row)->el->src_el()->css().get_width();
-                        m_columns[col].css_width        = width;
-                        m_columns[col].width_from_cell  = !is_plain_percentage(width);
+                        const auto& width                      = cell(col, row)->el->src_el()->css().get_width();
+                        m_columns[col].css_width               = width;
+                        m_columns[col].width_from_cell         = !is_plain_percentage(width);
+                        m_columns[col].width_from_cell_capped  =
+                            m_columns[col].width_from_cell &&
+                            !cell(col, row)->el->src_el()->css().get_max_width().is_predefined() &&
+                            !cell(col, row)->el->src_el()->css().get_max_width().has_percentage() &&
+                            !cell(col, row)->el->src_el()->css().get_max_width().is_intrinsic_sizing();
                         m_columns[col].css_width_offset =
                             m_columns[col].width_from_cell ? cell(col, row)->el->render_offset_width() : 0_px;
                     }
@@ -375,9 +380,10 @@ void litehtml::table_grid::finish(table_layout layout)
         {
             if(width_exceeds(m_column_widths[col], 0_px, m_columns[col].css_width, m_columns[col].css_width_offset))
             {
-                m_columns[col].css_width        = m_column_widths[col];
-                m_columns[col].width_from_cell  = false;
-                m_columns[col].css_width_offset = 0_px;
+                m_columns[col].css_width              = m_column_widths[col];
+                m_columns[col].width_from_cell        = false;
+                m_columns[col].width_from_cell_capped = false;
+                m_columns[col].css_width_offset       = 0_px;
             }
         }
     }
@@ -751,13 +757,17 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
                 {
                     css_length minimum;
                     minimum.predef(sizing_min_content);
-                    cell->min_width =
+                    const pixel_t content_min_width =
                         cell->el->resolve_intrinsic_width(minimum, 0_px) + cell->el->render_offset_width();
+                    // max-width caps the cell's contribution (including its content minimum) unless a
+                    // larger min-width wins over it. The intrinsic pass already applied max-width to
+                    // cell->max_width, so reuse that resolved upper bound here.
+                    cell->min_width = std::min(content_min_width, cell->max_width);
                     if(!css.get_min_width().is_predefined())
                     {
-                        cell->min_width =
-                            std::max(cell->min_width, css.get_min_width().calc_percent(block_width.value_or(0_px)) +
-                                                          cell->el->render_offset_width());
+                        const pixel_t min_width = css.get_min_width().calc_percent(block_width.value_or(0_px)) +
+                                                  cell->el->render_offset_width();
+                        cell->min_width = std::max(cell->min_width, min_width);
                     }
                     cell->max_width = std::max(cell->max_width, cell->min_width);
                 }
@@ -793,6 +803,11 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
                 column(col).max_width = std::max(column(col).max_width, cell(col, row)->max_width);
                 column(col).min_width = std::max(column(col).min_width, cell(col, row)->min_width);
             }
+        }
+        if(col < static_cast<int>(m_column_min_widths.size()) && m_column_min_widths[col] > 0_px)
+        {
+            column(col).min_width = std::max(column(col).min_width, m_column_min_widths[col]);
+            column(col).max_width = std::max(column(col).max_width, column(col).min_width);
         }
     }
 
@@ -846,6 +861,14 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
         }
     }
 
+    for(int col = 0; col < cols_count() && col < static_cast<int>(m_column_min_widths.size()); col++)
+    {
+        if(m_column_min_widths[col] > 0_px)
+        {
+            column(col).max_width = std::max(column(col).max_width, column(col).min_width);
+        }
+    }
+
     min_table_width = 0; // MIN
     max_table_width = 0; // MAX
 
@@ -875,6 +898,12 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
                     m_columns[col].width = std::min(m_columns[col].width, *block_width);
                     break;
                 }
+            }
+            if(m_columns[col].width_from_cell_capped)
+            {
+                // The cell's specified width is capped by its max-width during measurement; use the
+                // resulting column maximum as the preferred width instead of the raw css_width.
+                m_columns[col].width = std::min(m_columns[col].width, m_columns[col].max_width);
             }
             m_columns[col].width = std::max(m_columns[col].width, m_columns[col].min_width);
         } else
@@ -1422,8 +1451,6 @@ void litehtml::table_grid::calc_collapsed_borders(const borders&              ta
 
 void litehtml::table_grid::calc_rows_height(pixel_t blockHeight, pixel_t /*borderSpacingY*/)
 {
-    pixel_t min_table_height = 0;
-
     // compute vertical size inferred by cells
     for(auto& row : m_rows)
     {
@@ -1437,6 +1464,80 @@ void litehtml::table_grid::calc_rows_height(pixel_t blockHeight, pixel_t /*borde
                 }
             }
         }
+    }
+
+    // A definite height on a row group is a minimum for the rows in that group. Chrome applies
+    // it while ignoring a row group's max-height; auto rows absorb the extra height, matching the
+    // table-level height distribution below.
+    const auto distribute_group_height = [&](int first_row, int last_row, pixel_t group_height) {
+        pixel_t current_height = 0_px;
+        for(int r = first_row; r <= last_row; r++)
+        {
+            current_height += m_rows[r].height;
+        }
+        if(group_height <= current_height)
+        {
+            return;
+        }
+
+        pixel_t extra_height = group_height - current_height;
+        int     auto_count   = 0;
+        for(int r = first_row; r <= last_row; r++)
+        {
+            if(m_rows[r].css_height.is_predefined())
+            {
+                auto_count++;
+            }
+        }
+
+        if(auto_count > 0)
+        {
+            const pixel_t extra_row_height = extra_height / pixel_t(auto_count);
+            for(int r = first_row; r <= last_row; r++)
+            {
+                if(m_rows[r].css_height.is_predefined())
+                {
+                    m_rows[r].height += extra_row_height;
+                }
+            }
+        } else
+        {
+            const pixel_t extra_row_height = extra_height / pixel_t(last_row - first_row + 1);
+            for(int r = first_row; r <= last_row; r++)
+            {
+                m_rows[r].height += extra_row_height;
+            }
+        }
+    };
+
+    for(int start = 0; start < rows_count();)
+    {
+        const auto start_el = m_rows[start].el_row;
+        const auto group    = start_el ? start_el->parent() : nullptr;
+        int        last     = start;
+        if(group && is_row_group(group))
+        {
+            while(last + 1 < rows_count())
+            {
+                const auto next_el = m_rows[last + 1].el_row;
+                if(!next_el || next_el->parent() != group)
+                {
+                    break;
+                }
+                last++;
+            }
+            const auto& height = group->src_el()->css().get_height();
+            if(!height.is_predefined() && !height.has_percentage() && !height.is_intrinsic_sizing())
+            {
+                distribute_group_height(start, last, pixel_t(height.val()));
+            }
+        }
+        start = last + 1;
+    }
+
+    pixel_t min_table_height = 0_px;
+    for(auto& row : m_rows)
+    {
         row.min_height    = row.height;
         min_table_height += row.height;
     }

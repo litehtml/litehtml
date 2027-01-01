@@ -313,16 +313,23 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
     max_table_width += table_width_spacing;
     table_width     += table_width_spacing;
 
-    // CSS 2.1 17.5.2: the used table width is also constrained by CAPMIN, the minimum width required by the
-    // caption. Captions are rendered as wide as the table's border box, so widen the table when it is narrower
-    // than its caption.
+    // CSS Tables 3 §3.9.1: the used table minimum width is the greater of the resolved CSS
+    // min-width, CAPMIN (the minimum width required by the caption), and GRIDMIN. CSS 2.1 17.5.2
+    // also widens the table for CAPMIN. Captions are rendered as wide as the table's border box, so
+    // widen the table and distribute any extra width over the columns.
+    pixel_t required_width = table_width;
+    if(self_size.min_width.type != containing_block_context::cbc_value_type_none)
+    {
+        required_width = std::max(required_width, self_size.min_width.value);
+    }
+    required_width            = std::max(required_width, min_table_width);
     pixel_t caption_min_width = 0_px;
     for(const auto& caption : m_grid->captions())
     {
         caption_min_width = std::max(caption_min_width, caption->get_intrinsic_min_size().width);
     }
-    if(const pixel_t required_width = caption_min_width - (m_padding.width() + m_borders.width());
-       required_width > table_width)
+    required_width = std::max(required_width, caption_min_width - (m_padding.width() + m_borders.width()));
+    if(required_width > table_width)
     {
         const pixel_t delta = required_width - table_width;
         if(m_grid->cols_count() > 0)
@@ -585,6 +592,8 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
     }
 
     // calculate block height
+    const bool has_max_height =
+        self_size.max_height.type != containing_block_context::cbc_value_type_none;
     pixel_t block_height = 0_px;
     if(self_size.height.type != containing_block_context::cbc_value_type_auto && self_size.height.value > 0_px)
     {
@@ -592,8 +601,14 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
         {
             // The exact size is the wrapper's; the table box keeps the height left over after the
             // captions (and, with border-box sizing, after the table's own padding and borders).
-            // A specified min-height applies to the flex/grid item, i.e. to the wrapper.
-            block_height = std::max(self_size.height.value, min_height) - (top_captions + measured_bottom_captions);
+            // A specified min-height/max-height applies to the flex/grid item, i.e. to the wrapper.
+            pixel_t wrapper_height = std::max(self_size.height.value, min_height);
+            if(has_max_height)
+            {
+                wrapper_height = std::min(wrapper_height, self_size.max_height.value);
+            }
+            wrapper_height = std::max(wrapper_height, min_height);
+            block_height   = wrapper_height - (top_captions + measured_bottom_captions);
             if(src_el()->css().get_box_sizing() == box_sizing_border_box)
             {
                 block_height -= (m_padding.height() + m_borders.height());
@@ -606,6 +621,12 @@ litehtml::pixel_t litehtml::render_item_table::_render(pixel_t x, pixel_t y,
             if(src_el()->css().get_box_sizing() == box_sizing_border_box)
             {
                 block_height -= (m_padding.height() + m_borders.height());
+            }
+            if(has_max_height)
+            {
+                // CSS Tables 3 §3.10.1: a table's height is a minimum. max-height caps the
+                // specified height, while rows can still grow to their intrinsic content height.
+                block_height = std::min(block_height, self_size.max_height.value);
             }
         }
         block_height = std::max(block_height, 0_px);
@@ -937,15 +958,26 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
     }
 
     std::vector<css_length> column_widths;
+    std::vector<pixel_t>    column_min_widths;
     std::vector<bool>       column_widths_from_col;
     std::vector<bool>       column_collapsed;
     m_column_group_areas.clear();
     m_column_areas.clear();
+    const auto specified_min_width = [](const std::shared_ptr<render_item>& el) -> pixel_t {
+        const auto& min_width = el->src_el()->css().get_min_width();
+        if(min_width.is_predefined() || min_width.has_percentage() || min_width.is_intrinsic_sizing())
+        {
+            return 0_px;
+        }
+        return min_width.calc_percent(0_px);
+    };
     int  column_index = 0;
-    auto add_columns  = [&](const std::shared_ptr<render_item>& el, const css_length& width, bool from_col) {
+    auto add_columns  = [&](const std::shared_ptr<render_item>& el, const css_length& width, pixel_t min_width,
+                            bool from_col) {
         const int  span      = std::max(1, atoi(el->src_el()->get_attr("span", "1")));
         const bool collapsed = el->src_el()->css().get_visibility() == visibility_collapse;
         column_widths.insert(column_widths.end(), span, width);
+        column_min_widths.insert(column_min_widths.end(), span, min_width);
         column_widths_from_col.insert(column_widths_from_col.end(), span, from_col);
         column_collapsed.insert(column_collapsed.end(), span, collapsed);
         m_column_areas.push_back({std::static_pointer_cast<render_item_table_part>(el), 0, 0, column_index, span});
@@ -955,7 +987,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
     {
         if(el->src_el()->css().get_display() == display_table_column)
         {
-            add_columns(el, el->src_el()->css().get_width(), true);
+            add_columns(el, el->src_el()->css().get_width(), specified_min_width(el), true);
         } else if(el->src_el()->css().get_display() == display_table_column_group)
         {
             const int  group_first_column = column_index;
@@ -970,13 +1002,14 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
                     // not a column width in fixed layout, so only a <col> width sets from_col.
                     const auto& col_width = col->src_el()->css().get_width();
                     const bool  from_col  = !col_width.is_predefined();
-                    add_columns(col, from_col ? col_width : group_width, from_col);
+                    add_columns(col, from_col ? col_width : group_width, specified_min_width(col), from_col);
                 }
             }
             if(!has_columns)
             {
-                // A column-group width is not a column width in fixed layout.
-                add_columns(el, group_width, false);
+                // A column-group width is not a column width in fixed layout. Its min-width
+                // contributes to the generated column, matching Chrome and CSS Tables 3.
+                add_columns(el, group_width, specified_min_width(el), false);
             }
             if(column_index > group_first_column)
             {
@@ -987,6 +1020,7 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
     }
     m_grid->set_column_widths(std::move(column_widths), std::move(column_widths_from_col),
                               std::move(column_collapsed));
+    m_grid->set_column_min_widths(std::move(column_min_widths));
 
     // CSS 2.1 17.5.2.1: an auto-width table uses the automatic table layout, so column widths
     // come from the automatic-layout rules even when 'table-layout: fixed' is specified.

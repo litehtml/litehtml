@@ -1918,6 +1918,200 @@ int main()
                     "normal line-height must give text and image-only table cells equal heights");
     }
 
+    // CSS Tables 3 §3.9.1: a table root's resolved min-width floors the used table width and is
+    // distributed to the columns; this applies to table and inline-table.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}.t{display:table;table-layout:fixed;border-spacing:0}"
+            ".it{display:inline-table;table-layout:fixed;border-spacing:0}"
+            ".r{display:table-row}.c{display:table-cell;height:96px}</style>"
+            "<div style='width:800px'><div class=t id=t1 style='min-width:96px'>"
+            "<div class=r><div class=c id=c1></div></div></div></div>"
+            "<div style='width:50px'><div class=t id=t2 style='min-width:96px'>"
+            "<div class=r><div class=c id=c2></div></div></div></div>"
+            "<div class=it id=t3 style='min-width:96px'><div class=r><div class=c id=c3></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto t1 = doc->root()->select_one("#t1");
+        const auto c1 = doc->root()->select_one("#c1");
+        const auto t2 = doc->root()->select_one("#t2");
+        const auto c2 = doc->root()->select_one("#c2");
+        const auto t3 = doc->root()->select_one("#t3");
+        const auto c3 = doc->root()->select_one("#c3");
+        ok           &= check(t1 && c1 && t2 && c2 && t3 && c3, "the min-width tables should exist");
+        if(t1 && c1 && t2 && c2 && t3 && c3)
+        {
+            ok &= check(t1->get_placement().width == 96_px && c1->get_placement().width == 96_px,
+                        "table min-width must floor the auto table width and widen its column");
+            ok &= check(c1->get_placement().height == 96_px, "the min-width table cell keeps its height");
+            ok &= check(t2->get_placement().width == 96_px,
+                        "table min-width must win over a narrower containing block");
+            ok &= check(t3->get_placement().width == 96_px && c3->get_placement().width == 96_px,
+                        "inline-table min-width must floor its width and column");
+        }
+    }
+
+    // CSS Tables 3 §3.10.1: max-height caps a table's specified height, but cannot shrink it below
+    // its intrinsic row content height. Applies to table and inline-table.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}.t{display:table;table-layout:fixed;border-spacing:0}"
+            ".it{display:inline-table;table-layout:fixed;border-spacing:0}"
+            ".r{display:table-row}.c{display:table-cell}</style>"
+            "<div class=t id=t1 style='width:96px;height:288px;max-height:96px'>"
+            "<div class=r><div class=c id=c1></div></div></div>"
+            "<div class=t id=t2 style='width:96px;max-height:96px'>"
+            "<div class=r><div class=c id=c2 style='height:200px'></div></div></div>"
+            "<div class=t id=t3 style='width:96px;height:288px;max-height:96px'>"
+            "<div class=r><div class=c id=c3 style='height:200px'></div></div></div>"
+            "<div class=it id=t4 style='width:96px;height:288px;max-height:96px'>"
+            "<div class=r><div class=c id=c4></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto t1 = doc->root()->select_one("#t1");
+        const auto c1 = doc->root()->select_one("#c1");
+        const auto t2 = doc->root()->select_one("#t2");
+        const auto c2 = doc->root()->select_one("#c2");
+        const auto t3 = doc->root()->select_one("#t3");
+        const auto c3 = doc->root()->select_one("#c3");
+        const auto t4 = doc->root()->select_one("#t4");
+        const auto c4 = doc->root()->select_one("#c4");
+        ok           &= check(t1 && c1 && t2 && c2 && t3 && c3 && t4 && c4, "the max-height tables should exist");
+        if(t1 && c1 && t2 && c2 && t3 && c3 && t4 && c4)
+        {
+            ok &= check(t1->get_placement().height == 96_px && c1->get_placement().height == 96_px,
+                        "table max-height must cap the specified table height");
+            ok &= check(t2->get_placement().height == 200_px && c2->get_placement().height == 200_px,
+                        "max-height must not shrink a table below its cell content");
+            ok &= check(t3->get_placement().height == 200_px && c3->get_placement().height == 200_px,
+                        "a taller row must win over a smaller max-height");
+            ok &= check(t4->get_placement().height == 96_px && c4->get_placement().height == 96_px,
+                        "inline-table max-height must cap the specified table height");
+        }
+    }
+
+    // A definite height on a row group is a minimum for its rows and is distributed like the
+    // table height. Row-group max-height is ignored, matching Chrome.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}.t{display:table;table-layout:fixed;border-spacing:0}"
+            ".rg{display:table-row-group}.r{display:table-row}.c{display:table-cell}</style>"
+            "<div class=t id=t1 style='width:96px'><div class=rg style='height:288px;max-height:96px'>"
+            "<div class=r><div class=c id=c1>&nbsp;</div></div></div></div>"
+            "<div class=t id=t2 style='width:96px'><div class=rg style='height:288px'>"
+            "<div class=r><div class=c id=c2a>&nbsp;</div></div>"
+            "<div class=r><div class=c id=c2b>&nbsp;</div></div></div></div>"
+            "<div class=t id=t3 style='width:96px'><div class=rg style='height:288px'>"
+            "<div class=r><div class=c id=c3a>&nbsp;</div></div>"
+            "<div class=r style='height:96px'><div class=c id=c3b>&nbsp;</div></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto t1  = doc->root()->select_one("#t1");
+        const auto c1  = doc->root()->select_one("#c1");
+        const auto t2  = doc->root()->select_one("#t2");
+        const auto c2a = doc->root()->select_one("#c2a");
+        const auto c2b = doc->root()->select_one("#c2b");
+        const auto t3  = doc->root()->select_one("#t3");
+        const auto c3a = doc->root()->select_one("#c3a");
+        const auto c3b = doc->root()->select_one("#c3b");
+        ok &= check(t1 && c1 && t2 && c2a && c2b && t3 && c3a && c3b, "the row-group height tables should exist");
+        if(t1 && c1 && t2 && c2a && c2b && t3 && c3a && c3b)
+        {
+            ok &= check(t1->get_placement().height == 288_px && c1->get_placement().height == 288_px,
+                        "row-group height must size its row and ignore max-height");
+            ok &= check(t2->get_placement().height == 288_px && c2a->get_placement().height == 144_px &&
+                            c2b->get_placement().height == 144_px,
+                        "row-group height must be shared by auto rows");
+            ok &= check(t3->get_placement().height == 288_px && c3a->get_placement().height == 192_px &&
+                            c3b->get_placement().height == 96_px,
+                        "row-group height must preserve an explicit row height");
+        }
+    }
+
+    // CSS Tables 3: cell max-width caps a specified cell width, min-width wins over max-width, and
+    // an explicit wider table still stretches the column.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}.t{display:table;table-layout:fixed;border-spacing:0}"
+            ".r{display:table-row}.c{display:table-cell;height:96px}</style>"
+            "<div class=t id=t1><div class=r><div class=c id=c1 style='width:288px;max-width:96px'></div></div></div>"
+            "<div class=t id=t2><div class=r><div class=c id=c2 "
+            "style='width:288px;min-width:150px;max-width:96px'></div></div></div>"
+            "<div class=t id=t3 style='width:200px;table-layout:auto'><div class=r>"
+            "<div class=c id=c3 style='width:288px;max-width:96px'></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto t1 = doc->root()->select_one("#t1");
+        const auto c1 = doc->root()->select_one("#c1");
+        const auto t2 = doc->root()->select_one("#t2");
+        const auto c2 = doc->root()->select_one("#c2");
+        const auto t3 = doc->root()->select_one("#t3");
+        const auto c3 = doc->root()->select_one("#c3");
+        ok           &= check(t1 && c1 && t2 && c2 && t3 && c3, "the cell max-width tables should exist");
+        if(t1 && c1 && t2 && c2 && t3 && c3)
+        {
+            ok &= check(t1->get_placement().width == 96_px && c1->get_placement().width == 96_px,
+                        "cell max-width must cap a specified cell and column width");
+            ok &= check(t2->get_placement().width == 150_px && c2->get_placement().width == 150_px,
+                        "cell min-width must win over cell max-width");
+            ok &= check(t3->get_placement().width == 200_px && c3->get_placement().width == 200_px,
+                        "explicit table width may stretch a column beyond cell max-width");
+        }
+    }
+
+    // CSS Tables 3: min-width on <col>/<colgroup> contributes to the column's min-content width;
+    // max-width cannot reduce a column below its specified width.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<style>body{margin:0}.t{display:table;table-layout:fixed;border-spacing:0}"
+            ".col{display:table-column}.cg{display:table-column-group}"
+            ".r{display:table-row}.c{display:table-cell;height:96px}</style>"
+            "<div class=t id=t1><div class=col style='min-width:96px'></div>"
+            "<div class=r><div class=c id=c1></div></div></div>"
+            "<div class=t id=t2><div class=cg style='min-width:96px'></div>"
+            "<div class=r><div class=c id=c2></div></div></div>"
+            "<div class=t id=t3><div class=col style='min-width:96px'></div>"
+            "<div class=col style='min-width:96px'></div>"
+            "<div class=r><div class=c id=c3a></div><div class=c id=c3b></div></div></div>"
+            "<div class=t id=t4><div class=col style='width:288px;max-width:96px'></div>"
+            "<div class=r><div class=c id=c4></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto t1  = doc->root()->select_one("#t1");
+        const auto c1  = doc->root()->select_one("#c1");
+        const auto t2  = doc->root()->select_one("#t2");
+        const auto c2  = doc->root()->select_one("#c2");
+        const auto t3  = doc->root()->select_one("#t3");
+        const auto c3a = doc->root()->select_one("#c3a");
+        const auto c3b = doc->root()->select_one("#c3b");
+        const auto t4  = doc->root()->select_one("#t4");
+        const auto c4  = doc->root()->select_one("#c4");
+        ok &= check(t1 && c1 && t2 && c2 && t3 && c3a && c3b && t4 && c4,
+                    "the column min-width tables should exist");
+        if(t1 && c1 && t2 && c2 && t3 && c3a && c3b && t4 && c4)
+        {
+            ok &= check(t1->get_placement().width == 96_px && c1->get_placement().width == 96_px,
+                        "a <col> min-width must floor the column and table width");
+            ok &= check(t2->get_placement().width == 96_px && c2->get_placement().width == 96_px,
+                        "a childless <colgroup> min-width must floor its column and table width");
+            ok &= check(t3->get_placement().width == 192_px && c3a->get_placement().width == 96_px &&
+                            c3b->get_placement().width == 96_px,
+                        "each <col> min-width must contribute to its own column");
+            ok &= check(t4->get_placement().width == 288_px && c4->get_placement().width == 288_px,
+                        "column max-width must not shrink a column below its specified width");
+        }
+    }
+
     if(ok)
     {
         std::cout << "All table layout tests passed\n";
