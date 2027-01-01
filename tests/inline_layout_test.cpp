@@ -2142,6 +2142,226 @@ int main()
         }
     }
 
+    // CSS 2.1 16.2/9.4.2: justification expands spaces, not inline boxes. A bordered/outlined
+    // inline span must keep its content + border width, and its text must stay at the content edge.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:200px;text-align:justify}"
+            "span{border:8px solid blue;outline:8px solid orange}</style>"
+            "<div>XXXXXXXX <span id=s>Filler</span> ZZZZZZZZZZ</div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        const auto s = doc->root()->select_one("#s");
+        ok          &= check(s && s->get_render_item(), "justified inline span is missing");
+        if(s && s->get_render_item())
+        {
+            position box;
+            bool     has_box = false;
+            s->get_render_item()->for_inline_boxes([&](const position& b, bool first, bool) {
+                if(first)
+                {
+                    box     = b;
+                    has_box = true;
+                }
+                return true;
+            });
+            ok &= check(has_box, "justified inline span has no line fragment");
+            if(has_box)
+            {
+                ok &= check(box.width == 64_px, "justification must not stretch an inline box");
+                ok &= check(box.x == 136_px, "the justified inline box must move as a whole to the right edge");
+            }
+        }
+        bool found_filler = false;
+        bool found_border = false;
+        bool found_outline = false;
+        for(const auto& r : container.runs)
+        {
+            if(r.text == "Filler")
+            {
+                found_filler = true;
+                ok &= check(r.pos.x == 144_px, "span text must stay at the inline box content edge");
+            }
+        }
+        for(const auto& r : container.border_runs)
+        {
+            found_border |= r.pos.x == 136_px && r.pos.width == 64_px;
+            found_outline |= r.pos.x == 128_px && r.pos.width == 80_px;
+        }
+        ok &= check(found_filler, "justified inline span text was not drawn");
+        ok &= check(found_border, "the inline span border must cover the fixed-width fragment");
+        ok &= check(found_outline, "the inline span outline must grow around the fixed-width fragment");
+    }
+
+    // A collapsible space inside an inline span still expands and widens the span's box by that
+    // space's share; the surrounding external space expands as well.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:160px;text-align:justify}span{border:8px solid blue}</style>"
+            "<div>XX <span id=s>AA BB</span> ZZZZZZZZZZ</div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        const auto s = doc->root()->select_one("#s");
+        ok          &= check(s && s->get_render_item(), "justified span with an internal space is missing");
+        if(s && s->get_render_item())
+        {
+            position box;
+            bool     has_box = false;
+            s->get_render_item()->for_inline_boxes([&](const position& b, bool first, bool) {
+                if(first)
+                {
+                    box     = b;
+                    has_box = true;
+                }
+                return true;
+            });
+            ok &= check(has_box, "justified span with an internal space has no line fragment");
+            if(has_box)
+            {
+                ok &= check(box.x == 64_px && box.width == 96_px,
+                            "the span must include the expanded internal space but no marker spacing");
+            }
+        }
+        bool seen_aa = false;
+        bool seen_bb = false;
+        for(const auto& r : container.runs)
+        {
+            if(r.text == "AA")
+            {
+                seen_aa = true;
+                ok &= check(r.pos.x == 72_px, "the first word must stay at the span content edge");
+            } else if(r.text == "BB")
+            {
+                seen_bb = true;
+                ok &= check(r.pos.x == 136_px, "the second word must move by the internal space expansion");
+            }
+        }
+        ok &= check(seen_aa && seen_bb, "the justified internal-space span words were not drawn");
+    }
+
+    // With no collapsible space there is no justification opportunity: a non-last line must not
+    // stretch or force its inline-block item to the right edge.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;line-height:20px}div{width:200px;text-align:justify}"
+            "i{display:inline-block;width:120px;height:10px}</style>"
+            "<div><i id=a></i><i id=b></i></div>",
+            &container);
+        doc->render(800);
+        const auto a = doc->root()->select_one("#a");
+        const auto b = doc->root()->select_one("#b");
+        ok          &= check(a && b, "no-space justification test elements are missing");
+        if(a && b)
+        {
+            ok &= check(a->get_placement().x == 0_px, "a line without justification opportunities must stay left aligned");
+            ok &= check(b->get_placement().y == a->get_placement().y + 20_px,
+                        "the second atomic inline box must wrap to the next line");
+        }
+    }
+
+    // CSS 2.1 16.2: preserved white space under white-space: pre-wrap may not be expanded for
+    // justification; the line keeps its natural spacing.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:100px;text-align:justify;white-space:pre-wrap}</style>"
+            "<div>AA BB CCCCCCCC</div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        bool seen_aa = false;
+        bool seen_bb = false;
+        for(const auto& r : container.runs)
+        {
+            if(r.text == "AA")
+            {
+                seen_aa = true;
+                ok &= check(r.pos.x == 0_px, "pre-wrap text must start at the line start");
+            } else if(r.text == "BB")
+            {
+                seen_bb = true;
+                ok &= check(r.pos.x == 24_px, "pre-wrap spaces must not expand for justification");
+            }
+        }
+        ok &= check(seen_aa && seen_bb, "pre-wrap justification text was not drawn");
+    }
+
+    // RTL justified lines also move the inline box as a unit; the span text stays at its content edge.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:20px}"
+            "div{width:200px;direction:rtl;text-align:justify}span{border:8px solid blue}</style>"
+            "<div>XXXXXXXX <span id=s>Filler</span> ZZZZZZZZZZ</div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        const auto s = doc->root()->select_one("#s");
+        ok          &= check(s && s->get_render_item(), "RTL justified inline span is missing");
+        if(s && s->get_render_item())
+        {
+            position box;
+            bool     has_box = false;
+            s->get_render_item()->for_inline_boxes([&](const position& b, bool first, bool) {
+                if(first)
+                {
+                    box     = b;
+                    has_box = true;
+                }
+                return true;
+            });
+            ok &= check(has_box && box.width == 64_px, "RTL justification must not stretch an inline box");
+            bool found_filler = false;
+            for(const auto& r : container.runs)
+            {
+                if(r.text == "Filler")
+                {
+                    found_filler = true;
+                    ok &= check(has_box && r.pos.x == box.x + 8_px,
+                                "RTL justified span text must stay at the span content edge");
+                }
+            }
+            ok &= check(found_filler, "RTL justified inline span text was not drawn");
+        }
+    }
+
+    // In RTL a justified line without opportunities falls back to the initial (right) alignment.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;line-height:20px}"
+            "div{width:200px;direction:rtl;text-align:justify}"
+            "i{display:inline-block;width:120px;height:10px}</style>"
+            "<div><i id=a></i><i id=b></i></div>",
+            &container);
+        doc->render(800);
+        const auto a = doc->root()->select_one("#a");
+        const auto b = doc->root()->select_one("#b");
+        ok          &= check(a && b, "RTL no-space justification test elements are missing");
+        if(a && b)
+        {
+            ok &= check(a->get_placement().x == 80_px, "RTL fallback must right align a no-opportunity line");
+            ok &= check(b->get_placement().y == a->get_placement().y + 20_px,
+                        "the second RTL atomic inline box must wrap to the next line");
+        }
+    }
+
     if(ok)
     {
         std::cout << "inline layout tests passed\n";

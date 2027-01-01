@@ -216,6 +216,18 @@ namespace
         }
         return order;
     }
+
+    bool is_justification_space(const litehtml::line_box_item& item)
+    {
+        if(item.get_type() != litehtml::line_box_item::type_text_part || item.get_el()->skip())
+        {
+            return false;
+        }
+        const auto& src = item.get_el()->src_el();
+        // Preserved white space under white-space: pre/pre-wrap may not be altered for justification
+        // (CSS 2.1 16.2), so only collapsible spaces are expansion opportunities.
+        return src->is_white_space() && !src->is_break();
+    }
 } // namespace
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -801,28 +813,41 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
         }
     }
 
-    pixel_t spacing_x = 0_px; // Number of pixels to distribute between elements
-    pixel_t shift_x   = 0_px; // Shift elements by X to apply the text-align
+    const pixel_t line_width            = m_right - m_left;
+    pixel_t       shift_x               = 0_px; // Shift elements by X to apply the text-align
+    size_t        justify_opportunities = 0;
+
+    if(effective_align == text_align_justify)
+    {
+        if(m_width < line_width && !last_box && !finished_with_break)
+        {
+            for(const auto& item : m_items)
+            {
+                if(is_justification_space(item))
+                {
+                    ++justify_opportunities;
+                }
+            }
+        }
+        if(justify_opportunities == 0)
+        {
+            // CSS 2.1 16.2: when the line cannot be justified, align it as for the initial value.
+            effective_align = (m_direction == css_direction_rtl) ? text_align_right : text_align_left;
+        }
+    }
 
     switch(effective_align)
     {
     case text_align_right:
-        if(m_width < (m_right - m_left))
+        if(m_width < line_width)
         {
-            shift_x = (m_right - m_left) - m_width;
+            shift_x = line_width - m_width;
         }
         break;
     case text_align_center:
-        if(m_width < (m_right - m_left))
+        if(m_width < line_width)
         {
-            shift_x = ((m_right - m_left) - m_width) / 2_px;
-        }
-        break;
-    case text_align_justify:
-        if(m_width < (m_right - m_left) && !last_box && !finished_with_break)
-        {
-            shift_x   = 0_px;
-            spacing_x = (m_right - m_left) - m_width;
+            shift_x = (line_width - m_width) / 2_px;
         }
         break;
     default:
@@ -830,9 +855,40 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
     }
     m_align_shift = shift_x;
 
-    int   counter = 0;
-    float offj    = static_cast<float>(spacing_x) / std::max(1.f, static_cast<float>(m_items.size()) - 1.f);
-    float cixx    = 0.0f;
+    if(justify_opportunities > 0)
+    {
+        // CSS 2.1 16.2/9.4.2: justification expands the contents of inline boxes at spaces. Move
+        // every following item together so inline box fragments keep their width unless a space
+        // inside them is actually expanded.
+        const pixel_t spacing_x = line_width - m_width;
+        const auto    count     = static_cast<float>(justify_opportunities);
+        size_t        seen      = 0;
+        auto          apply     = [&](size_t idx) {
+            if(seen > 0)
+            {
+                const pixel_t shift =
+                    seen == justify_opportunities ? spacing_x : spacing_x * (static_cast<float>(seen) / count);
+                m_items[idx].pos().x += shift;
+            }
+            if(is_justification_space(m_items[idx]))
+            {
+                ++seen;
+            }
+        };
+        if(visual_order.empty())
+        {
+            for(size_t idx = 0; idx < m_items.size(); ++idx)
+            {
+                apply(idx);
+            }
+        } else
+        {
+            for(const size_t idx : visual_order)
+            {
+                apply(idx);
+            }
+        }
+    }
 
     va_context current_context;
     // The line box is reused from the pool, so the context storage is too.
@@ -890,7 +946,6 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
     }
 
     // First pass
-    // 1. Apply text-align-justify
     // 1. Align all items by baseline
     // 2. top/button aligned items are aligned by baseline
     // 3. Calculate top and button of the linebox separately for items in baseline
@@ -899,24 +954,12 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool            
     {
         line_box_item& lbi  = m_items[index];
         const auto     type = lbi.get_type();
-        // Apply text-align-justify
         m_min_width += lbi.get_rendered_min_width();
-        if(spacing_x != 0_px && counter)
-        {
-            cixx += offj;
-            if((counter + 1) == static_cast<int>(m_items.size()))
-            {
-                cixx += 0.99f;
-            }
-            lbi.pos().x += pixel_t(cixx);
-        }
-        counter++;
         const bool is_visual_rightmost =
-            visual_order.empty() ? (counter == static_cast<int>(m_items.size())) : (index == visual_order.back());
-        if((effective_align == text_align_right || spacing_x != 0_px) && is_visual_rightmost &&
-           m_width <= (m_right - m_left))
+            visual_order.empty() ? (index + 1 == m_items.size()) : (index == visual_order.back());
+        if(effective_align == text_align_right && is_visual_rightmost && m_width <= line_width)
         {
-            // Forcible justify the visually rightmost element to the right edge for right/justify alignment.
+            // Forcible align the visually rightmost element to the right edge for right alignment.
             lbi.pos().x = m_right - lbi.pos().width;
         } else if(shift_x != 0_px)
         {
