@@ -1522,22 +1522,30 @@ namespace litehtml
         {
             return;
         }
-        // Inline boxes paint their outline with each line fragment in draw_background/draw_inline_box_background.
-        if(ri->for_inline_boxes([](const position&, bool, bool) { return false; }))
+        position border_box;
+        if(ri->outline_border_box(border_box))
         {
-            return;
-        }
+            border_box.x += x;
+            border_box.y += y;
+        } else
+        {
+            // Inline boxes paint their outline with each line fragment in draw_background/draw_inline_box_background.
+            if(ri->for_inline_boxes([](const position&, bool, bool) { return false; }))
+            {
+                return;
+            }
 
-        const margins border_widths = ri->paint_border_widths();
-        position      border_box    = ri->pos();
-        border_box.x += x;
-        border_box.y += y;
-        const pixel_t v_offset = ri->get_draw_vertical_offset();
-        border_box.y += v_offset;
-        border_box.height -= v_offset;
-        border_box.height -= ri->get_draw_vertical_bottom_offset();
-        border_box += ri->get_paddings();
-        border_box += border_widths;
+            const margins border_widths = ri->paint_border_widths();
+            border_box = ri->pos();
+            border_box.x += x;
+            border_box.y += y;
+            const pixel_t v_offset = ri->get_draw_vertical_offset();
+            border_box.y += v_offset;
+            border_box.height -= v_offset;
+            border_box.height -= ri->get_draw_vertical_bottom_offset();
+            border_box += ri->get_paddings();
+            border_box += border_widths;
+        }
 
         if(clip)
         {

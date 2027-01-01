@@ -1,9 +1,11 @@
 #include "litehtml/document.h"
 #include "litehtml/render_item.h"
 #include "grid_test_container.h"
+#include <algorithm>
 #include <iostream>
 #include <string>
 #include <tuple>
+#include <vector>
 
 namespace
 {
@@ -14,6 +16,45 @@ namespace
             std::cerr << message << '\n';
         }
         return condition;
+    }
+
+    struct border_draw
+    {
+        litehtml::borders  borders;
+        litehtml::position pos;
+    };
+
+    class outline_test_container : public grid_test_container
+    {
+      public:
+        std::vector<border_draw> draws;
+
+        void draw_borders(litehtml::uint_ptr, const litehtml::borders& borders, const litehtml::position& draw_pos,
+                          bool, const litehtml::clipping*) override
+        {
+            draws.push_back({borders, draw_pos});
+        }
+    };
+
+    std::shared_ptr<litehtml::render_item> find_render_item(const std::shared_ptr<litehtml::render_item>& item,
+                                                            const litehtml::element::ptr&                element)
+    {
+        if(!item)
+        {
+            return nullptr;
+        }
+        if(item->src_el() == element)
+        {
+            return item;
+        }
+        for(const auto& child : item->children())
+        {
+            if(auto found = find_render_item(child, element))
+            {
+                return found;
+            }
+        }
+        return nullptr;
     }
 
     const char* page_style = "<style>body{margin:0;font-size:16px}"
@@ -2109,6 +2150,147 @@ int main()
                         "each <col> min-width must contribute to its own column");
             ok &= check(t4->get_placement().width == 288_px && c4->get_placement().width == 288_px,
                         "column max-width must not shrink a column below its specified width");
+        }
+    }
+
+    // CSS 2.1 18.4 and 17.5.1: outlines apply to table rows and row groups, drawn around the
+    // bounding box of their cells.
+    {
+        const char* displays[] = {"table-row-group", "table-header-group", "table-footer-group", "table-row"};
+        for(const char* display : displays)
+        {
+            outline_test_container container;
+            std::string            html =
+                "<!doctype html><style>body{margin:0}.t{display:table;border-spacing:0}"
+                ".r{display:table-row}.c{display:table-cell;width:96px;height:96px;padding:0;border:0}</style>"
+                "<div class=t>";
+            if(std::string(display) == "table-row")
+            {
+                html += "<div class=r style='outline:10px solid #0000ff'><div class=c></div></div>";
+            } else
+            {
+                html += "<div style='display:" + std::string(display) +
+                        ";outline:10px solid #0000ff'><div class=r><div class=c></div></div></div>";
+            }
+            html += "</div>";
+
+            const auto doc = document::createFromString(html, &container);
+            doc->render(800);
+            doc->draw(0, 0, 0, nullptr);
+
+            const std::string message =
+                std::string("an outline on display:") + display + " must paint its cell-area box";
+            ok &= check(container.draws.size() == 1, message);
+            if(container.draws.size() == 1)
+            {
+                const auto& draw = container.draws.front();
+                ok &= check(draw.pos.x == -10_px && draw.pos.y == -10_px && draw.pos.width == 116_px &&
+                                draw.pos.height == 116_px,
+                            message + " (outline draw position)");
+                const auto solid_blue = [](const border& b) {
+                    return b.style == border_style_solid && b.width == 10_px && b.color == web_color(0, 0, 255);
+                };
+                ok &= check(solid_blue(draw.borders.left) && solid_blue(draw.borders.right) &&
+                                solid_blue(draw.borders.top) && solid_blue(draw.borders.bottom),
+                            message + " (outline style)");
+            }
+        }
+    }
+
+    // Spacing and multi-cell geometry: rows and row groups outline the bounding box of their cells,
+    // and outlines paint after cell outlines with row outlines below the row-group outline.
+    {
+        outline_test_container container;
+        const auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            ".t{display:table;border-spacing:20px}"
+            ".rg{display:table-row-group;outline:4px solid #0000ff}"
+            ".r{display:table-row;outline:6px solid #ff0000}"
+            ".c{display:table-cell;width:50px;height:40px;outline:12px solid #00ff00}</style>"
+            "<div class=t><div class=rg><div class=r><div class=c></div><div class=c></div></div>"
+            "<div class=r><div class=c></div><div class=c></div></div></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+
+        ok &= check(container.draws.size() == 7,
+                    "cell, row and row-group outlines must all paint with border spacing");
+        if(container.draws.size() == 7)
+        {
+            const auto top_color = [](const border_draw& draw) { return draw.borders.top.color; };
+            for(size_t i = 0; i < 4; ++i)
+            {
+                ok &= check(top_color(container.draws[i]) == web_color(0, 255, 0),
+                            "cell outlines must paint before row and row-group outlines");
+            }
+            ok &= check(top_color(container.draws[4]) == web_color(255, 0, 0) &&
+                            top_color(container.draws[5]) == web_color(255, 0, 0) &&
+                            top_color(container.draws[6]) == web_color(0, 0, 255),
+                        "row outlines must paint before the row-group outline");
+
+            const auto row1  = container.draws[4].pos;
+            const auto row2  = container.draws[5].pos;
+            const auto group = container.draws[6].pos;
+            ok &= check(row1.x == 14_px && row1.y == 14_px && row1.width == 132_px && row1.height == 52_px &&
+                            row2.x == 14_px && row2.y == 74_px && row2.width == 132_px && row2.height == 52_px &&
+                            group.x == 16_px && group.y == 16_px && group.width == 128_px &&
+                            group.height == 108_px,
+                        "row and row-group outlines must use the bounding box of their cells");
+        }
+    }
+
+    // Table columns and column groups do not paint outlines (CSS 2.1 17.6.1; outlined box absent).
+    {
+        outline_test_container container;
+        const auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}.t{display:table;border-spacing:0}"
+            ".r{display:table-row}.c{display:table-cell;width:50px;height:40px}</style>"
+            "<div class=t><div style='display:table-column;outline:10px solid #ff0000'></div>"
+            "<div style='display:table-column-group;outline:10px solid #ff0000'></div>"
+            "<div class=r><div class=c></div></div></div>",
+            &container);
+        doc->render(800);
+        doc->draw(0, 0, 0, nullptr);
+        ok &= check(container.draws.empty(), "table columns and column groups must not paint outlines");
+    }
+
+    // Redraw invalidation for a row/row-group outline includes the full part box grown by the
+    // outline extent, not just the per-cell paint boxes.
+    {
+        outline_test_container container;
+        const auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}.t{display:table;border-spacing:20px}"
+            ".rg{display:table-row-group;outline:4px solid #0000ff}"
+            ".r{display:table-row;outline:6px solid #ff0000}"
+            ".c{display:table-cell;width:50px;height:40px}</style>"
+            "<div class=t><div class=rg id=rg><div class=r id=r>"
+            "<div class=c></div><div class=c></div></div>"
+            "<div class=r><div class=c></div><div class=c></div></div></div></div>",
+            &container);
+        doc->render(800);
+        const auto rg = doc->root()->select_one("#rg");
+        const auto r  = doc->root()->select_one("#r");
+        ok &= check(rg && r, "the outlined row-group and row should exist");
+        if(rg && r)
+        {
+            const auto rg_item = find_render_item(doc->root_render(), rg);
+            const auto r_item  = find_render_item(doc->root_render(), r);
+            ok &= check(rg_item && r_item, "the outlined row-group and row render items should exist");
+            if(rg_item && r_item)
+            {
+                const auto covers = [](const std::shared_ptr<render_item>& item, pixel_t x, pixel_t y, pixel_t width,
+                                       pixel_t height) {
+                    std::vector<position> boxes;
+                    item->get_rendering_boxes([&](const position& box) { boxes.push_back(box); });
+                    return std::any_of(boxes.begin(), boxes.end(), [&](const position& box) {
+                        return box.x == x && box.y == y && box.width == width && box.height == height;
+                    });
+                };
+                ok &= check(covers(rg_item, 16_px, 16_px, 128_px, 108_px),
+                            "a row-group outline redraw must cover its cell-area box");
+                ok &= check(covers(r_item, 14_px, 14_px, 132_px, 52_px),
+                            "a row outline redraw must cover its cell-area box");
+            }
         }
     }
 

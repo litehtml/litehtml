@@ -730,6 +730,13 @@ namespace litehtml
             return false;
         }
 
+        // Border box for an outline when the element's box is not represented by pos(). Table rows
+        // and row groups use their cell-area box; other boxes use the normal layout box.
+        virtual bool outline_border_box(position& /*box*/) const
+        {
+            return false;
+        }
+
         // Height of the caption boxes inside a table wrapper box (CSS 2.1 17.4). Flex and grid layout
         // treat a table element as its wrapper box, which adds the captions to the table box size.
         virtual pixel_t captions_height() const

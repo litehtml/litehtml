@@ -1147,6 +1147,29 @@ void litehtml::render_item_table::draw_children(uint_ptr hdc, pixel_t x, pixel_t
                                     child_abs_clipping, child_fixed_clipping);
         }
     }
+
+    if(flag == draw_outline)
+    {
+        for(int row = 0; row < m_grid->rows_count(); row++)
+        {
+            const auto& row_el = m_grid->row(row).el_row;
+            if(!row_el || !row_el->is_visible() ||
+               row_el->src_el()->css().get_visibility() == visibility_collapse)
+            {
+                continue;
+            }
+            row_el->src_el()->draw_outline(hdc, pos.x, pos.y, clip, child_clipping, row_el);
+        }
+        for(const auto& area : m_row_group_areas)
+        {
+            if(!area.el || !area.el->is_visible() ||
+               area.el->src_el()->css().get_visibility() == visibility_collapse)
+            {
+                continue;
+            }
+            area.el->src_el()->draw_outline(hdc, pos.x, pos.y, clip, child_clipping, area.el);
+        }
+    }
 }
 
 void litehtml::render_item_table::draw_part_background(uint_ptr hdc, const part_paint_area& area, const position& pos,
@@ -1386,6 +1409,16 @@ litehtml::pixel_t litehtml::render_item_table::captions_height() const
         return 0_px;
     }
     return m_grid->top_captions_height() + m_grid->bottom_captions_height();
+}
+
+bool litehtml::render_item_table_part::outline_border_box(position& box) const
+{
+    if(!is_one_of(src_el()->css().get_display(), display_table_row, display_table_row_group,
+                  display_table_header_group, display_table_footer_group))
+    {
+        return false;
+    }
+    return background_origin_box(box);
 }
 
 bool litehtml::render_item_table_part::for_inline_boxes(

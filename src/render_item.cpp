@@ -3318,6 +3318,15 @@ void litehtml::render_item::get_rendering_boxes(const std::function<void(const p
         pos.y        += add_y;
         redraw_box(grow(pos));
     }
+
+    position part_box;
+    if(include_outline && outline_extent > 0_px && outline_border_box(part_box))
+    {
+        scroll_box(part_box);
+        part_box.x += add_x;
+        part_box.y += add_y;
+        redraw_box(grow(part_box));
+    }
 }
 
 void litehtml::render_item::dump(litehtml::dumper& cout)

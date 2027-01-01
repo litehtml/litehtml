@@ -44,6 +44,7 @@ namespace litehtml
             box = m_background_origin;
             return true;
         }
+        bool outline_border_box(position& box) const override;
         bool for_inline_boxes(
             const std::function<bool(const position& box, bool first, bool last)>& process) const override;
     };
