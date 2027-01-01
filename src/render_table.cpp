@@ -988,7 +988,9 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
     m_grid->set_column_widths(std::move(column_widths), std::move(column_widths_from_col),
                               std::move(column_collapsed));
 
-    m_grid->finish(src_el()->css().get_table_layout());
+    // CSS 2.1 17.5.2.1: an auto-width table uses the automatic table layout, so column widths
+    // come from the automatic-layout rules even when 'table-layout: fixed' is specified.
+    m_grid->finish(css().get_width().is_predefined() ? table_layout_auto : css().get_table_layout());
 
     // Columns and their groups span every row of the table.
     for(auto& area : m_column_areas)

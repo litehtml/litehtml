@@ -259,6 +259,73 @@ int main()
         ok &= check(a6->get_placement().width == 32_px, "the auto column keeps the content width");
     }
 
+    // An auto-width fixed-layout table still uses the automatic algorithm when its numeric
+    // cell width exceeds the constrained available width; the table and cell shrink to leave
+    // the table's right margin.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            std::string(page_style) +
+                "<div style='width:200px'>"
+                "<div class=fixed style='margin-right:50px' id=tma>"
+                "<div class=c id=cma style='width:200px;height:20px'></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto tma = doc->root()->select_one("#tma");
+        const auto cma = doc->root()->select_one("#cma");
+        ok             &= check(tma && cma, "the constrained auto-width fixed table should exist");
+        ok &= check(tma->get_placement().width == 150_px,
+                    "an auto-width fixed table must shrink to leave its right margin");
+        ok &= check(cma->get_placement().width == 150_px, "the cell must share the constrained table width");
+    }
+
+    // CSS 2.1 17.5 / 17.6.2: internal table boxes do not take margins; the constrained
+    // auto-width fixed table still shrinks to the available width, counting the collapsed border.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            std::string(page_style) +
+                "<div style='width:200px'>"
+                "<div class=fixed style='border-collapse:collapse' id=tmi>"
+                "<div style='display:table-row-group;margin-right:50px'>"
+                "<div style='display:table-row;margin-right:50px'>"
+                "<div class=c id=cmi style='width:200px;height:10px;border-right:10px solid #000;"
+                "margin-right:50px'></div></div></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto tmi = doc->root()->select_one("#tmi");
+        const auto cmi = doc->root()->select_one("#cmi");
+        ok             &= check(tmi && cmi, "the internal table margin table should exist");
+        ok &= check(tmi->get_placement().width == 195_px,
+                    "internal table margins must not apply and the table must fit the wrapper");
+        ok &= check(cmi->get_placement().width == 190_px,
+                    "the cell must take the constrained width after the collapsed border");
+    }
+
+    // Automatic layout for an auto-width fixed-layout table considers a width specified on a
+    // later row; first-row-only column hints are only for fixed layout with a specified width.
+    {
+        grid_test_container container;
+        const auto          doc = document::createFromString(
+            std::string(page_style) +
+                "<div style='width:300px'><div class=fixed style='border-spacing:0' id=tmr>"
+                "<div style='display:table-row'><div class=c style='height:10px'>"
+                "<div style='width:20px;height:10px'></div></div></div>"
+                "<div style='display:table-row'><div class=c id=cmr style='width:200px;height:10px'>"
+                "</div></div></div></div>",
+            &container);
+        doc->render(800);
+
+        const auto tmr = doc->root()->select_one("#tmr");
+        const auto cmr = doc->root()->select_one("#cmr");
+        ok             &= check(tmr && cmr, "the later-row fixed table should exist");
+        ok &= check(tmr->get_placement().width == 200_px,
+                    "a later-row cell width must contribute when auto-width fixed layout uses automatic sizing");
+        ok &= check(cmr->get_placement().width == 200_px, "the later-row cell keeps its specified width");
+    }
+
     // A height on a table cell is a minimum row height: an empty cell still
     // occupies that height.
     {

@@ -715,9 +715,13 @@ litehtml::pixel_t litehtml::table_grid::calc_table_width(std::optional<pixel_t> 
                                                          table_layout layout, pixel_t& min_table_width,
                                                          pixel_t& max_table_width)
 {
-    // Fixed layout ignores cell content; intrinsic sizing and auto-width tables fall
-    // back to the automatic algorithm (CSS 2.1 17.5.2.1).
-    if(layout == table_layout_fixed && block_width.has_value() && !is_auto)
+    // CSS 2.1 17.5.2.1: intrinsic sizing and auto-width tables use the automatic algorithm
+    // even when 'table-layout: fixed' is specified; fixed layout only applies to a specified width.
+    if(is_auto)
+    {
+        layout = table_layout_auto;
+    }
+    if(layout == table_layout_fixed && block_width.has_value())
     {
         return calc_fixed_table_width(*block_width, min_table_width, max_table_width);
     }
