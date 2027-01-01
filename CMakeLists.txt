@@ -321,6 +321,10 @@ endif()
 if(LITEHTML_BUILD_UNIT_TESTS)
 	enable_testing()
 
+	add_executable(litehtml-url-tests tests/url_resolve_test.cpp)
+	target_link_libraries(litehtml-url-tests PRIVATE litehtml)
+	add_test(NAME litehtml-url-tests COMMAND litehtml-url-tests)
+
 	add_executable(litehtml-inner-tests tests/inner_test.cpp)
 	target_include_directories(litehtml-inner-tests PRIVATE tests)
 	target_link_libraries(litehtml-inner-tests PRIVATE litehtml)
