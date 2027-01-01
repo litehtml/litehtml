@@ -38,6 +38,8 @@ namespace litehtml
 
       protected:
         template <class Callback> void for_each_inline_impl(Callback&& callback, bool const_process) const;
+        void draw_inline_outlines(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
+                                  const clipping* clip_chain);
 
         std::vector<litehtml::line_box> m_line_boxes;
         // Line boxes recycled from a previous layout pass, so their item storage is reused.

@@ -820,9 +820,9 @@ defaults to `currentColor`, and `invert`/`auto` fall back to `currentColor`. `ou
 accepts a `<length>` (including negative values) and is not part of the shorthand. The outline is
 painted outside the border box (offset by `outline-offset`) and follows `border-radius`. It is ink
 overflow: it does not affect layout, sibling positions, or the scrollable document size. In-flow
-block outlines paint after in-flow block, float and inline content and before positioned
-descendants (CSS 2.1 E.2 step 7.3); inline boxes paint each line fragment's outline in the inline
-pass.
+block and inline outlines paint after in-flow block, float and inline content and before positioned
+descendants (CSS 2.1 E.2 final outline step and CSS UI 4); a multi-line inline box paints one
+connected non-rectangular outline enclosing all of its line fragments (matches Chrome).
 
 The UA stylesheet mimics Chrome's focus ring: `:focus-visible` gets
 `outline: auto 1px #E59700` (Chrome's Linux/Windows focus-ring color), with
@@ -840,6 +840,8 @@ Tests: [outline-basic.htm](https://github.com/litehtml/litehtml-tests/blob/main/
 [outline-does-not-affect-layout.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/outline-does-not-affect-layout.htm),
 [outline-none.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/outline-none.htm),
 [outline-offset.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/outline-offset.htm),
+[css21/outline-layout-002.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/outline-layout-002.htm),
+[css21/outline-layout-004.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/css21/outline-layout-004.htm),
 [focus-input-mouse.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/focus-input-mouse.htm),
 [focus-select-mouse.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/focus-select-mouse.htm),
 [focus-button-keyboard.htm](https://github.com/litehtml/litehtml-tests/blob/main/render/focus-button-keyboard.htm),

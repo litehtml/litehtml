@@ -47,6 +47,7 @@ namespace
         void draw_text(litehtml::uint_ptr, const char* text, const litehtml::draw_text_opt&) override
         {
             texts.emplace_back(text);
+            paint_events.emplace_back("text");
         }
         void draw_solid_fill(litehtml::uint_ptr, const litehtml::background_layer&, const litehtml::web_color& color,
                              const litehtml::clipping* clip) override
@@ -1468,6 +1469,42 @@ int main()
         ok &= check(container.paint_events == std::vector<std::string>{"fill", "fill", "fill", "border", "fill"},
                     "an in-flow block outline paints above floats and in-flow content before positioned "
                     "descendants");
+    }
+
+    // CSS UI 4 / CSS 2.1 E.2 outline stage: an inline outline paints after later inline sibling
+    // content, and before positioned descendants.
+    {
+        click_container container;
+        auto            doc = document::createFromString(
+            "<!doctype html><style>body{margin:0}"
+            "#outlined{outline:20px solid #ff0000}#later{color:#00ff00}"
+            "#pos{position:absolute;left:0;top:0;width:10px;height:10px;background:#0000ff}</style>"
+            "<div><span id=outlined>Filler</span><span id=later>FAIL</span></div><div id=pos></div>",
+            &container);
+        doc->render(800);
+        container.paint_events.clear();
+        doc->draw(0, 0, 0, nullptr);
+        int last_text = -1;
+        int border    = -1;
+        int fill      = -1;
+        for(size_t i = 0; i < container.paint_events.size(); i++)
+        {
+            if(container.paint_events[i] == "text")
+            {
+                last_text = static_cast<int>(i);
+            } else if(container.paint_events[i] == "border" && border < 0)
+            {
+                border = static_cast<int>(i);
+            } else if(container.paint_events[i] == "fill" && fill < 0)
+            {
+                fill = static_cast<int>(i);
+            }
+        }
+        ok &= check(border >= 0, "the inline span outline was not painted");
+        ok &= check(last_text >= 0 && border > last_text,
+                    "an inline outline must paint after later inline sibling text");
+        ok &= check(fill >= 0 && border < fill,
+                    "an inline outline must paint before positioned descendants");
     }
 
     // CSS 2.1 11.2: a descendant of a hidden element restores visibility and is painted and hit-tested.

@@ -2198,6 +2198,70 @@ int main()
         ok &= check(found_outline, "the inline span outline must grow around the fixed-width fragment");
     }
 
+    // CSS UI 4 / CSS 2.1 18.4: a multi-line inline outline is one connected non-rectangular band
+    // around all of its line fragments, even with the default box-decoration-break: slice.
+    {
+        recording_text_container container;
+        const auto               doc = document::createFromString(
+            "<!doctype html><style>body{margin:0;font-size:16px;line-height:16px}"
+            "div{width:200px}span{outline:2px solid #008000}</style>"
+            "<div><span id=s>AAAAAAAA<br>BBBB</span></div>",
+            &container);
+        doc->render(800);
+        const position clip{0, 0, 800, 600};
+        doc->draw(0, 0, 0, &clip);
+
+        const auto s = doc->root()->select_one("#s");
+        ok &= check(s && s->get_render_item(), "multi-line outline span is missing");
+        if(s && s->get_render_item())
+        {
+            std::vector<position> boxes;
+            s->get_render_item()->for_inline_boxes([&](const position& b, bool, bool) {
+                boxes.push_back(b);
+                return true;
+            });
+            ok &= check(boxes.size() == 2, "the wrapped span must have two line fragments");
+            ok &= check(!container.border_runs.empty(), "the multi-line inline outline was not painted");
+            const auto covered = [&](pixel_t x, pixel_t y) {
+                for(const auto& r : container.border_runs)
+                {
+                    if(x >= r.pos.x && x < r.pos.x + r.pos.width && y >= r.pos.y && y < r.pos.y + r.pos.height)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            if(boxes.size() == 2 && !container.border_runs.empty())
+            {
+                const position& first  = boxes[0];
+                const position& second = boxes[1];
+                ok &= check(first.width > second.width, "the test fragments must have different widths");
+                ok &= check(covered(first.x + first.width / 2, first.y - 1_px),
+                            "the first line fragment must have an outer top outline");
+                ok &= check(covered(first.x - 1_px, first.y + first.height / 2),
+                            "the outline must cover the continuous left edge");
+                ok &= check(covered(first.x + first.width + 1_px, first.y + first.height / 2),
+                            "the first line fragment must have an outer right outline");
+                ok &= check(covered(second.x + second.width + 4_px, second.y + 1_px),
+                            "the step between fragment widths must have a connector");
+                ok &= check(covered(second.x + second.width / 2, second.y + second.height + 1_px),
+                            "the last line fragment must have an outer bottom outline");
+                ok &= check(!covered(second.x + second.width / 2, second.y + 1_px),
+                            "adjacent line fragments must not get an internal horizontal outline seam");
+                ok &= check(!covered(first.x + 2_px, first.y + 2_px),
+                            "the outline band must stay outside the fragment interiors");
+                pixel_t min_x = container.border_runs.front().pos.x;
+                for(const auto& r : container.border_runs)
+                {
+                    min_x = std::min(min_x, r.pos.x);
+                }
+                ok &= check(min_x == first.x - 2_px,
+                            "the inline outline must use real fragment coordinates, not a synthetic unbroken box");
+            }
+        }
+    }
+
     // A collapsible space inside an inline span still expands and widens the span's box by that
     // space's share; the surrounding external space expands as well.
     {

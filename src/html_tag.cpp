@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <string_view>
 
 #include "html.h"
@@ -18,6 +19,82 @@
 
 namespace litehtml
 {
+    namespace
+    {
+        struct inline_outline_rect
+        {
+            int left;
+            int top;
+            int right;
+            int bottom;
+        };
+
+        struct inline_outline_interval
+        {
+            int left;
+            int right;
+        };
+
+        std::vector<inline_outline_interval> merge_outline_intervals(std::vector<inline_outline_interval> intervals)
+        {
+            std::sort(intervals.begin(), intervals.end(),
+                      [](const inline_outline_interval& first, const inline_outline_interval& second) {
+                          return first.left != second.left ? first.left < second.left : first.right < second.right;
+                      });
+            std::vector<inline_outline_interval> merged;
+            for(const auto& interval : intervals)
+            {
+                if(interval.right <= interval.left)
+                {
+                    continue;
+                }
+                if(merged.empty() || interval.left > merged.back().right)
+                {
+                    merged.push_back(interval);
+                } else if(interval.right > merged.back().right)
+                {
+                    merged.back().right = interval.right;
+                }
+            }
+            return merged;
+        }
+
+        std::vector<inline_outline_interval> subtract_outline_intervals(
+            const std::vector<inline_outline_interval>& subject,
+            const std::vector<inline_outline_interval>& clip)
+        {
+            std::vector<inline_outline_interval> result;
+            for(const auto& interval : subject)
+            {
+                int current = interval.left;
+                for(const auto& cut : clip)
+                {
+                    if(cut.right <= current)
+                    {
+                        continue;
+                    }
+                    if(cut.left >= interval.right)
+                    {
+                        break;
+                    }
+                    if(cut.left > current)
+                    {
+                        result.push_back({current, std::min(interval.right, cut.left)});
+                    }
+                    current = std::max(current, cut.right);
+                    if(current >= interval.right)
+                    {
+                        break;
+                    }
+                }
+                if(current < interval.right)
+                {
+                    result.push_back({current, interval.right});
+                }
+            }
+            return result;
+        }
+    } // namespace
 
     litehtml::html_tag::html_tag(const std::shared_ptr<document>& doc) :
         element(doc)
@@ -1508,10 +1585,6 @@ namespace litehtml
             get_document()->container()->draw_borders(hdc, b, paint_box, false, clip_chain);
             box.round();
         }
-        if(inline_box)
-        {
-            draw_outline(hdc, box, bdr.radius.calc_percents(box.width, box.height), first, last, clip_chain);
-        }
     }
 
     void litehtml::html_tag::draw_outline(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
@@ -1527,14 +1600,12 @@ namespace litehtml
         {
             border_box.x += x;
             border_box.y += y;
+        } else if(ri->for_inline_boxes([](const position&, bool, bool) { return false; }))
+        {
+            draw_inline_outline(hdc, x, y, clip, clip_chain, ri);
+            return;
         } else
         {
-            // Inline boxes paint their outline with each line fragment in draw_background/draw_inline_box_background.
-            if(ri->for_inline_boxes([](const position&, bool, bool) { return false; }))
-            {
-                return;
-            }
-
             const margins border_widths = ri->paint_border_widths();
             border_box = ri->pos();
             border_box.x += x;
@@ -1592,6 +1663,223 @@ namespace litehtml
                 radius.bottom_right_y = radius_src.bottom_right_y;
             }
             draw_outline(hdc, box, radius.calc_percents(box.width, box.height), true, true, clip_chain);
+        }
+    }
+
+    void litehtml::html_tag::draw_inline_outline(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
+                                                  const clipping* clip_chain,
+                                                  const std::shared_ptr<render_item>& ri) const
+    {
+        const css_border& outline = m_css->get_outline();
+        if(outline.style <= border_style_hidden || outline.width.val() <= 0 || outline.color.alpha == 0)
+        {
+            return;
+        }
+
+        const border  side(outline);
+        const pixel_t width = side.width;
+        const pixel_t offset = static_cast<pixel_t>(m_css->get_outline_offset().val());
+        const pixel_t grow = offset + width;
+        const auto&   radius_src = m_css->get_borders().radius;
+
+        struct fragment_box
+        {
+            position box;
+            bool     first = false;
+            bool     last  = false;
+            position outer;
+        };
+
+        std::vector<fragment_box> fragments;
+        pixel_t min_x = 0_px;
+        pixel_t min_y = 0_px;
+        pixel_t max_x = 0_px;
+        pixel_t max_y = 0_px;
+        bool has_reach = false;
+
+        ri->for_inline_boxes([&](const position& box_, bool first, bool last) {
+            position box = box_;
+            box.x += x;
+            box.y += y;
+            position outer(box.x - grow, box.y - grow, box.width + grow * 2_px, box.height + grow * 2_px);
+            if(outer.width <= 0_px || outer.height <= 0_px)
+            {
+                return true;
+            }
+            outer.round();
+            const pixel_t right = outer.x + outer.width;
+            const pixel_t bottom = outer.y + outer.height;
+            if(!has_reach)
+            {
+                min_x = outer.x;
+                min_y = outer.y;
+                max_x = right;
+                max_y = bottom;
+                has_reach = true;
+            } else
+            {
+                min_x = std::min(min_x, outer.x);
+                min_y = std::min(min_y, outer.y);
+                max_x = std::max(max_x, right);
+                max_y = std::max(max_y, bottom);
+            }
+            fragments.push_back({box, first, last, outer});
+            return true;
+        });
+
+        if(fragments.empty())
+        {
+            return;
+        }
+
+        if(clip)
+        {
+            const pixel_t extent = m_css->outline_extent();
+            position      reach(min_x, min_y, max_x - min_x, max_y - min_y);
+            if(extent > 0_px)
+            {
+                reach.x -= extent;
+                reach.y -= extent;
+                reach.width += extent * 2_px;
+                reach.height += extent * 2_px;
+            }
+            if(!reach.does_intersect(clip))
+            {
+                return;
+            }
+        }
+
+        if(fragments.size() == 1)
+        {
+            const fragment_box& fragment = fragments.front();
+            css_border_radius  radius;
+            if(fragment.first)
+            {
+                radius.top_left_x    = radius_src.top_left_x;
+                radius.top_left_y    = radius_src.top_left_y;
+                radius.bottom_left_x = radius_src.bottom_left_x;
+                radius.bottom_left_y = radius_src.bottom_left_y;
+            }
+            if(fragment.last)
+            {
+                radius.top_right_x    = radius_src.top_right_x;
+                radius.top_right_y    = radius_src.top_right_y;
+                radius.bottom_right_x = radius_src.bottom_right_x;
+                radius.bottom_right_y = radius_src.bottom_right_y;
+            }
+            draw_outline(hdc, fragment.box, radius.calc_percents(fragment.box.width, fragment.box.height),
+                         fragment.first, fragment.last, clip_chain);
+            return;
+        }
+
+        const auto to_edge = [](pixel_t value) {
+            return static_cast<int>(std::lround(value.value()));
+        };
+        const int outline_width = std::max(1, to_edge(width));
+
+        std::vector<inline_outline_rect> outer_rects;
+        std::vector<inline_outline_rect> inner_rects;
+        outer_rects.reserve(fragments.size());
+        inner_rects.reserve(fragments.size());
+        std::vector<int> ys;
+        ys.reserve(fragments.size() * 4);
+
+        for(const auto& fragment : fragments)
+        {
+            inline_outline_rect outer{to_edge(fragment.outer.x), to_edge(fragment.outer.y),
+                                      to_edge(fragment.outer.x + fragment.outer.width),
+                                      to_edge(fragment.outer.y + fragment.outer.height)};
+            if(outer.right <= outer.left || outer.bottom <= outer.top)
+            {
+                continue;
+            }
+            outer_rects.push_back(outer);
+            ys.push_back(outer.top);
+            ys.push_back(outer.bottom);
+
+            inline_outline_rect inner{outer.left + outline_width, outer.top + outline_width,
+                                      outer.right - outline_width, outer.bottom - outline_width};
+            if(inner.right > inner.left && inner.bottom > inner.top)
+            {
+                inner_rects.push_back(inner);
+                ys.push_back(inner.top);
+                ys.push_back(inner.bottom);
+            }
+        }
+
+        if(outer_rects.empty())
+        {
+            return;
+        }
+
+        std::sort(ys.begin(), ys.end());
+        ys.erase(std::unique(ys.begin(), ys.end()), ys.end());
+
+        std::vector<inline_outline_rect> bands;
+        std::map<std::pair<int, int>, size_t> active_bands;
+
+        for(size_t i = 0; i + 1 < ys.size(); i++)
+        {
+            const int y0 = ys[i];
+            const int y1 = ys[i + 1];
+            if(y1 <= y0)
+            {
+                continue;
+            }
+            const auto collect_runs = [y0, y1](const std::vector<inline_outline_rect>& rects) {
+                std::vector<inline_outline_interval> intervals;
+                for(const auto& rect : rects)
+                {
+                    if(rect.top <= y0 && rect.bottom >= y1)
+                    {
+                        intervals.push_back({rect.left, rect.right});
+                    }
+                }
+                return merge_outline_intervals(std::move(intervals));
+            };
+
+            const auto outer_runs = collect_runs(outer_rects);
+            if(outer_runs.empty())
+            {
+                continue;
+            }
+            const auto inner_runs = collect_runs(inner_rects);
+            const auto band_runs  = subtract_outline_intervals(outer_runs, inner_runs);
+            for(const auto& run : band_runs)
+            {
+                const auto key = std::make_pair(run.left, run.right);
+                auto       it  = active_bands.find(key);
+                if(it != active_bands.end() && bands[it->second].bottom == y0)
+                {
+                    bands[it->second].bottom = y1;
+                } else
+                {
+                    active_bands[key] = bands.size();
+                    bands.push_back({run.left, y0, run.right, y1});
+                }
+            }
+        }
+
+        for(const auto& band : bands)
+        {
+            const int w = band.right - band.left;
+            const int h = band.bottom - band.top;
+            if(w <= 0 || h <= 0)
+            {
+                continue;
+            }
+            borders bdr;
+            if(h <= w)
+            {
+                bdr.top        = side;
+                bdr.top.width  = pixel_t(h);
+            } else
+            {
+                bdr.left       = side;
+                bdr.left.width = pixel_t(w);
+            }
+            position draw_pos(pixel_t(band.left), pixel_t(band.top), pixel_t(w), pixel_t(h));
+            get_document()->container()->draw_borders(hdc, bdr, draw_pos, false, clip_chain);
         }
     }
 

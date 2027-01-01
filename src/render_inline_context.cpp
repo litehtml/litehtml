@@ -1210,7 +1210,7 @@ void litehtml::render_item_inline_context::draw_children(uint_ptr hdc, pixel_t x
                                                          const clipping*    abs_clipping,
                                                          const clipping*    fixed_clipping)
 {
-    if(flag != draw_inlines)
+    if(flag != draw_inlines && flag != draw_outline)
     {
         render_item_block::draw_children(hdc, x, y, clip, flag, zindex, stacking_context, cur_clipping, abs_clipping,
                                          fixed_clipping);
@@ -1234,6 +1234,14 @@ void litehtml::render_item_inline_context::draw_children(uint_ptr hdc, pixel_t x
 
     clipping        own_clipping;
     const clipping* child_cur_clipping = make_children_clipping(x, y, cur_clipping, own_clipping);
+    if(flag == draw_outline)
+    {
+        draw_inline_outlines(hdc, pos.x, pos.y, clip, child_cur_clipping);
+        render_item_block::draw_children(hdc, x, y, clip, flag, zindex, stacking_context, cur_clipping, abs_clipping,
+                                         fixed_clipping);
+        return;
+    }
+
     const clipping* child_abs_clipping = children_abs_clipping(child_cur_clipping, abs_clipping);
     const clipping* child_fixed_clipping = has_transform() ? child_cur_clipping : fixed_clipping;
 
@@ -1271,6 +1279,34 @@ void litehtml::render_item_inline_context::draw_children(uint_ptr hdc, pixel_t x
                 }
                 break;
             }
+        }
+    }
+}
+
+void litehtml::render_item_inline_context::draw_inline_outlines(uint_ptr hdc, pixel_t x, pixel_t y,
+                                                                const position* clip, const clipping* clip_chain)
+{
+    std::vector<const render_item*> drawn;
+    for(auto& line : m_line_boxes)
+    {
+        for(auto& item : line.items())
+        {
+            const auto& el = item.get_el();
+            if(!el || el->skip() || !inline_item_paintable(el, this))
+            {
+                continue;
+            }
+            if(!is_one_of(item.get_type(), line_box_item::type_inline_start, line_box_item::type_inline_continue) ||
+               !el->is_visible())
+            {
+                continue;
+            }
+            if(std::find(drawn.begin(), drawn.end(), el.get()) != drawn.end())
+            {
+                continue;
+            }
+            drawn.push_back(el.get());
+            el->src_el()->draw_outline(hdc, x, y, clip, clip_chain, el);
         }
     }
 }
