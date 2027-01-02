@@ -347,7 +347,9 @@ namespace litehtml
             {
                 return {b.scheme(), b.authority(), r.path(), r.query(), r.fragment()};
             }
-            std::string path = url_path_resolve(b.path(), r.path());
+            // RFC 3986 section 5.2.3: a base with an authority and an empty path merges as "/".
+            std::string path =
+                b.has_authority() && !b.has_path() ? "/" + r.path() : url_path_resolve(b.path(), r.path());
             return {b.scheme(), b.authority(), path, r.query(), r.fragment()};
         }
         if(r.has_query())
