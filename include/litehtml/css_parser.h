@@ -24,6 +24,9 @@ namespace litehtml
         // Returns a token being finally consumed: moved out if the parser owns its tokens, copied otherwise.
         css_token take(const css_token& token);
 
+        // Number of component values a block or function starting at the current token will hold.
+        int count_component_values(int closing) const;
+
       public:
         css_parser() = default;
         css_parser(const css_token_vector& tokens) :

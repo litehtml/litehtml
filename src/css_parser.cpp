@@ -1,6 +1,7 @@
 #include "encodings.h"
 #include "html.h"
 #include "css_parser.h"
+#include <algorithm>
 
 namespace litehtml
 {
@@ -377,6 +378,50 @@ namespace litehtml
 
     char mirror(char c);
 
+    // Counts the component values that a block or function starting at the current input token will hold, so that
+    // its value can be reserved up front instead of growing (and moving the tokens) one push_back at a time.
+    int css_parser::count_component_values(int closing) const
+    {
+        const auto& toks = tokens();
+
+        constexpr int max_lookahead = 256;
+        const int end = std::min(static_cast<int>(toks.size()), m_index + max_lookahead);
+
+        int count = 0;
+        int depth = 0;
+        for(int i = m_index; i < end; i++)
+        {
+            int type = toks[i].type;
+            if(depth == 0)
+            {
+                if(type == closing)
+                {
+                    break;
+                }
+                count++;
+            }
+            switch(type)
+            {
+            case '{':
+            case '[':
+            case '(':
+            case FUNCTION:
+                depth++;
+                break;
+            case '}':
+            case ']':
+            case ')':
+                if(depth > 0)
+                {
+                    depth--;
+                }
+                break;
+            default:;
+            }
+        }
+        return count;
+    }
+
     // https://www.w3.org/TR/css-syntax-3/#consume-simple-block
     css_token css_parser::consume_simple_block(char opening_bracket)
     {
@@ -386,6 +431,7 @@ namespace litehtml
         css_token block(block_type);
 
         char closing_bracket = mirror(opening_bracket);
+        block.value.reserve(count_component_values(closing_bracket));
 
         while(true)
         {
@@ -438,6 +484,7 @@ namespace litehtml
         // Create a function with its name equal to the value of the current input token and with its value initially
         // set to an empty list.
         css_token function(CV_FUNCTION, name);
+        function.value.reserve(count_component_values(')'));
 
         while(true)
         {

@@ -1,6 +1,7 @@
 #include "html.h"
 #include "css_tokenizer.h"
 #include "utf8_strings.h"
+#include <algorithm>
 
 namespace litehtml
 {
@@ -845,13 +846,15 @@ namespace litehtml
             }
         }
 
-        token.repr = str.substr(start, index - start);
+        token.repr.assign(str, start, index - start);
         return token;
     }
 
     css_token_vector css_tokenizer::tokenize()
     {
         css_token_vector tokens;
+        constexpr size_t max_reserved_tokens = 4096;
+        tokens.reserve(std::min(str.size() / 3 + 1, max_reserved_tokens));
         while(true)
         {
             css_token token = consume_token();
